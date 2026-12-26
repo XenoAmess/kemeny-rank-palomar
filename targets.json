@@ -35,124 +35,132 @@
     "K01",
     "Compress"
   ],
-  "Kemeny.Roster.projects": [
+  "Kemeny.DartPerm.half": [
     "K06",
-    "Roster"
+    "DartPerm"
   ],
-  "Kemeny.Roster.uniqueTags": [
+  "Kemeny.DartPerm.lift_perm": [
     "K06",
-    "Roster"
+    "DartPerm"
   ],
-  "Kemeny.Roster.occurs": [
+  "Kemeny.DartPerm.identifies": [
     "K06",
-    "Roster"
+    "DartPerm"
   ],
-  "Kemeny.Roster.select": [
+  "Kemeny.Short.max_cert": [
     "K06",
-    "Roster"
+    "SmallIso"
   ],
-  "Kemeny.Roster.same": [
-    "K06",
-    "Roster"
+  "Kemeny.Short.min_cert": [
+    "K10",
+    "SmallIso"
   ],
-  "Kemeny.Roster.from_code": [
-    "K06",
-    "TotalRows"
+  "Kemeny.Short.tail_label": [
+    "K10",
+    "SmallIso"
   ],
-  "Kemeny.Roster.to_code": [
+  "Kemeny.Short.orbital": [
     "K06",
-    "TotalRows"
+    "SmallIso"
   ],
-  "Kemeny.Roster.different": [
+  "Kemeny.Short.max_info": [
     "K06",
-    "TotalRows"
+    "SmallIso"
   ],
-  "Kemeny.RowBounds.spec": [
-    "K06",
-    "RowBounds"
+  "Kemeny.Short.min_info": [
+    "K10",
+    "SmallIso"
   ],
-  "Kemeny.RowBounds.pos": [
+  "Kemeny.Short.lookup": [
     "K06",
-    "RowBounds"
+    "ShortMax"
   ],
-  "Kemeny.RowBounds.inhabited": [
+  "Kemeny.Short.max_bound": [
     "K06",
-    "RowBounds"
+    "ShortMax"
   ],
-  "Kemeny.RowBounds.first_spec": [
+  "Kemeny.Short.max_attained": [
     "K06",
-    "RowBounds"
+    "ShortMax"
   ],
-  "Kemeny.RowBounds.prior": [
+  "Kemeny.Short.max_class": [
     "K06",
-    "RowBounds"
+    "ShortMax"
   ],
-  "Kemeny.RowBounds.lower": [
-    "K06",
-    "RowBounds"
+  "Kemeny.Short.sum_b": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowGraph.nonempty": [
-    "K06",
-    "RowGraph"
+  "Kemeny.Short.enough": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowGraph.normalize": [
-    "K06",
-    "RowGraph"
+  "Kemeny.Short.ray_ok": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowGraph.compute": [
-    "K06",
-    "RowGraph"
+  "Kemeny.Short.ray_list": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowGraph.expand": [
-    "K06",
-    "RowGraph"
+  "Kemeny.Short.ray_real": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowList.len": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.ray_score": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowList.coord": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.extreme": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowList.total": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.from_rays": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowList.recover": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.by_marks": [
+    "K10",
+    "RowRay"
   ],
-  "Kemeny.RowList.pack_inv": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.min_bound": [
+    "K10",
+    "ShortMin"
   ],
-  "Kemeny.RowList.legal_iff": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.min_attained": [
+    "K10",
+    "ShortMin"
   ],
-  "Kemeny.RowList.feasible": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.min_class": [
+    "K10",
+    "ShortMin"
   ],
-  "Kemeny.RowList.lift": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.tail_bound": [
+    "K10",
+    "ShortMin"
   ],
-  "Kemeny.RowList.scaled": [
-    "K06",
-    "RowList"
+  "Kemeny.Short.tail_attained": [
+    "K10",
+    "ShortMin"
   ],
-  "Kemeny.RowIso.classes": [
-    "K06",
-    "RowIso"
+  "Kemeny.Short.tail_class": [
+    "K10",
+    "ShortMin"
   ],
-  "Kemeny.Roster.represent": [
+  "Kemeny.Short.transfer": [
     "K06",
-    "RowTransfer"
+    "Sharp4"
   ],
-  "Kemeny.Roster.realize": [
+  "Kemeny.Short.maximum": [
     "K06",
-    "RowTransfer"
+    "Sharp4"
+  ],
+  "Kemeny.Short.minimum": [
+    "K10",
+    "Sharp4"
+  ],
+  "Kemeny.Short.minimum_tail": [
+    "K10",
+    "Sharp4"
   ]
 }

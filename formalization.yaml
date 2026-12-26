@@ -23,9 +23,9 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    Exact passage between the 111 checked records and all simple
-    graphs of cycle rank four, including lower bounds, isomorphism,
-    first-hit score and realization of every admissible length vector.
+    All short maxima, the rank-four minimum for every feasible size,
+    attainment and uniqueness up to graph isomorphism. The terminal
+    targets use the original first-hit functional and simple graphs.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -85,123 +85,131 @@ alignment:
       lean: Kemeny.Strand.back_invol
       module: Solution
       status: proved
-    - source: "K06 (Roster)"
-      lean: Kemeny.Roster.projects
+    - source: "K06 (DartPerm)"
+      lean: Kemeny.DartPerm.half
       module: Solution
       status: proved
-    - source: "K06 (Roster)"
-      lean: Kemeny.Roster.uniqueTags
+    - source: "K06 (DartPerm)"
+      lean: Kemeny.DartPerm.lift_perm
       module: Solution
       status: proved
-    - source: "K06 (Roster)"
-      lean: Kemeny.Roster.occurs
+    - source: "K06 (DartPerm)"
+      lean: Kemeny.DartPerm.identifies
       module: Solution
       status: proved
-    - source: "K06 (Roster)"
-      lean: Kemeny.Roster.select
+    - source: "K06 (SmallIso)"
+      lean: Kemeny.Short.max_cert
       module: Solution
       status: proved
-    - source: "K06 (Roster)"
-      lean: Kemeny.Roster.same
+    - source: "K10 (SmallIso)"
+      lean: Kemeny.Short.min_cert
       module: Solution
       status: proved
-    - source: "K06 (TotalRows)"
-      lean: Kemeny.Roster.from_code
+    - source: "K10 (SmallIso)"
+      lean: Kemeny.Short.tail_label
       module: Solution
       status: proved
-    - source: "K06 (TotalRows)"
-      lean: Kemeny.Roster.to_code
+    - source: "K06 (SmallIso)"
+      lean: Kemeny.Short.orbital
       module: Solution
       status: proved
-    - source: "K06 (TotalRows)"
-      lean: Kemeny.Roster.different
+    - source: "K06 (SmallIso)"
+      lean: Kemeny.Short.max_info
       module: Solution
       status: proved
-    - source: "K06 (RowBounds)"
-      lean: Kemeny.RowBounds.spec
+    - source: "K10 (SmallIso)"
+      lean: Kemeny.Short.min_info
       module: Solution
       status: proved
-    - source: "K06 (RowBounds)"
-      lean: Kemeny.RowBounds.pos
+    - source: "K06 (ShortMax)"
+      lean: Kemeny.Short.lookup
       module: Solution
       status: proved
-    - source: "K06 (RowBounds)"
-      lean: Kemeny.RowBounds.inhabited
+    - source: "K06 (ShortMax)"
+      lean: Kemeny.Short.max_bound
       module: Solution
       status: proved
-    - source: "K06 (RowBounds)"
-      lean: Kemeny.RowBounds.first_spec
+    - source: "K06 (ShortMax)"
+      lean: Kemeny.Short.max_attained
       module: Solution
       status: proved
-    - source: "K06 (RowBounds)"
-      lean: Kemeny.RowBounds.prior
+    - source: "K06 (ShortMax)"
+      lean: Kemeny.Short.max_class
       module: Solution
       status: proved
-    - source: "K06 (RowBounds)"
-      lean: Kemeny.RowBounds.lower
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.sum_b
       module: Solution
       status: proved
-    - source: "K06 (RowGraph)"
-      lean: Kemeny.RowGraph.nonempty
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.enough
       module: Solution
       status: proved
-    - source: "K06 (RowGraph)"
-      lean: Kemeny.RowGraph.normalize
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.ray_ok
       module: Solution
       status: proved
-    - source: "K06 (RowGraph)"
-      lean: Kemeny.RowGraph.compute
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.ray_list
       module: Solution
       status: proved
-    - source: "K06 (RowGraph)"
-      lean: Kemeny.RowGraph.expand
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.ray_real
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.len
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.ray_score
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.coord
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.extreme
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.total
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.from_rays
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.recover
+    - source: "K10 (RowRay)"
+      lean: Kemeny.Short.by_marks
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.pack_inv
+    - source: "K10 (ShortMin)"
+      lean: Kemeny.Short.min_bound
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.legal_iff
+    - source: "K10 (ShortMin)"
+      lean: Kemeny.Short.min_attained
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.feasible
+    - source: "K10 (ShortMin)"
+      lean: Kemeny.Short.min_class
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.lift
+    - source: "K10 (ShortMin)"
+      lean: Kemeny.Short.tail_bound
       module: Solution
       status: proved
-    - source: "K06 (RowList)"
-      lean: Kemeny.RowList.scaled
+    - source: "K10 (ShortMin)"
+      lean: Kemeny.Short.tail_attained
       module: Solution
       status: proved
-    - source: "K06 (RowIso)"
-      lean: Kemeny.RowIso.classes
+    - source: "K10 (ShortMin)"
+      lean: Kemeny.Short.tail_class
       module: Solution
       status: proved
-    - source: "K06 (RowTransfer)"
-      lean: Kemeny.Roster.represent
+    - source: "K06 (Sharp4)"
+      lean: Kemeny.Short.transfer
       module: Solution
       status: proved
-    - source: "K06 (RowTransfer)"
-      lean: Kemeny.Roster.realize
+    - source: "K06 (Sharp4)"
+      lean: Kemeny.Short.maximum
+      module: Solution
+      status: proved
+    - source: "K10 (Sharp4)"
+      lean: Kemeny.Short.minimum
+      module: Solution
+      status: proved
+    - source: "K10 (Sharp4)"
+      lean: Kemeny.Short.minimum_tail
       module: Solution
       status: proved

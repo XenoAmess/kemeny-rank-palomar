@@ -11,10 +11,10 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-The statements connect the finite table to simple graphs of cycle
-rank four in both directions. They include normalization inside parallel
-classes, comparison by length-preserving isomorphisms, and the actual
-first-hit value of each subdivision.
+All short-table ties are checked with length-preserving dart maps.
+The minimum is certified for all sizes by a finite initial table and an
+explicit polynomial from 18 edges. The quantifiers for sharp bounds and
+uniqueness range over simple graphs of the prescribed size and rank.
 
 No registry acceptance is claimed. OpenAI Codex assisted with the
 mathematical work, Lean and packaging. The software is distributed under

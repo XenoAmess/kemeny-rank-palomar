@@ -67,62 +67,6 @@ def check (r : Row) : Bool :=
       bottom r.tag i den a (bb+2*d*u+d*d*a) (2*(u+d*a))
 end Kemeny.Bounds
 end BoundsSource
-noncomputable section SmallSource
-namespace Kemeny.Bounds
-/-- Ordered distributions of extra length over the baseline. -/
-def allocations : List Nat → Nat → List (List Nat)
-  | [], n => if n == 0 then [[]] else []
-  | a :: tail, n => (List.range (n+1)).flatMap fun i =>
-    (allocations tail (n-i)).map fun xs => (a+i)::xs
-/-- Numerators and maximizing lengths at edge counts eight through fifteen. -/
-def maxima : List (Nat × Nat × Nat × Nat × List (List Nat)) := [
-  (8,14569,60,101020312132323,[[1,1,1,1,1,1,2]]),
-  (9,4128,13,101020312132333,[[1,1,1,1,1,1,3]]),
-  (10,8540,19,10004121314232434,[[3,1,1,1,1,1,1,1]]),
-  (11,10629,19,10004121314232434,[[4,1,1,1,1,1,1,1]]),
-  (12,12908,19,10004121314232434,[[5,1,1,1,1,1,1,1]]),
-  (13,10153,12,10004111423232434,[[3,1,3,1,1,2,1,1]]),
-  (14,6991,7,100031113232323,[[3,1,4,1,1,2,2],[4,1,3,1,1,2,2]]),
-  (15,1218,1,100031113222333,[[3,1,3,1,3,1,3]])]
-/-- Numerators and minimizing marks at edge counts eight through seventeen. -/
-def minima : List (Nat × Nat × Nat × Nat × List Nat) := [
-  (8,5084,21,10102041314232434,[0,1,2,3,4,5,6,7]),
-  (9,7333,24,10102041314232434,[0,1,3,5]),
-  (10,15775,42,10102041314232434,[0,1,3,5]),
-  (11,75979,168,10102041314232434,[0,1,3,5]),
-  (12,11246,21,10102041314232434,[0,1,3,5]),
-  (13,59238,95,10102031214243434,[2]),
-  (14,749792,1045,10102031214243434,[2]),
-  (15,854426,1045,10102031214243434,[2]),
-  (16,193104,209,10102031214243434,[2]),
-  (17,14477,14,1010102132425343545,[2,3])]
-/-- The finite maximum test including the exclusion branch. -/
-def shortMax (r : Row) : Bool :=
-  let d := r.denom * r.p.sum
-  maxima.all fun (m, num, den, tag, xs) =>
-    if m < r.b.sum || m*m*r.c*den < num*d + m*r.t*den then tag != r.tag
-    else
-      let ys := allocations r.b (m-r.b.sum)
-      let val := fun y => den * dot y (r.h.map (dot y))
-      let goal := num*r.denom
-      ys.all (fun y => val y <= goal) &&
-        (ys.filter (fun y => val y == goal)) == (if tag == r.tag then xs else [])
-/-- The finite minimum test evaluated at marked edges. -/
-def shortMin (r : Row) : Bool :=
-  let hb := r.h.map (dot r.b)
-  let base := dot r.b hb
-  let ids := List.range r.b.length
-  minima.all fun (m, num, den, tag, idx) =>
-    if m < r.b.sum then tag != r.tag
-    else
-      let x := m - r.b.sum
-      let val := fun i => den * (base + 2*x*(hb[i]?.getD 0) +
-        x*x*((r.h[i]?.getD [])[i]?.getD 0))
-      let goal := num*r.denom
-      ids.all (fun i => val i >= goal) &&
-        (ids.filter (fun i => val i == goal)) == (if tag == r.tag then idx else [])
-end Kemeny.Bounds
-end SmallSource
 noncomputable section InverseSource
 namespace Kemeny.Bounds
 /-- Tails in dart order and a shifted integral fundamental matrix. -/
@@ -167,88 +111,6 @@ def checkMatrix (r : Row) (w : Witness) : Bool :=
           2*r.denom*(diag i + diag j + (if i == j then D else 0))
 end Kemeny.Bounds
 end InverseSource
-noncomputable section BoundPart0Source
-namespace Kemeny.Bounds
-set_option maxRecDepth 4096
-set_option maxHeartbeats 4000000
-/-- The fixed double-tree row. -/
-def row000 : Row := ⟨1000112132234354455, [3, 1, 1, 1, 3, 1, 1, 3, 3], [[15, 12, 14, 14, 20, 16, 16, 22, 22], [12, 6, 8, 8, 14, 10, 10, 16, 16], [14, 8, 6, 8, 12, 10, 10, 16, 16], [14, 8, 8, 6, 14, 8, 8, 14, 14], [20, 14, 12, 14, 15, 16, 16, 22, 22], [16, 10, 10, 8, 16, 6, 8, 12, 14], [16, 10, 10, 8, 16, 8, 6, 14, 12], [22, 16, 16, 14, 22, 12, 14, 15, 20], [22, 16, 16, 14, 22, 14, 12, 20, 15]], 3, [1, 0, 0, 0, 1, 0, 0, 1, 1], 79, 214⟩
-end Kemeny.Bounds
-end BoundPart0Source
-noncomputable section BoundPart1Source
-namespace Kemeny.Bounds
-set_option maxRecDepth 4096
-set_option maxHeartbeats 4000000
-/-- The fixed fork row. -/
-def row001 : Row := ⟨10001121422333444, [3, 1, 1, 1, 3, 3, 1, 3], [[60, 48, 56, 56, 80, 92, 68, 77], [48, 24, 32, 32, 56, 68, 44, 53], [56, 32, 24, 32, 48, 68, 44, 53], [56, 32, 32, 24, 56, 60, 36, 45], [80, 56, 48, 56, 60, 92, 68, 77], [92, 68, 68, 60, 92, 60, 48, 69], [68, 44, 44, 36, 68, 48, 24, 45], [77, 53, 53, 45, 77, 69, 45, 48]], 12, [8, 0, 0, 0, 8, 11, 0, 0], 2132, 5238⟩
-/-- The fixed path row. -/
-def row003 : Row := ⟨100021113222333, [3, 1, 3, 1, 3, 1, 3], [[20, 16, 32, 24, 23, 20, 27], [16, 8, 24, 16, 15, 12, 19], [32, 24, 20, 16, 27, 20, 23], [24, 16, 16, 8, 19, 12, 15], [23, 15, 27, 19, 16, 15, 22], [20, 12, 20, 12, 15, 8, 15], [27, 19, 23, 15, 22, 15, 16]], 4, [1, 0, 1, 0, 0, 0, 0], 52, 96⟩
-/-- The fixed star row. -/
-def row004 : Row := ⟨10004111422243334, [3, 1, 3, 1, 3, 1, 3, 1], [[5, 4, 7, 5, 7, 5, 7, 5], [4, 2, 5, 3, 5, 3, 5, 3], [7, 5, 5, 4, 7, 5, 7, 5], [5, 3, 4, 2, 5, 3, 5, 3], [7, 5, 7, 5, 5, 4, 7, 5], [5, 3, 5, 3, 4, 2, 5, 3], [7, 5, 7, 5, 7, 5, 5, 4], [5, 3, 5, 3, 5, 3, 4, 2]], 1, [1, 0, 1, 0, 1, 0, 1, 0], 26, 56⟩
-end Kemeny.Bounds
-end BoundPart1Source
-noncomputable section RowNamesSource
-namespace Kemeny.Roster
-open Bounds
-set_option maxRecDepth 4096
-set_option maxHeartbeats 4000000
-/-- Identifier, ordered list of tails and lower vector. -/
-abbrev Label := Nat × List Nat × List Nat
-/-- Row labels with the certified normalization. -/
-def labels : List Label := [
-  (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 1, 3, 1, 1, 3, 3]), (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4], [3, 1, 1, 1, 3, 3, 1, 3]), (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 2, 1, 1, 1, 3, 3]),
-  (100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 3, 1, 3, 1, 3]), (10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], [3, 1, 3, 1, 3, 1, 3, 1]), (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4], [3, 1, 1, 2, 1, 3, 1, 3]),
-  (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5], [3, 1, 1, 2, 1, 1, 2, 1, 3]), (100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 3, 1, 3, 1, 3]), (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], [3, 1, 1, 2, 3, 1, 3, 1]),
-  (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 1, 1, 1, 1, 3, 3]), (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4], [3, 1, 1, 2, 3, 1, 1, 2]), (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 1, 2, 3, 1, 3]),
-  (1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2], [3, 1, 3, 1, 3, 3]), (100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 3, 1, 1, 2, 2]), (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5], [3, 1, 1, 1, 1, 1, 1, 1, 3]),
-  (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4], [3, 1, 1, 1, 1, 2, 3, 1]), (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 3, 1, 1, 2, 2]), (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4], [3, 1, 1, 1, 1, 1, 3, 3]),
-  (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5], [3, 1, 1, 1, 1, 2, 1, 1, 3]), (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4], [3, 1, 1, 1, 3, 1, 2, 3]), (100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3], [3, 1, 3, 1, 1, 2, 3]),
-  (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [3, 1, 3, 1, 1, 2, 1, 1]), (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3], [3, 1, 1, 1, 3, 3, 3]), (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 1, 3, 1, 1, 1, 2]),
-  (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4], [3, 1, 1, 1, 3, 1, 2, 2]), (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3], [3, 1, 1, 1, 2, 3, 3]), (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], [3, 1, 1, 2, 1, 1, 2, 3]),
-  (1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2], [3, 1, 3, 1, 3, 3]), (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4], [3, 1, 1, 2, 1, 1, 1, 3]), (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3], [3, 1, 1, 2, 1, 3, 3]),
-  (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 2, 1, 1, 1, 1, 2]), (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3], [3, 1, 1, 2, 2, 3, 1]), (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], [3, 1, 1, 2, 1, 1, 2, 2]),
-  (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 2, 3]), (1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2], [3, 1, 3, 1, 2, 3]), (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 1, 1, 3, 1, 3]),
-  (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], [3, 1, 1, 1, 1, 1, 1, 3]), (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 1, 3]), (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [3, 1, 1, 2, 1, 2, 1, 1]),
-  (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], [3, 1, 1, 1, 1, 2, 1, 3]), (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 1, 3]), (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 1, 1, 1, 1, 1, 2]),
-  (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4], [3, 1, 1, 2, 1, 1, 1, 2]), (1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2], [3, 1, 1, 2, 2, 3]), (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3], [3, 1, 1, 1, 1, 2, 3]),
-  (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2], [3, 1, 1, 2, 3, 3]), (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], [3, 1, 1, 1, 1, 2, 1, 2, 1]), (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 1, 2, 1, 2, 2]),
-  (10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1], [3, 1, 3, 3, 3]), (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], [3, 1, 1, 1, 1, 1, 1, 2]), (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], [3, 1, 1, 1, 2, 1, 2]),
-  (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2], [3, 1, 1, 2, 2, 3]), (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 1, 1, 1, 2, 2]), (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], [3, 1, 1, 1, 1, 1, 1, 1, 1]),
-  (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], [3, 1, 1, 1, 1, 1, 1, 1]), (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], [3, 1, 1, 1, 1, 2, 1, 2]), (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], [3, 1, 1, 1, 2, 1, 2]),
-  (1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2], [3, 1, 1, 2, 2, 2]), (101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3], [1, 1, 2, 1, 2, 3, 3]), (1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2], [1, 2, 1, 3, 3, 3]),
-  (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], [1, 2, 1, 1, 1, 1, 2, 3]), (1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2], [3, 1, 1, 3, 1, 3]), (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3], [1, 2, 2, 1, 1, 2, 3]),
-  (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2], [3, 1, 2, 1, 2, 3]), (10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], [3, 3, 1, 3, 3]), (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3], [1, 2, 1, 1, 1, 3, 3]),
-  (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 2]), (101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3], [1, 1, 1, 1, 1, 3, 3]), (101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3], [1, 2, 1, 1, 3, 1, 3]),
-  (1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2], [1, 2, 2, 1, 3, 3]), (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 1, 2, 2]), (101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3], [1, 2, 1, 1, 1, 2, 3]),
-  (102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3], [1, 2, 2, 1, 2, 2, 1]), (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], [1, 2, 1, 1, 1, 1, 1, 3]), (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], [1, 2, 1, 1, 1, 2, 1, 3]),
-  (10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1], [3, 1, 2, 3, 3]), (1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2], [1, 1, 2, 3, 1, 3]), (10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [1, 2, 1, 1, 1, 2, 1, 1]),
-  (1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2], [1, 2, 2, 3, 1, 2]), (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3], [1, 1, 2, 1, 1, 1, 3]), (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 2]),
-  (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2], [3, 1, 1, 1, 2, 2]), (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4], [1, 1, 1, 1, 1, 1, 1, 3]), (102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3], [1, 2, 1, 1, 2, 1, 3]),
-  (1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], [1, 2, 1, 1, 1, 2, 1, 2, 1]), (1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2], [1, 2, 1, 1, 3, 3]), (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3], [1, 2, 1, 1, 1, 2, 3]),
-  (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3], [1, 2, 1, 1, 1, 2, 2]), (10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1], [3, 1, 2, 2, 3]), (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 1, 1, 2]),
-  (101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3], [1, 2, 1, 1, 1, 2, 2]), (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 1]), (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 2, 1, 2]),
-  (1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2], [1, 2, 1, 1, 2, 3]), (101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3], [1, 1, 1, 1, 1, 1, 3]), (102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3], [1, 2, 1, 1, 1, 2, 1]),
-  (101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3], [1, 1, 2, 1, 2, 1, 2]), (100000000, [0, 0, 0, 0, 0, 0, 0, 0], [3, 3, 3, 3]), (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4], [1, 1, 1, 1, 1, 1, 1, 2]),
-  (10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1], [1, 2, 2, 3, 3]), (1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2], [1, 1, 2, 1, 2, 3]), (10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1], [1, 2, 2, 2, 3]),
-  (1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], [1, 2, 2, 1, 2, 2]), (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5], [1, 1, 1, 1, 1, 1, 1, 1, 1]), (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3], [1, 1, 1, 1, 2, 1, 2]),
-  (1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], [1, 1, 2, 1, 2, 2]), (10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], [1, 2, 2, 2, 2]), (1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2], [1, 2, 1, 2, 1, 2]),
-  (101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3], [1, 1, 1, 1, 1, 1, 2]), (10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], [1, 1, 1, 1, 1, 1, 1, 1]), (1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5], [1, 1, 1, 1, 1, 1, 1, 1, 1])
-]
-/-- Discard the lower vector. -/
-def project (d : Label) := (d.1,d.2.1)
-/-- Fix the four leading rows to their explicitly displayed data. -/
-def pin (r : Row) :=
-  if r.tag == row000.tag then row000 else
-  if r.tag == row001.tag then row001 else
-  if r.tag == row003.tag then row003 else
-  if r.tag == row004.tag then row004 else
-  r
-/-- Joint certification of a row, witness, label and lower vector. -/
-def Included (r : Row) (w : Witness) : Prop :=
-  (r.tag,w.tails,r.b) ∈ labels ∧ pin r = r ∧ check r = true ∧
-    checkMatrix r w = true ∧ shortMax r = true ∧ shortMin r = true
-end Kemeny.Roster
-end RowNamesSource
 noncomputable section EnergySource
 namespace Kemeny
 /-- An undirected multigraph given by tails and a fixed-point-free reversal of darts. -/
@@ -519,42 +381,6 @@ noncomputable section OffsetsSource
 namespace Kemeny.Offsets
 variable {R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R] [Archimedean R]
 variable {ι : Type*} [Fintype ι]
-/-- A residue progression with a rational slope, linear penalties and coercive loss. -/
-structure Ray (ι R : Type*) [Fintype ι] [Field R] [LinearOrder R] where
-  r : ℕ
-  L : ℕ
-  b : ι → ℤ
-  p : ι → R
-  q : ι → ℤ
-  g : ι → R
-  D : (ι → R) → R
-  period_pos : 0 < L
-  p_nonneg : ∀ i, 0 ≤ p i
-  p_sum : ∑ i, p i = 1
-  integral : ∀ i, (q i : R) = L * p i
-  g_nonneg : ∀ i, 0 ≤ g i
-  complementary : ∑ i, g i * p i = 0
-  coercive : ∀ y, ∑ i, y i = 0 → ∑ i, y i ^ 2 ≤ 3 * D y
-namespace Ray
-variable (A : Ray ι R)
-/-- Edge count at progression index k. -/
-def mass (k : ℕ) : ℕ := A.r + k * A.L
-/-- An integral offset translated by k slope increments. -/
-def translate (k : ℕ) (x : ι → ℤ) (i : ι) : ℤ := x i + k * A.q i
-/-- The prescribed total and coordinate lower bounds. -/
-def feasible (k : ℕ) (l : ι → ℤ) : Prop :=
-  ∑ i, l i = (A.mass k : ℤ) ∧ ∀ i, A.b i ≤ l i
-/-- Weighted excess above the integral lower bounds. -/
-def penalty (l : ι → ℤ) : R := ∑ i, A.g i * ((l i : R) - A.b i)
-/-- Length minus the continuous slope times the total. -/
-def displacement (m : ℕ) (l : ι → ℤ) (i : ι) : R := (l i : R) - m * A.p i
-/-- Total times the penalty plus the quadratic displacement loss. -/
-def loss (k : ℕ) (l : ι → ℤ) : R :=
-  A.mass k * A.penalty l + A.D (A.displacement (A.mass k) l)
-/-- A feasible point minimizing this loss. -/
-def optimal (k : ℕ) (l : ι → ℤ) : Prop :=
-  A.feasible k l ∧ ∀ l', A.feasible k l' → A.loss k l ≤ A.loss k l'
-end Ray
 section Quadratic
 variable {K : Type*} [Field K] [LinearOrder K]
 /-- The unweighted coordinate pairing. -/
@@ -695,115 +521,6 @@ variable (h : checkMatrix r w = true)
 include h
 end Kemeny.Four
 end MatrixProofSource
-noncomputable section RowSumsSource
-namespace Kemeny.Four
-open Bounds Doubling
-variable {k : ℕ} {x y : List ℕ}
-variable {r : Row} {w : Witness}
-/-- A list as a real vector indexed by a core edge. -/
-def valAt (r : Row) (x : List ℕ) (i : E r) : ℝ := readAt x i.val
-/-- Apply the integer matrix to a column. -/
-def mulRow (r : Row) (x : List ℕ) := r.h.map fun a => dot a x
-/-- The scaled integer numerator. -/
-def quad (r : Row) (x : List ℕ) := dot x (mulRow r x)
-/-- Scaled matrix as a real array. -/
-def nmat (r : Row) (i j : E r) : ℝ := entry r.h i.val j.val
-end Kemeny.Four
-end RowSumsSource
-noncomputable section RowSupportSource
-namespace Kemeny.Four
-open Bounds Doubling
-variable {r : Row} {w : Witness}
-/-- The row probability vector. -/
-def vec (r : Row) (i : E r) := valAt r r.p i / r.p.sum
-/-- Common denominator for the leading coefficients. -/
-def den (r : Row) : ℝ := (r.denom : ℝ) * r.p.sum
-/-- The edge form associated with the shifted-inverse witness. -/
-def table (r : Row) (w : Witness) := H (inverse r w)
-variable (h : check r = true) (hw : checkMatrix r w = true)
-include h
-include hw
-variable (hc : (model r w).Connected)
-include hc
-end Kemeny.Four
-end RowSupportSource
-noncomputable section SmallProofSource
-namespace Kemeny.Four
-open Bounds
-/-- Lengths satisfying the coordinate bounds in a fixed order. -/
-def covers (b x : List ℕ) :=
-  x.length = b.length ∧ ∀ i < b.length, readAt b i ≤ readAt x i
-variable {r : Row} {w : Witness} {x : List ℕ}
-end Kemeny.Four
-end SmallProofSource
-noncomputable section CheckedRowsSource
-namespace Kemeny.Four
-open Bounds
-set_option maxRecDepth 4096
-set_option maxHeartbeats 4000000
-/-- The complete input list of identifiers and dart tails used in this test. -/
-def ids : List (ℕ × List ℕ) := [
-  (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]), (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4]), (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]), (100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]),
-  (10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]), (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]), (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5]), (100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]),
-  (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]), (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5]), (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4]), (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3]),
-  (1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2]), (100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]), (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]), (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]),
-  (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]), (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4]), (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]), (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]),
-  (100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3]), (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]), (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3]), (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]),
-  (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4]), (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3]), (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]), (1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2]),
-  (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4]), (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3]), (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]), (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3]),
-  (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]), (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3]), (1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2]), (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3]),
-  (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]), (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]), (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]), (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]),
-  (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]), (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]), (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]), (1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2]),
-  (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3]), (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2]), (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]), (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3]),
-  (10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1]), (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]), (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]), (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2]),
-  (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3]), (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]), (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]), (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]),
-  (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]), (1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2]), (101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3]), (1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2]),
-  (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]), (1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2]), (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3]), (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2]),
-  (10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]), (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3]), (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]), (101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3]),
-  (101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3]), (1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2]), (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]), (101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3]),
-  (102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3]), (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]), (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]), (10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1]),
-  (1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2]), (10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]), (1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2]), (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3]),
-  (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]), (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2]), (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4]), (102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3]),
-  (1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]), (1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2]), (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3]), (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3]),
-  (10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1]), (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]), (101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3]), (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]),
-  (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]), (1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2]), (101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3]), (102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3]),
-  (101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3]), (100000000, [0, 0, 0, 0, 0, 0, 0, 0]), (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]), (10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1]),
-  (1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2]), (10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1]), (1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]), (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5]),
-  (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3]), (1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]), (10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]), (1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2]),
-  (101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3]),
-  (10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]),
-  (1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5])
-]
-/-- Existence of all three integral certificates on the same input. -/
-def Verified (d : ℕ × List ℕ) :=
-  ∃ (r : Row) (w : Witness), r.tag = d.1 ∧ w.tails = d.2 ∧ check r = true ∧
-    checkMatrix r w = true ∧ (shortMax r && shortMin r) = true
-end Kemeny.Four
-end CheckedRowsSource
-noncomputable section RosterSource
-namespace Kemeny.Roster
-open Four Bounds
-set_option maxRecDepth 4096
-set_option maxHeartbeats 4000000
-theorem projects : labels.map project = ids := by sorry
-theorem uniqueTags : (labels.map Prod.fst).Nodup := by sorry
-/-- A complete checked row for this label exists. -/
-def Occurs (d : Label) := ∃ (r : Row) (w : Witness), (r.tag,w.tails,r.b) = d ∧
-  pin r = r ∧ check r = true ∧ checkMatrix r w = true ∧
-  (shortMax r && shortMin r) = true
-theorem occurs : ∀ d ∈ labels, Occurs d := by sorry
-theorem select (d : Label) (hd : d ∈ labels) : ∃ r w, Included r w ∧ (r.tag,w.tails,r.b) = d := by sorry
-theorem same {r s : Row} {u v : Witness} (hu : Included r u) (hv : Included s v) (e : r.tag = s.tag) : u.tails = v.tails ∧ r.b = s.b := by sorry
-end Kemeny.Roster
-end RosterSource
-noncomputable section TotalRowsSource
-namespace Kemeny.Roster
-open Four Bounds CoreCode Strand
-theorem from_code (c : Code 4) : ∃ r w, Included r w ∧ Nonempty (Iso (model r w) (gr c)) := by sorry
-theorem to_code {r : Row} {w : Witness} (h : Included r w) : ∃ c : Code 4, Nonempty (Iso (model r w) (gr c)) := by sorry
-theorem different {r s : Row} {u v : Witness} (hu : Included r u) (hv : Included s v) (φ : Iso (model r u) (model s v)) : r.tag = s.tag := by sorry
-end Kemeny.Roster
-end TotalRowsSource
 noncomputable section GraphKSource
 namespace Kemeny.GraphK
 open FirstHit Strand DartGraph
@@ -889,26 +606,283 @@ open Four Bounds Profile Strand CoreCode Doubling
 variable {r : Row} {w : Witness}
 /-- Lower bound at a strand index. -/
 def B (r : Row) (i : E r) : ℤ := readAt r.b i.val
-/-- Test whether the same endpoints appeared earlier. -/
-def earlier (r : Row) (w : Witness) (i : E r) :=
-  (List.range i.val).any fun j => readAt w.tails (2*j) == readAt w.tails (2*i.val) &&
-    readAt w.tails (2*j+1) == readAt w.tails (2*i.val+1)
-/-- Endpoint map of a row. -/
-abbrev tail (r : Row) (w : Witness) := (model r w).tail
-theorem spec (hw : checkMatrix r w = true) (i : E r) : tail r w (i,false) ≤ tail r w (i,true) ∧ B r i = if tail r w (i,false) = tail r w (i,true) then 3 else if earlier r w i then 2 else 1 := by sorry
-theorem pos (hw : checkMatrix r w = true) (i : E r) : 0 < B r i := by sorry
-/-- Strands in a parallel class. -/
-def members (r : Row) (w : Witness) (a : ClassOf (tail r w)) :=
-  Finset.univ.filter fun i => cls (tail r w) i = a
-theorem inhabited (a : ClassOf (tail r w)) : (members r w a).Nonempty := by sorry
-/-- Least index in a parallel class. -/
-def first (r : Row) (w : Witness) (a : ClassOf (tail r w)) :=
-  (members r w a).min' (inhabited a)
-theorem first_spec (a : ClassOf (tail r w)) : cls (tail r w) (first r w a) = a := by sorry
-theorem prior (hw : checkMatrix r w = true) (i : E r) : earlier r w i = true ↔ i ≠ first r w (cls (tail r w) i) := by sorry
-theorem lower (hw : checkMatrix r w = true) (l : E r → ℤ) : (∀ i, B r i ≤ l i) ↔ Orbit.normalized (cls (tail r w)) (loopClass (tail r w)) (first r w) (fun i => (l i).toNat) ∧ (∀ i, 0 < l i) := by sorry
 end Kemeny.RowBounds
 end RowBoundsSource
+noncomputable section RowIsoSource
+namespace Kemeny.RowIso
+open Four Bounds CoreCode Strand GraphK Doubling
+variable {r s : Row} {u v : Witness}
+/-- An isomorphism of paired cores preserving all lengths. -/
+def Same (r : Row) (u : Witness) (s : Row) (v : Witness) (x : E r → ℤ) (y : E s → ℤ) :=
+  ∃ φ : Iso (model r u) (model s v), ∀ a, x a.1 = y (φ.toDart a).1
+end Kemeny.RowIso
+end RowIsoSource
+noncomputable section SmallSource
+namespace Kemeny.Bounds
+/-- Ordered distributions of extra length over the baseline. -/
+def allocations : List Nat → Nat → List (List Nat)
+  | [], n => if n == 0 then [[]] else []
+  | a :: tail, n => (List.range (n+1)).flatMap fun i =>
+    (allocations tail (n-i)).map fun xs => (a+i)::xs
+/-- Numerators and maximizing lengths at edge counts eight through fifteen. -/
+def maxima : List (Nat × Nat × Nat × Nat × List (List Nat)) := [
+  (8,14569,60,101020312132323,[[1,1,1,1,1,1,2]]),
+  (9,4128,13,101020312132333,[[1,1,1,1,1,1,3]]),
+  (10,8540,19,10004121314232434,[[3,1,1,1,1,1,1,1]]),
+  (11,10629,19,10004121314232434,[[4,1,1,1,1,1,1,1]]),
+  (12,12908,19,10004121314232434,[[5,1,1,1,1,1,1,1]]),
+  (13,10153,12,10004111423232434,[[3,1,3,1,1,2,1,1]]),
+  (14,6991,7,100031113232323,[[3,1,4,1,1,2,2],[4,1,3,1,1,2,2]]),
+  (15,1218,1,100031113222333,[[3,1,3,1,3,1,3]])]
+/-- Numerators and minimizing marks at edge counts eight through seventeen. -/
+def minima : List (Nat × Nat × Nat × Nat × List Nat) := [
+  (8,5084,21,10102041314232434,[0,1,2,3,4,5,6,7]),
+  (9,7333,24,10102041314232434,[0,1,3,5]),
+  (10,15775,42,10102041314232434,[0,1,3,5]),
+  (11,75979,168,10102041314232434,[0,1,3,5]),
+  (12,11246,21,10102041314232434,[0,1,3,5]),
+  (13,59238,95,10102031214243434,[2]),
+  (14,749792,1045,10102031214243434,[2]),
+  (15,854426,1045,10102031214243434,[2]),
+  (16,193104,209,10102031214243434,[2]),
+  (17,14477,14,1010102132425343545,[2,3])]
+/-- The finite maximum test including the exclusion branch. -/
+def shortMax (r : Row) : Bool :=
+  let d := r.denom * r.p.sum
+  maxima.all fun (m, num, den, tag, xs) =>
+    if m < r.b.sum || m*m*r.c*den < num*d + m*r.t*den then tag != r.tag
+    else
+      let ys := allocations r.b (m-r.b.sum)
+      let val := fun y => den * dot y (r.h.map (dot y))
+      let goal := num*r.denom
+      ys.all (fun y => val y <= goal) &&
+        (ys.filter (fun y => val y == goal)) == (if tag == r.tag then xs else [])
+/-- The finite minimum test evaluated at marked edges. -/
+def shortMin (r : Row) : Bool :=
+  let hb := r.h.map (dot r.b)
+  let base := dot r.b hb
+  let ids := List.range r.b.length
+  minima.all fun (m, num, den, tag, idx) =>
+    if m < r.b.sum then tag != r.tag
+    else
+      let x := m - r.b.sum
+      let val := fun i => den * (base + 2*x*(hb[i]?.getD 0) +
+        x*x*((r.h[i]?.getD [])[i]?.getD 0))
+      let goal := num*r.denom
+      ids.all (fun i => val i >= goal) &&
+        (ids.filter (fun i => val i == goal)) == (if tag == r.tag then idx else [])
+end Kemeny.Bounds
+end SmallSource
+noncomputable section RowSumsSource
+namespace Kemeny.Four
+open Bounds Doubling
+variable {k : ℕ} {x y : List ℕ}
+variable {r : Row} {w : Witness}
+/-- A list as a real vector indexed by a core edge. -/
+def valAt (r : Row) (x : List ℕ) (i : E r) : ℝ := readAt x i.val
+/-- Apply the integer matrix to a column. -/
+def mulRow (r : Row) (x : List ℕ) := r.h.map fun a => dot a x
+/-- The scaled integer numerator. -/
+def quad (r : Row) (x : List ℕ) := dot x (mulRow r x)
+/-- Scaled matrix as a real array. -/
+def nmat (r : Row) (i j : E r) : ℝ := entry r.h i.val j.val
+end Kemeny.Four
+end RowSumsSource
+noncomputable section RowSupportSource
+namespace Kemeny.Four
+open Bounds Doubling
+variable {r : Row} {w : Witness}
+/-- The row probability vector. -/
+def vec (r : Row) (i : E r) := valAt r r.p i / r.p.sum
+/-- Common denominator for the leading coefficients. -/
+def den (r : Row) : ℝ := (r.denom : ℝ) * r.p.sum
+/-- The edge form associated with the shifted-inverse witness. -/
+def table (r : Row) (w : Witness) := H (inverse r w)
+variable (h : check r = true) (hw : checkMatrix r w = true)
+include h
+include hw
+variable (hc : (model r w).Connected)
+include hc
+end Kemeny.Four
+end RowSupportSource
+noncomputable section SmallProofSource
+namespace Kemeny.Four
+open Bounds
+/-- Lengths satisfying the coordinate bounds in a fixed order. -/
+def covers (b x : List ℕ) :=
+  x.length = b.length ∧ ∀ i < b.length, readAt b i ≤ readAt x i
+variable {r : Row} {w : Witness} {x : List ℕ}
+end Kemeny.Four
+end SmallProofSource
+noncomputable section RowListSource
+namespace Kemeny.RowList
+open Bounds Four RowBounds Offsets
+variable {r : Row} {w : Witness} {m : ℕ} {l : E r → ℤ}
+/-- Record lengths in increasing index order. -/
+def pack (r : Row) (l : E r → ℤ) : List ℕ := List.ofFn fun i => (l i).toNat
+/-- Read a list of natural lengths as integer coordinates. -/
+def unpack (r : Row) (x : List ℕ) (i : E r) : ℤ := readAt x i.val
+end Kemeny.RowList
+end RowListSource
+noncomputable section DartPermSource
+namespace Kemeny.DartPerm
+open Bounds Four RowIso RowList Doubling Strand
+variable {r s : Row} {u v : Witness}
+/-- Test a bijection of darts for reversal and tail incidence. -/
+def valid (t p : List ℕ) : Bool :=
+  p.length == t.length && decide p.Nodup &&
+    (List.range t.length).all fun i =>
+      readAt p i < t.length &&
+      readAt p (Bounds.rev i) == Bounds.rev (readAt p i) &&
+      (List.range t.length).all fun j =>
+        (readAt t i == readAt t j) == (readAt t (readAt p i) == readAt t (readAt p j))
+/-- Check equality of lengths after transporting darts. -/
+def preserves (t p x y : List ℕ) : Bool :=
+  (List.range t.length).all fun i => readAt x (i/2) == readAt y (readAt p i/2)
+theorem half (i : Dart (E r)) : flat i / 2 = i.1.val := by sorry
+theorem lift_perm (hu : checkMatrix r u = true) (hv : checkMatrix s v = true) (ht : u.tails = v.tails) {p : List ℕ} (h : valid u.tails p = true) : ∃ φ : Iso (model r u) (model s v), ∀ a, flat (φ.toDart a) = readAt p (flat a) := by sorry
+theorem identifies (hu : checkMatrix r u = true) (hv : checkMatrix s v = true) (ht : u.tails = v.tails) {p x y : List ℕ} (h : valid u.tails p = true) (he : preserves u.tails p x y = true) : Same r u s v (unpack r x) (unpack s y) := by sorry
+end Kemeny.DartPerm
+end DartPermSource
+noncomputable section BoundPart0Source
+namespace Kemeny.Bounds
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+/-- The fixed double-tree row. -/
+def row000 : Row := ⟨1000112132234354455, [3, 1, 1, 1, 3, 1, 1, 3, 3], [[15, 12, 14, 14, 20, 16, 16, 22, 22], [12, 6, 8, 8, 14, 10, 10, 16, 16], [14, 8, 6, 8, 12, 10, 10, 16, 16], [14, 8, 8, 6, 14, 8, 8, 14, 14], [20, 14, 12, 14, 15, 16, 16, 22, 22], [16, 10, 10, 8, 16, 6, 8, 12, 14], [16, 10, 10, 8, 16, 8, 6, 14, 12], [22, 16, 16, 14, 22, 12, 14, 15, 20], [22, 16, 16, 14, 22, 14, 12, 20, 15]], 3, [1, 0, 0, 0, 1, 0, 0, 1, 1], 79, 214⟩
+end Kemeny.Bounds
+end BoundPart0Source
+noncomputable section BoundPart1Source
+namespace Kemeny.Bounds
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+/-- The fixed fork row. -/
+def row001 : Row := ⟨10001121422333444, [3, 1, 1, 1, 3, 3, 1, 3], [[60, 48, 56, 56, 80, 92, 68, 77], [48, 24, 32, 32, 56, 68, 44, 53], [56, 32, 24, 32, 48, 68, 44, 53], [56, 32, 32, 24, 56, 60, 36, 45], [80, 56, 48, 56, 60, 92, 68, 77], [92, 68, 68, 60, 92, 60, 48, 69], [68, 44, 44, 36, 68, 48, 24, 45], [77, 53, 53, 45, 77, 69, 45, 48]], 12, [8, 0, 0, 0, 8, 11, 0, 0], 2132, 5238⟩
+/-- The fixed path row. -/
+def row003 : Row := ⟨100021113222333, [3, 1, 3, 1, 3, 1, 3], [[20, 16, 32, 24, 23, 20, 27], [16, 8, 24, 16, 15, 12, 19], [32, 24, 20, 16, 27, 20, 23], [24, 16, 16, 8, 19, 12, 15], [23, 15, 27, 19, 16, 15, 22], [20, 12, 20, 12, 15, 8, 15], [27, 19, 23, 15, 22, 15, 16]], 4, [1, 0, 1, 0, 0, 0, 0], 52, 96⟩
+/-- The fixed star row. -/
+def row004 : Row := ⟨10004111422243334, [3, 1, 3, 1, 3, 1, 3, 1], [[5, 4, 7, 5, 7, 5, 7, 5], [4, 2, 5, 3, 5, 3, 5, 3], [7, 5, 5, 4, 7, 5, 7, 5], [5, 3, 4, 2, 5, 3, 5, 3], [7, 5, 7, 5, 5, 4, 7, 5], [5, 3, 5, 3, 4, 2, 5, 3], [7, 5, 7, 5, 7, 5, 5, 4], [5, 3, 5, 3, 5, 3, 4, 2]], 1, [1, 0, 1, 0, 1, 0, 1, 0], 26, 56⟩
+end Kemeny.Bounds
+end BoundPart1Source
+noncomputable section RowNamesSource
+namespace Kemeny.Roster
+open Bounds
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+/-- Identifier, ordered list of tails and lower vector. -/
+abbrev Label := Nat × List Nat × List Nat
+/-- Row labels with the certified normalization. -/
+def labels : List Label := [
+  (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 1, 3, 1, 1, 3, 3]), (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4], [3, 1, 1, 1, 3, 3, 1, 3]), (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 2, 1, 1, 1, 3, 3]),
+  (100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 3, 1, 3, 1, 3]), (10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], [3, 1, 3, 1, 3, 1, 3, 1]), (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4], [3, 1, 1, 2, 1, 3, 1, 3]),
+  (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5], [3, 1, 1, 2, 1, 1, 2, 1, 3]), (100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 3, 1, 3, 1, 3]), (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], [3, 1, 1, 2, 3, 1, 3, 1]),
+  (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 1, 1, 1, 1, 3, 3]), (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4], [3, 1, 1, 2, 3, 1, 1, 2]), (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 1, 2, 3, 1, 3]),
+  (1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2], [3, 1, 3, 1, 3, 3]), (100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 3, 1, 1, 2, 2]), (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5], [3, 1, 1, 1, 1, 1, 1, 1, 3]),
+  (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4], [3, 1, 1, 1, 1, 2, 3, 1]), (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 3, 1, 1, 2, 2]), (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4], [3, 1, 1, 1, 1, 1, 3, 3]),
+  (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5], [3, 1, 1, 1, 1, 2, 1, 1, 3]), (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4], [3, 1, 1, 1, 3, 1, 2, 3]), (100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3], [3, 1, 3, 1, 1, 2, 3]),
+  (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [3, 1, 3, 1, 1, 2, 1, 1]), (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3], [3, 1, 1, 1, 3, 3, 3]), (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 1, 3, 1, 1, 1, 2]),
+  (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4], [3, 1, 1, 1, 3, 1, 2, 2]), (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3], [3, 1, 1, 1, 2, 3, 3]), (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], [3, 1, 1, 2, 1, 1, 2, 3]),
+  (1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2], [3, 1, 3, 1, 3, 3]), (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4], [3, 1, 1, 2, 1, 1, 1, 3]), (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3], [3, 1, 1, 2, 1, 3, 3]),
+  (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 2, 1, 1, 1, 1, 2]), (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3], [3, 1, 1, 2, 2, 3, 1]), (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], [3, 1, 1, 2, 1, 1, 2, 2]),
+  (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 2, 3]), (1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2], [3, 1, 3, 1, 2, 3]), (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 1, 1, 3, 1, 3]),
+  (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], [3, 1, 1, 1, 1, 1, 1, 3]), (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 1, 3]), (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [3, 1, 1, 2, 1, 2, 1, 1]),
+  (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], [3, 1, 1, 1, 1, 2, 1, 3]), (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 1, 3]), (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 1, 1, 1, 1, 1, 2]),
+  (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4], [3, 1, 1, 2, 1, 1, 1, 2]), (1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2], [3, 1, 1, 2, 2, 3]), (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3], [3, 1, 1, 1, 1, 2, 3]),
+  (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2], [3, 1, 1, 2, 3, 3]), (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], [3, 1, 1, 1, 1, 2, 1, 2, 1]), (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 1, 2, 1, 2, 2]),
+  (10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1], [3, 1, 3, 3, 3]), (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], [3, 1, 1, 1, 1, 1, 1, 2]), (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], [3, 1, 1, 1, 2, 1, 2]),
+  (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2], [3, 1, 1, 2, 2, 3]), (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 1, 1, 1, 2, 2]), (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], [3, 1, 1, 1, 1, 1, 1, 1, 1]),
+  (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], [3, 1, 1, 1, 1, 1, 1, 1]), (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], [3, 1, 1, 1, 1, 2, 1, 2]), (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], [3, 1, 1, 1, 2, 1, 2]),
+  (1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2], [3, 1, 1, 2, 2, 2]), (101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3], [1, 1, 2, 1, 2, 3, 3]), (1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2], [1, 2, 1, 3, 3, 3]),
+  (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], [1, 2, 1, 1, 1, 1, 2, 3]), (1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2], [3, 1, 1, 3, 1, 3]), (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3], [1, 2, 2, 1, 1, 2, 3]),
+  (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2], [3, 1, 2, 1, 2, 3]), (10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], [3, 3, 1, 3, 3]), (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3], [1, 2, 1, 1, 1, 3, 3]),
+  (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 2]), (101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3], [1, 1, 1, 1, 1, 3, 3]), (101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3], [1, 2, 1, 1, 3, 1, 3]),
+  (1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2], [1, 2, 2, 1, 3, 3]), (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 1, 2, 2]), (101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3], [1, 2, 1, 1, 1, 2, 3]),
+  (102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3], [1, 2, 2, 1, 2, 2, 1]), (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], [1, 2, 1, 1, 1, 1, 1, 3]), (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], [1, 2, 1, 1, 1, 2, 1, 3]),
+  (10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1], [3, 1, 2, 3, 3]), (1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2], [1, 1, 2, 3, 1, 3]), (10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [1, 2, 1, 1, 1, 2, 1, 1]),
+  (1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2], [1, 2, 2, 3, 1, 2]), (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3], [1, 1, 2, 1, 1, 1, 3]), (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 2]),
+  (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2], [3, 1, 1, 1, 2, 2]), (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4], [1, 1, 1, 1, 1, 1, 1, 3]), (102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3], [1, 2, 1, 1, 2, 1, 3]),
+  (1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], [1, 2, 1, 1, 1, 2, 1, 2, 1]), (1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2], [1, 2, 1, 1, 3, 3]), (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3], [1, 2, 1, 1, 1, 2, 3]),
+  (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3], [1, 2, 1, 1, 1, 2, 2]), (10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1], [3, 1, 2, 2, 3]), (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 1, 1, 2]),
+  (101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3], [1, 2, 1, 1, 1, 2, 2]), (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 1]), (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 2, 1, 2]),
+  (1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2], [1, 2, 1, 1, 2, 3]), (101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3], [1, 1, 1, 1, 1, 1, 3]), (102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3], [1, 2, 1, 1, 1, 2, 1]),
+  (101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3], [1, 1, 2, 1, 2, 1, 2]), (100000000, [0, 0, 0, 0, 0, 0, 0, 0], [3, 3, 3, 3]), (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4], [1, 1, 1, 1, 1, 1, 1, 2]),
+  (10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1], [1, 2, 2, 3, 3]), (1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2], [1, 1, 2, 1, 2, 3]), (10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1], [1, 2, 2, 2, 3]),
+  (1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], [1, 2, 2, 1, 2, 2]), (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5], [1, 1, 1, 1, 1, 1, 1, 1, 1]), (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3], [1, 1, 1, 1, 2, 1, 2]),
+  (1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], [1, 1, 2, 1, 2, 2]), (10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], [1, 2, 2, 2, 2]), (1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2], [1, 2, 1, 2, 1, 2]),
+  (101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3], [1, 1, 1, 1, 1, 1, 2]), (10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], [1, 1, 1, 1, 1, 1, 1, 1]), (1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5], [1, 1, 1, 1, 1, 1, 1, 1, 1])
+]
+/-- Discard the lower vector. -/
+def project (d : Label) := (d.1,d.2.1)
+/-- Fix the four leading rows to their explicitly displayed data. -/
+def pin (r : Row) :=
+  if r.tag == row000.tag then row000 else
+  if r.tag == row001.tag then row001 else
+  if r.tag == row003.tag then row003 else
+  if r.tag == row004.tag then row004 else
+  r
+/-- Joint certification of a row, witness, label and lower vector. -/
+def Included (r : Row) (w : Witness) : Prop :=
+  (r.tag,w.tails,r.b) ∈ labels ∧ pin r = r ∧ check r = true ∧
+    checkMatrix r w = true ∧ shortMax r = true ∧ shortMin r = true
+end Kemeny.Roster
+end RowNamesSource
+noncomputable section SmallIsoSource
+namespace Kemeny.Short
+open Four Bounds Roster DartPerm
+/-- Candidate permutations for the short tables. -/
+def permutations (n : ℕ) : List (List ℕ) :=
+  List.range n :: [
+    [4,5,6,7,0,1,2,3,8,9,10,11,12,13],
+    [1,0,3,2,6,7,4,5,12,13,14,15,8,9,10,11,16,17],
+    [2,3,0,1,4,5,10,11,12,13,6,7,8,9,14,15],
+    [1,0,6,7,8,9,2,3,4,5,11,10,14,15,12,13],
+    [6,7,1,0,8,9,11,10,14,15,2,3,4,5,12,13],
+    [3,2,10,11,12,13,0,1,4,5,7,6,14,15,8,9],
+    [10,11,3,2,12,13,7,6,14,15,0,1,4,5,8,9],
+    [7,6,11,10,14,15,1,0,8,9,3,2,12,13,4,5],
+    [11,10,7,6,14,15,3,2,12,13,1,0,8,9,4,5]]
+/-- Verify that every pair of vectors has a length-preserving map. -/
+def orbit (t : List ℕ) (xs : List (List ℕ)) :=
+  xs.all fun x => xs.all fun y => (permutations t.length).any fun p =>
+    valid t p && preserves t p x y
+/-- Add the full surplus to the specified coordinate. -/
+def pointList (b : List ℕ) (m i : ℕ) : List ℕ :=
+  (List.range b.length).map fun j => readAt b j + if j=i then m-b.sum else 0
+/-- Check the winning row, feasibility and orbit of short maximizers. -/
+def maxTest (m tag : ℕ) (xs : List (List ℕ)) : Bool :=
+  labels.any fun (k,t,b) => k == tag && !xs.isEmpty && b.sum ≤ m &&
+    xs.all (fun x => decide (x ∈ allocations b (m-b.sum))) && orbit t xs
+/-- Check the winning row, marked coordinates and minimizing orbit. -/
+def minTest (m tag : ℕ) (ix : List ℕ) : Bool :=
+  labels.any fun (k,t,b) => k == tag && !ix.isEmpty && b.sum ≤ m &&
+    ix.all (fun i => i < b.length) && orbit t (ix.map (pointList b m))
+set_option maxRecDepth 4096
+set_option maxHeartbeats 6000000
+theorem max_cert : maxima.map Prod.fst = (List.range 8).map (· + 8) ∧ ∀ v ∈ maxima, 0 < v.2.2.1 ∧ maxTest v.1 v.2.2.2.1 v.2.2.2.2 = true := by sorry
+theorem min_cert : minima.map Prod.fst = (List.range 10).map (· + 8) ∧ ∀ v ∈ minima, 0 < v.2.2.1 ∧ minTest v.1 v.2.2.2.1 v.2.2.2.2 = true := by sorry
+theorem tail_label : (1010102122334354545,[0,1,0,1,0,2,1,2,2,3,3,4,3,5,4,5,4,5],[1,2,1,1,1,1,1,1,2]) ∈ labels := by sorry
+theorem orbital {r s : Row} {u v : Witness} (hu : checkMatrix r u = true) (hv : checkMatrix s v = true) (ht : u.tails = v.tails) {xs : List (List ℕ)} (h : orbit u.tails xs = true) {x y : List ℕ} (hx : x ∈ xs) (hy : y ∈ xs) : RowIso.Same r u s v (RowList.unpack r x) (RowList.unpack s y) := by sorry
+theorem max_info {m num den tag : ℕ} {xs : List (List ℕ)} (e : (m,num,den,tag,xs) ∈ maxima) : 0 < den ∧ xs ≠ [] ∧ ∃ t b, (tag,t,b) ∈ labels ∧ (∀ x ∈ xs, covers b x ∧ x.sum = m) ∧ orbit t xs = true := by sorry
+theorem min_info {m num den tag : ℕ} {ix : List ℕ} (e : (m,num,den,tag,ix) ∈ minima) : 0 < den ∧ ix ≠ [] ∧ ∃ t b, (tag,t,b) ∈ labels ∧ b.sum ≤ m ∧ (∀ i ∈ ix, i < b.length) ∧ orbit t (ix.map (pointList b m)) = true := by sorry
+end Kemeny.Short
+end SmallIsoSource
+noncomputable section MinRowSource
+namespace Kemeny.Four
+open Bounds Doubling
+variable {r : Row} {w : Witness}
+/-- Evaluate the scaled polynomial on one marked edge. -/
+def rayValue (r : Row) (m i : ℕ) :=
+  let x := m-r.b.sum
+  let u := mulRow r r.b
+  dot u r.b + 2*x*readAt u i + x*x*entry r.h i i
+/-- The derivative of the scaled numerator at eighteen. -/
+def gradient (r : Row) (i : ℕ) :=
+  2*(readAt (mulRow r r.b) i+(18-r.b.sum)*entry r.h i i)
+/-- Real length vector on a mark. -/
+def point (r : Row) (m : ℕ) (i j : E r) :=
+  valAt r r.b j + (↑(m-r.b.sum) : ℝ) * if j = i then 1 else 0
+end Kemeny.Four
+end MinRowSource
 noncomputable section CatalogSource
 namespace Kemeny.Catalog
 open GraphK
@@ -925,50 +899,75 @@ variable {D V : Type} [Fintype D] [DecidableEq D] [DecidableEq V] {G : DartGraph
   {hd : MinTwo G} (hw : checkMatrix r w = true)
 /-- Quadratic score at integer lengths. -/
 def value (r : Row) (w : Witness) (l : E r → ℤ) : ℝ := form (table r w) (liftInt l)
-include hw
-theorem nonempty : Nonempty (E r) := by sorry
-omit [DecidableEq D] in
-theorem normalize (ψ : Iso (model r w) (core hd)) (hs : Simple G) (hc : G.Connected) (hm : Fintype.card D = 2*m) : ∃ φ : Iso (model r w) (core hd), admissible (B r) m (lengths φ) := by sorry
-theorem compute (hc : G.Connected) (φ : Iso (model r w) (core hd)) (h : admissible (B r) m (lengths φ)) (s : D) : Catalog.num G m s = value r w (lengths φ) := by sorry
-set_option synthInstance.maxSize 512 in
-theorem expand {c : Code 4} (ρ : Iso (model r w) (gr c)) (l : E r → ℤ) (h : admissible (B r) m l) : ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_u : DecidableEq V) (G : DartGraph D V) (hd : MinTwo G) (ψ : Iso (model r w) (core hd)), G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧ m+1 = Fintype.card V + 4 ∧ lengths ψ = l ∧ (∀ i, Catalog.num G m i = value r w l) := by sorry
 end Kemeny.RowGraph
 end RowGraphSource
-noncomputable section RowListSource
-namespace Kemeny.RowList
-open Bounds Four RowBounds Offsets
-variable {r : Row} {w : Witness} {m : ℕ} {l : E r → ℤ}
-/-- Record lengths in increasing index order. -/
-def pack (r : Row) (l : E r → ℤ) : List ℕ := List.ofFn fun i => (l i).toNat
-/-- Read a list of natural lengths as integer coordinates. -/
-def unpack (r : Row) (x : List ℕ) (i : E r) : ℤ := readAt x i.val
-theorem len (l : E r → ℤ) : (pack r l).length = r.b.length := by sorry
-theorem coord (l : E r → ℤ) (i : E r) : readAt (pack r l) i.val = (l i).toNat := by sorry
-theorem total (x : List ℕ) (hx : x.length = r.b.length) : ∑ i, unpack r x i = (x.sum : ℤ) := by sorry
-theorem recover {x : List ℕ} (h : x.length = r.b.length) : pack r (unpack r x) = x := by sorry
-theorem pack_inv (hw : checkMatrix r w = true) (h : admissible (B r) m l) : unpack r (pack r l) = l := by sorry
-theorem legal_iff (x : List ℕ) (hx : x.length = r.b.length) : admissible (B r) m (unpack r x) ↔ covers r.b x ∧ x.sum = m := by sorry
-theorem feasible (hw : checkMatrix r w = true) (h : admissible (B r) m l) : covers r.b (pack r l) ∧ (pack r l).sum = m := by sorry
-theorem lift (x : List ℕ) : liftInt (unpack r x) = valAt r x := by sorry
-theorem scaled (h : check r = true) (hw : checkMatrix r w = true) (hl : admissible (B r) m l) : (r.denom : ℝ)*form (table r w) (liftInt l) = quad r (pack r l) := by sorry
-end Kemeny.RowList
-end RowListSource
-noncomputable section RowIsoSource
-namespace Kemeny.RowIso
-open Four Bounds CoreCode Strand GraphK Doubling
-variable {r s : Row} {u v : Witness}
-/-- An isomorphism of paired cores preserving all lengths. -/
-def Same (r : Row) (u : Witness) (s : Row) (v : Witness) (x : E r → ℤ) (y : E s → ℤ) :=
-  ∃ φ : Iso (model r u) (model s v), ∀ a, x a.1 = y (φ.toDart a).1
-theorem classes {D V F W : Type} [Fintype D] [Fintype F] [DecidableEq V] [DecidableEq W] {G : DartGraph D V} {H : DartGraph F W} {hd : MinTwo G} {he : MinTwo H} (p : Iso (model r u) (core hd)) (q : Iso (model s v) (core he)) (hg : G.Connected) (hh : H.Connected) (e : E r) : Nonempty (Iso G H) ↔ Same r u s v (lengths p) (lengths q) := by sorry
-end Kemeny.RowIso
-end RowIsoSource
-noncomputable section RowTransferSource
-namespace Kemeny.Roster
-open Four Bounds Strand GraphK CoreCode RowBounds Offsets
-variable {m : ℕ} {D V : Type} [Fintype D] [DecidableEq D] [DecidableEq V]
-  {G : DartGraph D V}
-theorem represent [Fintype V] (hd : MinTwo G) (hc : G.Connected) (hs : Simple G) (hm : Fintype.card D = 2*m) (hn : m+1 = Fintype.card V+4) : ∃ r w, Included r w ∧ ∃ φ : Iso (model r w) (core hd), admissible (B r) m (lengths φ) ∧ ∀ i, Catalog.num G m i = RowGraph.value r w (lengths φ) := by sorry
-theorem realize {r : Row} {w : Witness} (h : Included r w) {l : E r → ℤ} (hl : admissible (B r) m l) : ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_u : DecidableEq V) (G : DartGraph D V) (hd : MinTwo G) (ψ : Iso (model r w) (core hd)), G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧ m+1 = Fintype.card V + 4 ∧ lengths ψ = l ∧ (∀ i, Catalog.num G m i = RowGraph.value r w l) := by sorry
-end Kemeny.Roster
-end RowTransferSource
+noncomputable section ShortMaxSource
+namespace Kemeny.Short
+open Four Bounds Roster RowList RowBounds RowGraph Offsets
+variable {r s : Row} {u v : Witness} {m num den tag : ℕ} {xs : List (List ℕ)}
+  {l : E r → ℤ} {k : E s → ℤ}
+theorem lookup (h : Included r u) {t b : List ℕ} (mem : (r.tag,t,b) ∈ labels) : u.tails = t ∧ r.b = b := by sorry
+theorem max_bound (e : (m,num,den,tag,xs) ∈ maxima) (h : Included r u) (hl : admissible (B r) m l) : (den : ℝ)*value r u l ≤ num ∧ ((den : ℝ)*value r u l = num ↔ tag = r.tag ∧ pack r l ∈ xs) := by sorry
+theorem max_attained (e : (m,num,den,tag,xs) ∈ maxima) : ∃ r u l, Included r u ∧ admissible (B r) m l ∧ (den : ℝ)*value r u l = num := by sorry
+theorem max_class (e : (m,num,den,tag,xs) ∈ maxima) (h : Included r u) (g : Included s v) (hl : admissible (B r) m l) (hk : admissible (B s) m k) (a : (den:ℝ)*value r u l = num) (b : (den:ℝ)*value s v k = num) : RowIso.Same r u s v l k := by sorry
+end Kemeny.Short
+end ShortMaxSource
+noncomputable section MinTailSource
+namespace Kemeny.MinTail
+variable {E : Type*} [Fintype E] [DecidableEq E]
+/-- Allocate all excess over the baseline to the marked edge. -/
+def lengths (b : E → ℤ) (e : E) (m : ℕ) (i : E) : ℤ :=
+  b i + if i = e then (m : ℤ) - ∑ j, b j else 0
+end Kemeny.MinTail
+end MinTailSource
+noncomputable section RowRaySource
+namespace Kemeny.Short
+open Bounds Four RowBounds RowList RowGraph Roster Offsets
+variable {r : Row} {u : Witness} {m : ℕ} {l : E r → ℤ}
+/-- Length vector placing all surplus at a single edge. -/
+def ray (r : Row) (m : ℕ) (i : E r) := MinTail.lengths (B r) i m
+theorem sum_b : ∑ i, B r i = (r.b.sum : ℤ) := by sorry
+theorem enough (hl : admissible (B r) m l) : r.b.sum ≤ m := by sorry
+theorem ray_ok (i : E r) (h : r.b.sum ≤ m) : admissible (B r) m (ray r m i) := by sorry
+theorem ray_list (i : E r) (h : r.b.sum ≤ m) : ray r m i = unpack r (pointList r.b m i.val) := by sorry
+theorem ray_real (i : E r) (h : r.b.sum ≤ m) : liftInt (ray r m i) = point r m i := by sorry
+theorem ray_score (h : Included r u) (i : E r) (hm : r.b.sum ≤ m) : (r.denom : ℝ)*value r u (ray r m i) = rayValue r m i.val := by sorry
+theorem extreme (h : Included r u) (hl : admissible (B r) m l) (ho : ∀ k, admissible (B r) m k → value r u l ≤ value r u k) : ∃ i, l = ray r m i := by sorry
+theorem from_rays (h : Included r u) (hl : admissible (B r) m l) {z : ℝ} (lo : ∀ i, z ≤ value r u (ray r m i)) : z ≤ value r u l := by sorry
+theorem by_marks (h : Included r u) (hl : admissible (B r) m l) {z : ℝ} {A : E r → Prop} (test : ∀ i, z ≤ value r u (ray r m i) ∧ (value r u (ray r m i) = z ↔ A i)) : z ≤ value r u l ∧ (value r u l = z ↔ ∃ i, A i ∧ l = ray r m i) := by sorry
+end Kemeny.Short
+end RowRaySource
+noncomputable section ShortMinSource
+namespace Kemeny.Short
+open Bounds Four RowBounds RowList RowGraph Roster Offsets
+variable {r s : Row} {u v : Witness} {m num den tag : ℕ} {ix : List ℕ}
+  {l : E r → ℤ} {k : E s → ℤ}
+theorem min_bound (e : (m,num,den,tag,ix) ∈ minima) (h : Included r u) (hl : admissible (B r) m l) : (num:ℝ)/den ≤ value r u l ∧ (value r u l = (num:ℝ)/den ↔ ∃ i : E r, (tag = r.tag ∧ i.val ∈ ix) ∧ l = ray r m i) := by sorry
+theorem min_attained (e : (m,num,den,tag,ix) ∈ minima) : ∃ r u l, Included r u ∧ admissible (B r) m l ∧ value r u l = (num:ℝ)/den := by sorry
+theorem min_class (e : (m,num,den,tag,ix) ∈ minima) (h : Included r u) (g : Included s v) (hl : admissible (B r) m l) (hk : admissible (B s) m k) (a : value r u l = (num:ℝ)/den) (b : value s v k = (num:ℝ)/den) : RowIso.Same r u s v l k := by sorry
+/-- Sharp minimum numerator from eighteen edges. -/
+def tailScore (m : ℕ) : ℝ := 2*(m:ℝ)^2+152*(m:ℝ)/5-178/(3:ℕ)
+theorem tail_bound (hm : 18 ≤ m) (h : Included r u) (hl : admissible (B r) m l) : tailScore m ≤ value r u l ∧ (value r u l = tailScore m ↔ ∃ i : E r, (r.tag = 1010102122334354545 ∧ i.val = 4) ∧ l = ray r m i) := by sorry
+theorem tail_attained (hm : 18 ≤ m) : ∃ r u l, Included r u ∧ admissible (B r) m l ∧ value r u l = tailScore m := by sorry
+theorem tail_class (hm : 18 ≤ m) (h : Included r u) (g : Included s v) (hl : admissible (B r) m l) (hk : admissible (B s) m k) (a : value r u l = tailScore m) (b : value s v k = tailScore m) : RowIso.Same r u s v l k := by sorry
+end Kemeny.Short
+end ShortMinSource
+noncomputable section Sharp4Source
+namespace Kemeny.Short
+open Bounds Four RowBounds RowGraph Roster Offsets GraphK Strand
+/-- Existence, sharp comparison and uniqueness of the equality class. -/
+def Exact (m : ℕ) (cmp : ℝ → ℝ → Prop) (q : ℝ) :=
+  ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_u : DecidableEq V)
+    (G : DartGraph D V), MinTwo G ∧ G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧
+    m+1 = Fintype.card V + 4 ∧ (∀ i, Catalog.num G m i = q) ∧
+    ∀ (F W : Type) [Fintype F] [Fintype W] [DecidableEq F] [DecidableEq W]
+      (H : DartGraph F W), MinTwo H → H.Connected → Simple H → Fintype.card F = 2*m →
+       m+1 = Fintype.card W + 4 → ∀ j, cmp (Catalog.num H m j) q ∧
+         (Catalog.num H m j = q → Nonempty (Iso H G))
+variable {m num den tag : ℕ}
+theorem transfer {q : ℝ} {cmp : ℝ → ℝ → Prop} (att : ∃ r u l, Included r u ∧ admissible (B r) m l ∧ RowGraph.value r u l = q) (test : ∀ r u l, Included r u → admissible (B r) m l → cmp (RowGraph.value r u l) q) (uniq : ∀ r u s v l k, Included r u → Included s v → admissible (B r) m l → admissible (B s) m k → RowGraph.value r u l = q → RowGraph.value s v k = q → RowIso.Same r u s v l k) : Exact m cmp q := by sorry
+theorem maximum {xs : List (List ℕ)} (e : (m,num,den,tag,xs) ∈ maxima) : Exact m (· ≤ ·) ((num:ℝ)/den) := by sorry
+theorem minimum {ix : List ℕ} (e : (m,num,den,tag,ix) ∈ minima) : Exact m (· ≥ ·) ((num:ℝ)/den) := by sorry
+theorem minimum_tail (hm : 18 ≤ m) : Exact m (· ≥ ·) (tailScore m) := by sorry
+end Kemeny.Short
+end Sharp4Source
