@@ -23,10 +23,8 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    Grounded inverse reconstruction, exchange from a bridge on the integer
-    length simplex, and the rational path with an explicit piece bound.
-    The comparison units are named in targets.json. The all-graph
-    classification and rank-four tables remain outside this comparison.
+    Canonical strand decomposition and converse construction. Covers
+    isomorphism, simplicity, order, rank and the transition law.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -41,12 +39,9 @@ automation:
         and Mathlib are pinned in the project.
 fidelity:
   divergences: >-
-    A multigraph is represented by a tail map and a fixed-point-free reversal.
-    Connectivity and degree conditions only concern incident vertices.
-    Fixed-core statements have paired lengths. The computation bound
-    counts scalar arithmetic after degrees and inverse entries are available.
-    Generic path results work over ordered fields, including the rationals.
-    The graph-to-core correspondence belongs to a separate problem.
+    A multigraph uses a tail map and a reversal. Core vertex labels
+    outside the image of the tail map have no graph-theoretic meaning.
+    Depth counts internal vertices, hence it equals length minus one.
 review:
   status: agent-reviewed
   notes: Lean compilation, axiom audit and local statement comparison by OpenAI Codex.
@@ -73,259 +68,351 @@ alignment:
       lean: Kemeny.DartGraph.fundamental_exists
       module: Solution
       status: proved
-    - source: "K02 (Doubling)"
-      lean: Kemeny.Doubling.Compatible.curvature
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.two
       module: Solution
       status: proved
-    - source: "K17 (Bridge)"
-      lean: Kemeny.Doubling.diag_eq_two_iff
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.step.rev
       module: Solution
       status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.diag_le_five
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.step.det
       module: Solution
       status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.sum_laplacian
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.step.exists_of_two
       module: Solution
       status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.transfer_nat
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.Path.append
       module: Solution
       status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.maximizing_donor
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.Path.reverse
       module: Solution
       status: proved
-    - source: "K15 (Reduction)"
-      lean: Kemeny.Reduction.full_form
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.Path.unique
       module: Solution
       status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.dirichlet
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.Path.finish
       module: Solution
       status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.State.proper
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.Path.split
       module: Solution
       status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.State.step_mem
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.Path.at_eq
       module: Solution
       status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.support_bound
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.Path.no_flip
       module: Solution
       status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.terminal
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.prolong
       module: Solution
       status: proved
-    - source: "K20 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.Pair.nested
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.reached.rev
       module: Solution
       status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.exists_pair
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.full
       module: Solution
       status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.coefficient
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.degree_sum
       module: Solution
       status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.symm
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.branch_exists
       module: Solution
       status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.nonneg
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.ends
       module: Solution
       status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.formula
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.backwards
       module: Solution
       status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.connected
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.back_invol
       module: Solution
       status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.column
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.segment
       module: Solution
       status: proved
-    - source: "K18 (BridgeRule)"
-      lean: Kemeny.BridgeRule.voltages
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.pos_inj
       module: Solution
       status: proved
-    - source: "K18 (BridgeRule)"
-      lean: Kemeny.BridgeRule.another
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.pos_surj
       module: Solution
       status: proved
-    - source: "K18 (BridgeRule)"
-      lean: Kemeny.BridgeRule.separate
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.pos_zero
       module: Solution
       status: proved
-    - source: "K18 (BridgeRule)"
-      lean: Kemeny.BridgeRule.light
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.pos_last
       module: Solution
       status: proved
-    - source: "K18 (BridgeRule)"
-      lean: Kemeny.BridgeRule.optimal
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.flip
       module: Solution
       status: proved
-    - source: "K18 (PathLink)"
-      lean: Kemeny.PathLink.bridge
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.advance
       module: Solution
       status: proved
-    - source: "K20 (PathLink)"
-      lean: Kemeny.PathLink.pair_iff_best
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.degree_core
       module: Solution
       status: proved
-    - source: "K20 (PathLink)"
-      lean: Kemeny.PathLink.nested
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.core_min
       module: Solution
       status: proved
-    - source: "K21 (PathLink)"
-      lean: Kemeny.PathLink.scale
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.core_conn
       module: Solution
       status: proved
-    - source: "K16 (Ground)"
-      lean: Kemeny.Ground.linear
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.size_bounds
       module: Solution
       status: proved
-    - source: "K16 (Ground)"
-      lean: Kemeny.Ground.reciprocity
+    - source: "K01 (LegalStrand)"
+      lean: Kemeny.Strand.short_iff
       module: Solution
       status: proved
-    - source: "K16 (Ground)"
-      lean: Kemeny.Ground.divergence
+    - source: "K01 (LegalStrand)"
+      lean: Kemeny.Strand.short_last
       module: Solution
       status: proved
-    - source: "K16 (Ground)"
-      lean: Kemeny.Ground.Inverse.symm
+    - source: "K01 (LegalStrand)"
+      lean: Kemeny.Strand.legal_of_simple
       module: Solution
       status: proved
-    - source: "K16 (Ground)"
-      lean: Kemeny.Ground.Inverse.unique
+    - source: "K01 (LegalStrand)"
+      lean: Kemeny.Strand.escape
       module: Solution
       status: proved
-    - source: "K16 (Ground)"
-      lean: Kemeny.Ground.exists_column
+    - source: "K01 (LegalStrand)"
+      lean: Kemeny.Strand.incident
       module: Solution
       status: proved
-    - source: "K16 (Ground)"
-      lean: Kemeny.Ground.inverse_exists
+    - source: "K01 (LegalStrand)"
+      lean: Kemeny.Strand.no_loop
       module: Solution
       status: proved
-    - source: "K16 (Ground)"
-      lean: Kemeny.Ground.Inverse.endpoints
+    - source: "K01 (LegalStrand)"
+      lean: Kemeny.Strand.distinct
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.weights
+    - source: "K01 (LegalStrand)"
+      lean: Kemeny.Strand.simple_iff
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.symmetry
+    - source: "K01 (WalkStrand)"
+      lean: Kemeny.Strand.zero_iff
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.column_work
+    - source: "K01 (WalkStrand)"
+      lean: Kemeny.Strand.kernel_explicit
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.injection_work
+    - source: "K01 (WalkStrand)"
+      lean: Kemeny.Strand.kernel_step
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.balance
+    - source: "K01 (WalkStrand)"
+      lean: Kemeny.Strand.kernel_last
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.eliminate
+    - source: "K01 (WalkStrand)"
+      lean: Kemeny.Strand.kernel_positions
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.node
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.Iso.degree
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.mean_node
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.Iso.branch_iff
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.ohm
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.Iso.preserve
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.gram_resistance
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.Iso.terminal
       module: Solution
       status: proved
-    - source: "K16 (Gram)"
-      lean: Kemeny.Gram.entry
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.Iso.legal
       module: Solution
       status: proved
-    - source: "K16 (EntryCost)"
-      lean: Kemeny.EntryCost.bounded
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.shift_eq
       module: Solution
       status: proved
-    - source: "K16 (EntryCost)"
-      lean: Kemeny.EntryCost.singleton
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.same
       module: Solution
       status: proved
-    - source: "K20 (Segments)"
-      lean: Kemeny.Segments.next_step
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.shift_bar
       module: Solution
       status: proved
-    - source: "K20 (Segments)"
-      lean: Kemeny.Segments.Step.interval
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.other
       module: Solution
       status: proved
-    - source: "K20 (Segments)"
-      lean: Kemeny.Segments.Step.grows
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.shift_tail
       module: Solution
       status: proved
-    - source: "K20 (Segments)"
-      lean: Kemeny.Segments.Step.first
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.lift_pos
       module: Solution
       status: proved
-    - source: "K20 (Segments)"
-      lean: Kemeny.Segments.trace
+    - source: "K01 (StrandIso)"
+      lean: Kemeny.Strand.classify
       module: Solution
       status: proved
-    - source: "K20 (Segments)"
-      lean: Kemeny.Segments.path
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.ext
       module: Solution
       status: proved
-    - source: "K20 (Segments)"
-      lean: Kemeny.Segments.covers
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.flip_invol
       module: Solution
       status: proved
-    - source: "K20 (RationalPath)"
-      lean: Kemeny.RationalPath.Model.apply
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.twin_props
       module: Solution
       status: proved
-    - source: "K20 (RationalPath)"
-      lean: Kemeny.RationalPath.Model.pair
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.twin_invol
       module: Solution
       status: proved
-    - source: "K20 (RationalPath)"
-      lean: Kemeny.RationalPath.Model.step
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.tails
       module: Solution
       status: proved
-    - source: "K20 (RationalPath)"
-      lean: Kemeny.RationalPath.Model.trace
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.tails_start
       module: Solution
       status: proved
-    - source: "K20 (RationalPath)"
-      lean: Kemeny.RationalPath.transport
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.tails_int
       module: Solution
       status: proved
-    - source: "K20 (RationalPath)"
-      lean: Kemeny.RationalPath.model
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.inner_degree
       module: Solution
       status: proved
-    - source: "K20 (RationalPath)"
-      lean: Kemeny.RationalPath.real_path_over_rat
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.outer_degree
+      module: Solution
+      status: proved
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.min_two
+      module: Solution
+      status: proved
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.rev_finish
+      module: Solution
+      status: proved
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.next_step
+      module: Solution
+      status: proved
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.along
+      module: Solution
+      status: proved
+    - source: "K01 (Subdivide)"
+      lean: Kemeny.Subdivide.recover
+      module: Solution
+      status: proved
+    - source: "K01 (RoundTrip)"
+      lean: Kemeny.Subdivide.opposite
+      module: Solution
+      status: proved
+    - source: "K01 (RoundTrip)"
+      lean: Kemeny.Subdivide.walk
+      module: Solution
+      status: proved
+    - source: "K01 (RoundTrip)"
+      lean: Kemeny.Subdivide.cross
+      module: Solution
+      status: proved
+    - source: "K01 (RoundTrip)"
+      lean: Kemeny.Subdivide.connected
+      module: Solution
+      status: proved
+    - source: "K01 (RoundTrip)"
+      lean: Kemeny.Subdivide.roundtrip
+      module: Solution
+      status: proved
+    - source: "K01 (RoundTrip)"
+      lean: Kemeny.Subdivide.reverse_roundtrip
+      module: Solution
+      status: proved
+    - source: "K01 (RoundTrip)"
+      lean: Kemeny.Subdivide.total
+      module: Solution
+      status: proved
+    - source: "K01 (PairEdges)"
+      lean: Kemeny.PairEdges.complement
+      module: Solution
+      status: proved
+    - source: "K01 (PairEdges)"
+      lean: Kemeny.PairEdges.factor
+      module: Solution
+      status: proved
+    - source: "K01 (PairEdges)"
+      lean: Kemeny.PairEdges.total
+      module: Solution
+      status: proved
+    - source: "K01 (PairEdges)"
+      lean: Kemeny.PairEdges.count
+      module: Solution
+      status: proved
+    - source: "K01 (PairEdges)"
+      lean: Kemeny.PairEdges.paired_min
+      module: Solution
+      status: proved
+    - source: "K01 (PairEdges)"
+      lean: Kemeny.PairEdges.paired_conn
+      module: Solution
+      status: proved
+    - source: "K01 (RankCount)"
+      lean: Kemeny.Strand.card_balance
+      module: Solution
+      status: proved
+    - source: "K01 (RankCount)"
+      lean: Kemeny.Strand.vertex_dart
+      module: Solution
+      status: proved
+    - source: "K01 (RankCount)"
+      lean: Kemeny.Strand.Iso.count
+      module: Solution
+      status: proved
+    - source: "K01 (RankCount)"
+      lean: Kemeny.Strand.vertex_core
+      module: Solution
+      status: proved
+    - source: "K01 (RankCount)"
+      lean: Kemeny.Strand.expanded_count
       module: Solution
       status: proved

@@ -19,260 +19,352 @@
     "K02",
     "Kernel"
   ],
-  "Kemeny.Doubling.Compatible.curvature": [
-    "K02",
-    "Doubling"
+  "Kemeny.Strand.two": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Doubling.diag_eq_two_iff": [
-    "K17",
-    "Bridge"
+  "Kemeny.Strand.step.rev": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Doubling.diag_le_five": [
-    "K17",
-    "Diagonal"
+  "Kemeny.Strand.step.det": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Resistance.sum_laplacian": [
-    "K15",
-    "Resistance"
+  "Kemeny.Strand.step.exists_of_two": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Transfer.transfer_nat": [
-    "K18",
-    "Transfer"
+  "Kemeny.Strand.Path.append": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Transfer.maximizing_donor": [
-    "K18",
-    "Transfer"
+  "Kemeny.Strand.Path.reverse": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Reduction.full_form": [
-    "K15",
-    "Reduction"
+  "Kemeny.Strand.Path.unique": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Obstacle.Data.dirichlet": [
-    "K19",
-    "Obstacle"
+  "Kemeny.Strand.Path.finish": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Obstacle.Data.State.proper": [
-    "K19",
-    "Obstacle"
+  "Kemeny.Strand.Path.split": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Obstacle.Data.State.step_mem": [
-    "K19",
-    "Obstacle"
+  "Kemeny.Strand.Path.at_eq": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Obstacle.Data.support_bound": [
-    "K19",
-    "Obstacle"
+  "Kemeny.Strand.Path.no_flip": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Obstacle.Data.terminal": [
-    "K19",
-    "Obstacle"
+  "Kemeny.Strand.prolong": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Obstacle.Data.Pair.nested": [
-    "K20",
-    "Obstacle"
+  "Kemeny.Strand.reached.rev": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Obstacle.Data.exists_pair": [
-    "K19",
-    "Obstacle"
+  "Kemeny.Strand.full": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.LineNetwork.coefficient": [
-    "K20",
-    "LineNetwork"
+  "Kemeny.Strand.degree_sum": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.LineNetwork.symm": [
-    "K20",
-    "LineNetwork"
+  "Kemeny.Strand.branch_exists": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.LineNetwork.nonneg": [
-    "K20",
-    "LineNetwork"
+  "Kemeny.Strand.ends": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.LineNetwork.formula": [
-    "K20",
-    "LineNetwork"
+  "Kemeny.Strand.backwards": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.LineNetwork.connected": [
-    "K20",
-    "LineNetwork"
+  "Kemeny.Strand.back_invol": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.LineNetwork.column": [
-    "K20",
-    "LineNetwork"
+  "Kemeny.Strand.segment": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.BridgeRule.voltages": [
-    "K18",
-    "BridgeRule"
+  "Kemeny.Strand.pos_inj": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.BridgeRule.another": [
-    "K18",
-    "BridgeRule"
+  "Kemeny.Strand.pos_surj": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.BridgeRule.separate": [
-    "K18",
-    "BridgeRule"
+  "Kemeny.Strand.pos_zero": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.BridgeRule.light": [
-    "K18",
-    "BridgeRule"
+  "Kemeny.Strand.pos_last": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.BridgeRule.optimal": [
-    "K18",
-    "BridgeRule"
+  "Kemeny.Strand.flip": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.PathLink.bridge": [
-    "K18",
-    "PathLink"
+  "Kemeny.Strand.advance": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.PathLink.pair_iff_best": [
-    "K20",
-    "PathLink"
+  "Kemeny.Strand.degree_core": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.PathLink.nested": [
-    "K20",
-    "PathLink"
+  "Kemeny.Strand.core_min": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.PathLink.scale": [
-    "K21",
-    "PathLink"
+  "Kemeny.Strand.core_conn": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.Ground.linear": [
-    "K16",
-    "Ground"
+  "Kemeny.Strand.size_bounds": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.Ground.reciprocity": [
-    "K16",
-    "Ground"
+  "Kemeny.Strand.short_iff": [
+    "K01",
+    "LegalStrand"
   ],
-  "Kemeny.Ground.divergence": [
-    "K16",
-    "Ground"
+  "Kemeny.Strand.short_last": [
+    "K01",
+    "LegalStrand"
   ],
-  "Kemeny.Ground.Inverse.symm": [
-    "K16",
-    "Ground"
+  "Kemeny.Strand.legal_of_simple": [
+    "K01",
+    "LegalStrand"
   ],
-  "Kemeny.Ground.Inverse.unique": [
-    "K16",
-    "Ground"
+  "Kemeny.Strand.escape": [
+    "K01",
+    "LegalStrand"
   ],
-  "Kemeny.Ground.exists_column": [
-    "K16",
-    "Ground"
+  "Kemeny.Strand.incident": [
+    "K01",
+    "LegalStrand"
   ],
-  "Kemeny.Ground.inverse_exists": [
-    "K16",
-    "Ground"
+  "Kemeny.Strand.no_loop": [
+    "K01",
+    "LegalStrand"
   ],
-  "Kemeny.Ground.Inverse.endpoints": [
-    "K16",
-    "Ground"
+  "Kemeny.Strand.distinct": [
+    "K01",
+    "LegalStrand"
   ],
-  "Kemeny.Gram.weights": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.simple_iff": [
+    "K01",
+    "LegalStrand"
   ],
-  "Kemeny.Gram.symmetry": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.zero_iff": [
+    "K01",
+    "WalkStrand"
   ],
-  "Kemeny.Gram.column_work": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.kernel_explicit": [
+    "K01",
+    "WalkStrand"
   ],
-  "Kemeny.Gram.injection_work": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.kernel_step": [
+    "K01",
+    "WalkStrand"
   ],
-  "Kemeny.Gram.balance": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.kernel_last": [
+    "K01",
+    "WalkStrand"
   ],
-  "Kemeny.Gram.eliminate": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.kernel_positions": [
+    "K01",
+    "WalkStrand"
   ],
-  "Kemeny.Gram.node": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.Iso.degree": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Gram.mean_node": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.Iso.branch_iff": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Gram.ohm": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.Iso.preserve": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Gram.gram_resistance": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.Iso.terminal": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Gram.entry": [
-    "K16",
-    "Gram"
+  "Kemeny.Strand.Iso.legal": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.EntryCost.bounded": [
-    "K16",
-    "EntryCost"
+  "Kemeny.Strand.shift_eq": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.EntryCost.singleton": [
-    "K16",
-    "EntryCost"
+  "Kemeny.Strand.same": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Segments.next_step": [
-    "K20",
-    "Segments"
+  "Kemeny.Strand.shift_bar": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Segments.Step.interval": [
-    "K20",
-    "Segments"
+  "Kemeny.Strand.other": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Segments.Step.grows": [
-    "K20",
-    "Segments"
+  "Kemeny.Strand.shift_tail": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Segments.Step.first": [
-    "K20",
-    "Segments"
+  "Kemeny.Strand.lift_pos": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Segments.trace": [
-    "K20",
-    "Segments"
+  "Kemeny.Strand.classify": [
+    "K01",
+    "StrandIso"
   ],
-  "Kemeny.Segments.path": [
-    "K20",
-    "Segments"
+  "Kemeny.Subdivide.ext": [
+    "K01",
+    "Subdivide"
   ],
-  "Kemeny.Segments.covers": [
-    "K20",
-    "Segments"
+  "Kemeny.Subdivide.flip_invol": [
+    "K01",
+    "Subdivide"
   ],
-  "Kemeny.RationalPath.Model.apply": [
-    "K20",
-    "RationalPath"
+  "Kemeny.Subdivide.twin_props": [
+    "K01",
+    "Subdivide"
   ],
-  "Kemeny.RationalPath.Model.pair": [
-    "K20",
-    "RationalPath"
+  "Kemeny.Subdivide.twin_invol": [
+    "K01",
+    "Subdivide"
   ],
-  "Kemeny.RationalPath.Model.step": [
-    "K20",
-    "RationalPath"
+  "Kemeny.Subdivide.tails": [
+    "K01",
+    "Subdivide"
   ],
-  "Kemeny.RationalPath.Model.trace": [
-    "K20",
-    "RationalPath"
+  "Kemeny.Subdivide.tails_start": [
+    "K01",
+    "Subdivide"
   ],
-  "Kemeny.RationalPath.transport": [
-    "K20",
-    "RationalPath"
+  "Kemeny.Subdivide.tails_int": [
+    "K01",
+    "Subdivide"
   ],
-  "Kemeny.RationalPath.model": [
-    "K20",
-    "RationalPath"
+  "Kemeny.Subdivide.inner_degree": [
+    "K01",
+    "Subdivide"
   ],
-  "Kemeny.RationalPath.real_path_over_rat": [
-    "K20",
-    "RationalPath"
+  "Kemeny.Subdivide.outer_degree": [
+    "K01",
+    "Subdivide"
+  ],
+  "Kemeny.Subdivide.min_two": [
+    "K01",
+    "Subdivide"
+  ],
+  "Kemeny.Subdivide.rev_finish": [
+    "K01",
+    "Subdivide"
+  ],
+  "Kemeny.Subdivide.next_step": [
+    "K01",
+    "Subdivide"
+  ],
+  "Kemeny.Subdivide.along": [
+    "K01",
+    "Subdivide"
+  ],
+  "Kemeny.Subdivide.recover": [
+    "K01",
+    "Subdivide"
+  ],
+  "Kemeny.Subdivide.opposite": [
+    "K01",
+    "RoundTrip"
+  ],
+  "Kemeny.Subdivide.walk": [
+    "K01",
+    "RoundTrip"
+  ],
+  "Kemeny.Subdivide.cross": [
+    "K01",
+    "RoundTrip"
+  ],
+  "Kemeny.Subdivide.connected": [
+    "K01",
+    "RoundTrip"
+  ],
+  "Kemeny.Subdivide.roundtrip": [
+    "K01",
+    "RoundTrip"
+  ],
+  "Kemeny.Subdivide.reverse_roundtrip": [
+    "K01",
+    "RoundTrip"
+  ],
+  "Kemeny.Subdivide.total": [
+    "K01",
+    "RoundTrip"
+  ],
+  "Kemeny.PairEdges.complement": [
+    "K01",
+    "PairEdges"
+  ],
+  "Kemeny.PairEdges.factor": [
+    "K01",
+    "PairEdges"
+  ],
+  "Kemeny.PairEdges.total": [
+    "K01",
+    "PairEdges"
+  ],
+  "Kemeny.PairEdges.count": [
+    "K01",
+    "PairEdges"
+  ],
+  "Kemeny.PairEdges.paired_min": [
+    "K01",
+    "PairEdges"
+  ],
+  "Kemeny.PairEdges.paired_conn": [
+    "K01",
+    "PairEdges"
+  ],
+  "Kemeny.Strand.card_balance": [
+    "K01",
+    "RankCount"
+  ],
+  "Kemeny.Strand.vertex_dart": [
+    "K01",
+    "RankCount"
+  ],
+  "Kemeny.Strand.Iso.count": [
+    "K01",
+    "RankCount"
+  ],
+  "Kemeny.Strand.vertex_core": [
+    "K01",
+    "RankCount"
+  ],
+  "Kemeny.Strand.expanded_count": [
+    "K01",
+    "RankCount"
   ]
 }
