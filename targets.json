@@ -19,205 +19,9 @@
     "K02",
     "Kernel"
   ],
-  "Kemeny.Strand.Path.split": [
-    "K01",
-    "Strand"
-  ],
-  "Kemeny.Strand.Path.no_flip": [
-    "K01",
-    "Strand"
-  ],
-  "Kemeny.Strand.prolong": [
-    "K01",
-    "Strand"
-  ],
-  "Kemeny.Strand.ends": [
-    "K01",
-    "Compress"
-  ],
-  "Kemeny.Strand.backwards": [
-    "K01",
-    "Compress"
-  ],
-  "Kemeny.Strand.back_invol": [
-    "K01",
-    "Compress"
-  ],
-  "Kemeny.Strand.pos_inj": [
-    "K01",
-    "Compress"
-  ],
-  "Kemeny.Strand.pos_surj": [
-    "K01",
-    "Compress"
-  ],
-  "Kemeny.Strand.flip": [
-    "K01",
-    "Compress"
-  ],
-  "Kemeny.Strand.core_min": [
-    "K01",
-    "Compress"
-  ],
-  "Kemeny.Strand.kernel_positions": [
-    "K01",
-    "WalkStrand"
-  ],
-  "Kemeny.Strand.simple_iff": [
-    "K01",
-    "LegalStrand"
-  ],
-  "Kemeny.Strand.Iso.degree": [
-    "K01",
-    "StrandIso"
-  ],
-  "Kemeny.Strand.Iso.branch_iff": [
-    "K01",
-    "StrandIso"
-  ],
-  "Kemeny.Strand.Iso.terminal": [
-    "K01",
-    "StrandIso"
-  ],
-  "Kemeny.Strand.shift_bar": [
-    "K01",
-    "StrandIso"
-  ],
-  "Kemeny.Strand.shift_tail": [
-    "K01",
-    "StrandIso"
-  ],
-  "Kemeny.Strand.lift_pos": [
-    "K01",
-    "StrandIso"
-  ],
-  "Kemeny.Subdivide.ext": [
-    "K01",
-    "Subdivide"
-  ],
-  "Kemeny.Subdivide.flip_invol": [
-    "K01",
-    "Subdivide"
-  ],
-  "Kemeny.Subdivide.tails_start": [
-    "K01",
-    "Subdivide"
-  ],
-  "Kemeny.Subdivide.inner_degree": [
-    "K01",
-    "Subdivide"
-  ],
-  "Kemeny.Subdivide.outer_degree": [
-    "K01",
-    "Subdivide"
-  ],
-  "Kemeny.Subdivide.min_two": [
-    "K01",
-    "Subdivide"
-  ],
-  "Kemeny.Subdivide.rev_finish": [
-    "K01",
-    "Subdivide"
-  ],
-  "Kemeny.Subdivide.recover": [
-    "K01",
-    "Subdivide"
-  ],
-  "Kemeny.PairEdges.complement": [
-    "K01",
-    "PairEdges"
-  ],
   "Kemeny.Doubling.H_rational": [
-    "K01",
+    "K02",
     "Rational"
-  ],
-  "Kemeny.CoreCode.iso_connected": [
-    "K09",
-    "CoreCode"
-  ],
-  "Kemeny.CoreCode.iso_min": [
-    "K09",
-    "CoreCode"
-  ],
-  "Kemeny.CoreCode.rev": [
-    "K09",
-    "CoreCode"
-  ],
-  "Kemeny.CoreCode.encode": [
-    "K09",
-    "CoreCode"
-  ],
-  "Kemeny.CoreCode.covers": [
-    "K09",
-    "CoreCode"
-  ],
-  "Kemeny.CoreCode.dumb_degree": [
-    "K09",
-    "BridgeWitness"
-  ],
-  "Kemeny.CoreCode.dumb_conn": [
-    "K09",
-    "BridgeWitness"
-  ],
-  "Kemeny.CoreCode.dumb_bridge": [
-    "K09",
-    "BridgeWitness"
-  ],
-  "Kemeny.CoreCode.bridge_map": [
-    "K09",
-    "BridgeWitness"
-  ],
-  "Kemeny.CoreCode.witness": [
-    "K09",
-    "BridgeWitness"
-  ],
-  "Kemeny.Profile.rep_spec": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.loop_iff": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.same_class": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.orient": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.legal": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.permutes": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.between": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.lower_iff": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.legal_of_lower": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.positive": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.normalizedIso": [
-    "K09",
-    "Profile"
-  ],
-  "Kemeny.Profile.complete": [
-    "K09",
-    "Profile"
   ],
   "Kemeny.Catalog.mindeg": [
     "K09",
@@ -227,88 +31,200 @@
     "K09",
     "Catalog"
   ],
-  "Kemeny.Catalog.mat_rat": [
-    "K09",
-    "Catalog"
-  ],
-  "Kemeny.Catalog.symm": [
-    "K09",
-    "Catalog"
-  ],
-  "Kemeny.Catalog.score_eq": [
-    "K09",
-    "Catalog"
-  ],
-  "Kemeny.Catalog.curvature": [
-    "K09",
-    "Catalog"
-  ],
-  "Kemeny.Catalog.diagonal": [
-    "K09",
-    "Catalog"
-  ],
-  "Kemeny.Catalog.compute": [
-    "K09",
-    "Catalog"
-  ],
-  "Kemeny.Catalog.expand": [
-    "K09",
-    "Catalog"
-  ],
-  "Kemeny.Catalog.coord": [
-    "K09",
-    "MinProof"
-  ],
-  "Kemeny.Catalog.mark_of_min": [
-    "K09",
-    "MinProof"
-  ],
-  "Kemeny.Catalog.attain": [
-    "K09",
-    "MinProof"
-  ],
-  "Kemeny.Catalog.test_marks": [
-    "K09",
-    "MinProof"
-  ],
-  "Kemeny.Catalog.min_tail": [
-    "K09",
-    "MinProof"
-  ],
   "Kemeny.Catalog.edge_image": [
     "K09",
     "MarkedIso"
   ],
-  "Kemeny.Catalog.align": [
-    "K09",
-    "MarkedIso"
+  "Kemeny.Window.curved": [
+    "K05",
+    "Leader"
   ],
-  "Kemeny.Catalog.sum_bound_le": [
-    "K09",
-    "MarkedIso"
+  "Kemeny.Window.optimum": [
+    "K05",
+    "Leader"
   ],
-  "Kemeny.Catalog.bridge_alone": [
-    "K09",
-    "MarkedIso"
+  "Kemeny.Window.simple": [
+    "K05",
+    "Leader"
   ],
-  "Kemeny.Catalog.ray_iso": [
-    "K09",
-    "MarkedIso"
+  "Kemeny.Window.nonneg": [
+    "K05",
+    "Leader"
   ],
-  "Kemeny.Catalog.eq_class": [
-    "K09",
-    "MarkedIso"
+  "Kemeny.Window.zero_product": [
+    "K05",
+    "Leader"
   ],
-  "Kemeny.Catalog.catalogue": [
-    "K09",
-    "MinGraph"
+  "Kemeny.Window.zero_sum": [
+    "K05",
+    "Leader"
   ],
-  "Kemeny.Catalog.least": [
-    "K09",
-    "MinGraph"
+  "Kemeny.Window.expansion": [
+    "K05",
+    "Leader"
   ],
-  "Kemeny.Catalog.minimum": [
-    "K09",
-    "MinGraph"
+  "Kemeny.Window.cost_nonneg": [
+    "K05",
+    "Leader"
+  ],
+  "Kemeny.Window.costs": [
+    "K05",
+    "Leader"
+  ],
+  "Kemeny.Window.best": [
+    "K05",
+    "Leader"
+  ],
+  "Kemeny.Window.clears_own": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.multiple": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.period": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.price_eq": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.support_exists": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.floor_le": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.trial_valid": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.translate": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.seed": [
+    "K05",
+    "Seed"
+  ],
+  "Kemeny.Window.budget_max": [
+    "K05",
+    "Cutoff"
+  ],
+  "Kemeny.Window.rising": [
+    "K05",
+    "Cutoff"
+  ],
+  "Kemeny.Window.grows": [
+    "K05",
+    "Cutoff"
+  ],
+  "Kemeny.Window.finite_cut": [
+    "K05",
+    "Cutoff"
+  ],
+  "Kemeny.Window.test_exists": [
+    "K05",
+    "Cutoff"
+  ],
+  "Kemeny.Window.integral": [
+    "K05",
+    "WindowBox"
+  ],
+  "Kemeny.Window.shift": [
+    "K05",
+    "WindowBox"
+  ],
+  "Kemeny.Window.select": [
+    "K05",
+    "WindowBox"
+  ],
+  "Kemeny.Window.fill": [
+    "K05",
+    "WindowBox"
+  ],
+  "Kemeny.Window.alloc_offset": [
+    "K05",
+    "WindowList"
+  ],
+  "Kemeny.Window.large": [
+    "K05",
+    "WindowList"
+  ],
+  "Kemeny.Window.finite_box": [
+    "K05",
+    "WindowList"
+  ],
+  "Kemeny.Window.floor_score": [
+    "K05",
+    "WindowList"
+  ],
+  "Kemeny.Window.box_min": [
+    "K05",
+    "WindowList"
+  ],
+  "Kemeny.Window.exact_list": [
+    "K05",
+    "WindowList"
+  ],
+  "Kemeny.Window.fund_iso": [
+    "K05",
+    "WindowIso"
+  ],
+  "Kemeny.Window.real_iso": [
+    "K05",
+    "WindowIso"
+  ],
+  "Kemeny.Window.form_iso": [
+    "K05",
+    "WindowIso"
+  ],
+  "Kemeny.Window.fixes": [
+    "K05",
+    "WindowIso"
+  ],
+  "Kemeny.Window.orbit_equiv": [
+    "K05",
+    "WindowIso"
+  ],
+  "Kemeny.Window.offset_orbit": [
+    "K05",
+    "WindowIso"
+  ],
+  "Kemeny.Window.representatives": [
+    "K05",
+    "WindowIso"
+  ],
+  "Kemeny.Window.same_value": [
+    "K05",
+    "MaxGraph"
+  ],
+  "Kemeny.Window.quotient": [
+    "K05",
+    "MaxGraph"
+  ],
+  "Kemeny.Window.maximum": [
+    "K05",
+    "MaxGraph"
+  ],
+  "Kemeny.Window.periodic": [
+    "K05",
+    "MaxGraph"
+  ],
+  "Kemeny.Window.time_bound": [
+    "K05",
+    "MaxGraph"
+  ],
+  "Kemeny.Window.lenEquivalence": [
+    "K05",
+    "MaxGraph"
+  ],
+  "Kemeny.Window.small_table": [
+    "K05",
+    "MaxGraph"
   ]
 }

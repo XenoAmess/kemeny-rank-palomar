@@ -23,9 +23,8 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    Finite core encoding, legal baseline, attaining every coded score,
-    minimum over marked edges, the rational polynomial for large sizes,
-    and classification by marked bridges.
+    Fixed-rank maximum, rational near-maximum windows, explicit cutoff,
+    periodic corrections and isomorphism classes.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -69,204 +68,8 @@ alignment:
       lean: Kemeny.DartGraph.fundamental_exists
       module: Solution
       status: proved
-    - source: "K01 (Strand)"
-      lean: Kemeny.Strand.Path.split
-      module: Solution
-      status: proved
-    - source: "K01 (Strand)"
-      lean: Kemeny.Strand.Path.no_flip
-      module: Solution
-      status: proved
-    - source: "K01 (Strand)"
-      lean: Kemeny.Strand.prolong
-      module: Solution
-      status: proved
-    - source: "K01 (Compress)"
-      lean: Kemeny.Strand.ends
-      module: Solution
-      status: proved
-    - source: "K01 (Compress)"
-      lean: Kemeny.Strand.backwards
-      module: Solution
-      status: proved
-    - source: "K01 (Compress)"
-      lean: Kemeny.Strand.back_invol
-      module: Solution
-      status: proved
-    - source: "K01 (Compress)"
-      lean: Kemeny.Strand.pos_inj
-      module: Solution
-      status: proved
-    - source: "K01 (Compress)"
-      lean: Kemeny.Strand.pos_surj
-      module: Solution
-      status: proved
-    - source: "K01 (Compress)"
-      lean: Kemeny.Strand.flip
-      module: Solution
-      status: proved
-    - source: "K01 (Compress)"
-      lean: Kemeny.Strand.core_min
-      module: Solution
-      status: proved
-    - source: "K01 (WalkStrand)"
-      lean: Kemeny.Strand.kernel_positions
-      module: Solution
-      status: proved
-    - source: "K01 (LegalStrand)"
-      lean: Kemeny.Strand.simple_iff
-      module: Solution
-      status: proved
-    - source: "K01 (StrandIso)"
-      lean: Kemeny.Strand.Iso.degree
-      module: Solution
-      status: proved
-    - source: "K01 (StrandIso)"
-      lean: Kemeny.Strand.Iso.branch_iff
-      module: Solution
-      status: proved
-    - source: "K01 (StrandIso)"
-      lean: Kemeny.Strand.Iso.terminal
-      module: Solution
-      status: proved
-    - source: "K01 (StrandIso)"
-      lean: Kemeny.Strand.shift_bar
-      module: Solution
-      status: proved
-    - source: "K01 (StrandIso)"
-      lean: Kemeny.Strand.shift_tail
-      module: Solution
-      status: proved
-    - source: "K01 (StrandIso)"
-      lean: Kemeny.Strand.lift_pos
-      module: Solution
-      status: proved
-    - source: "K01 (Subdivide)"
-      lean: Kemeny.Subdivide.ext
-      module: Solution
-      status: proved
-    - source: "K01 (Subdivide)"
-      lean: Kemeny.Subdivide.flip_invol
-      module: Solution
-      status: proved
-    - source: "K01 (Subdivide)"
-      lean: Kemeny.Subdivide.tails_start
-      module: Solution
-      status: proved
-    - source: "K01 (Subdivide)"
-      lean: Kemeny.Subdivide.inner_degree
-      module: Solution
-      status: proved
-    - source: "K01 (Subdivide)"
-      lean: Kemeny.Subdivide.outer_degree
-      module: Solution
-      status: proved
-    - source: "K01 (Subdivide)"
-      lean: Kemeny.Subdivide.min_two
-      module: Solution
-      status: proved
-    - source: "K01 (Subdivide)"
-      lean: Kemeny.Subdivide.rev_finish
-      module: Solution
-      status: proved
-    - source: "K01 (Subdivide)"
-      lean: Kemeny.Subdivide.recover
-      module: Solution
-      status: proved
-    - source: "K01 (PairEdges)"
-      lean: Kemeny.PairEdges.complement
-      module: Solution
-      status: proved
-    - source: "K01 (Rational)"
+    - source: "K02 (Rational)"
       lean: Kemeny.Doubling.H_rational
-      module: Solution
-      status: proved
-    - source: "K09 (CoreCode)"
-      lean: Kemeny.CoreCode.iso_connected
-      module: Solution
-      status: proved
-    - source: "K09 (CoreCode)"
-      lean: Kemeny.CoreCode.iso_min
-      module: Solution
-      status: proved
-    - source: "K09 (CoreCode)"
-      lean: Kemeny.CoreCode.rev
-      module: Solution
-      status: proved
-    - source: "K09 (CoreCode)"
-      lean: Kemeny.CoreCode.encode
-      module: Solution
-      status: proved
-    - source: "K09 (CoreCode)"
-      lean: Kemeny.CoreCode.covers
-      module: Solution
-      status: proved
-    - source: "K09 (BridgeWitness)"
-      lean: Kemeny.CoreCode.dumb_degree
-      module: Solution
-      status: proved
-    - source: "K09 (BridgeWitness)"
-      lean: Kemeny.CoreCode.dumb_conn
-      module: Solution
-      status: proved
-    - source: "K09 (BridgeWitness)"
-      lean: Kemeny.CoreCode.dumb_bridge
-      module: Solution
-      status: proved
-    - source: "K09 (BridgeWitness)"
-      lean: Kemeny.CoreCode.bridge_map
-      module: Solution
-      status: proved
-    - source: "K09 (BridgeWitness)"
-      lean: Kemeny.CoreCode.witness
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.rep_spec
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.loop_iff
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.same_class
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.orient
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.legal
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.permutes
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.between
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.lower_iff
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.legal_of_lower
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.positive
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.normalizedIso
-      module: Solution
-      status: proved
-    - source: "K09 (Profile)"
-      lean: Kemeny.Profile.complete
       module: Solution
       status: proved
     - source: "K09 (Catalog)"
@@ -277,87 +80,199 @@ alignment:
       lean: Kemeny.Catalog.conn
       module: Solution
       status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.mat_rat
-      module: Solution
-      status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.symm
-      module: Solution
-      status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.score_eq
-      module: Solution
-      status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.curvature
-      module: Solution
-      status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.diagonal
-      module: Solution
-      status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.compute
-      module: Solution
-      status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.expand
-      module: Solution
-      status: proved
-    - source: "K09 (MinProof)"
-      lean: Kemeny.Catalog.coord
-      module: Solution
-      status: proved
-    - source: "K09 (MinProof)"
-      lean: Kemeny.Catalog.mark_of_min
-      module: Solution
-      status: proved
-    - source: "K09 (MinProof)"
-      lean: Kemeny.Catalog.attain
-      module: Solution
-      status: proved
-    - source: "K09 (MinProof)"
-      lean: Kemeny.Catalog.test_marks
-      module: Solution
-      status: proved
-    - source: "K09 (MinProof)"
-      lean: Kemeny.Catalog.min_tail
-      module: Solution
-      status: proved
     - source: "K09 (MarkedIso)"
       lean: Kemeny.Catalog.edge_image
       module: Solution
       status: proved
-    - source: "K09 (MarkedIso)"
-      lean: Kemeny.Catalog.align
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.curved
       module: Solution
       status: proved
-    - source: "K09 (MarkedIso)"
-      lean: Kemeny.Catalog.sum_bound_le
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.optimum
       module: Solution
       status: proved
-    - source: "K09 (MarkedIso)"
-      lean: Kemeny.Catalog.bridge_alone
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.simple
       module: Solution
       status: proved
-    - source: "K09 (MarkedIso)"
-      lean: Kemeny.Catalog.ray_iso
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.nonneg
       module: Solution
       status: proved
-    - source: "K09 (MarkedIso)"
-      lean: Kemeny.Catalog.eq_class
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.zero_product
       module: Solution
       status: proved
-    - source: "K09 (MinGraph)"
-      lean: Kemeny.Catalog.catalogue
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.zero_sum
       module: Solution
       status: proved
-    - source: "K09 (MinGraph)"
-      lean: Kemeny.Catalog.least
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.expansion
       module: Solution
       status: proved
-    - source: "K09 (MinGraph)"
-      lean: Kemeny.Catalog.minimum
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.cost_nonneg
+      module: Solution
+      status: proved
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.costs
+      module: Solution
+      status: proved
+    - source: "K05 (Leader)"
+      lean: Kemeny.Window.best
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.clears_own
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.multiple
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.period
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.price_eq
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.support_exists
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.floor_le
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.trial_valid
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.translate
+      module: Solution
+      status: proved
+    - source: "K05 (Seed)"
+      lean: Kemeny.Window.seed
+      module: Solution
+      status: proved
+    - source: "K05 (Cutoff)"
+      lean: Kemeny.Window.budget_max
+      module: Solution
+      status: proved
+    - source: "K05 (Cutoff)"
+      lean: Kemeny.Window.rising
+      module: Solution
+      status: proved
+    - source: "K05 (Cutoff)"
+      lean: Kemeny.Window.grows
+      module: Solution
+      status: proved
+    - source: "K05 (Cutoff)"
+      lean: Kemeny.Window.finite_cut
+      module: Solution
+      status: proved
+    - source: "K05 (Cutoff)"
+      lean: Kemeny.Window.test_exists
+      module: Solution
+      status: proved
+    - source: "K05 (WindowBox)"
+      lean: Kemeny.Window.integral
+      module: Solution
+      status: proved
+    - source: "K05 (WindowBox)"
+      lean: Kemeny.Window.shift
+      module: Solution
+      status: proved
+    - source: "K05 (WindowBox)"
+      lean: Kemeny.Window.select
+      module: Solution
+      status: proved
+    - source: "K05 (WindowBox)"
+      lean: Kemeny.Window.fill
+      module: Solution
+      status: proved
+    - source: "K05 (WindowList)"
+      lean: Kemeny.Window.alloc_offset
+      module: Solution
+      status: proved
+    - source: "K05 (WindowList)"
+      lean: Kemeny.Window.large
+      module: Solution
+      status: proved
+    - source: "K05 (WindowList)"
+      lean: Kemeny.Window.finite_box
+      module: Solution
+      status: proved
+    - source: "K05 (WindowList)"
+      lean: Kemeny.Window.floor_score
+      module: Solution
+      status: proved
+    - source: "K05 (WindowList)"
+      lean: Kemeny.Window.box_min
+      module: Solution
+      status: proved
+    - source: "K05 (WindowList)"
+      lean: Kemeny.Window.exact_list
+      module: Solution
+      status: proved
+    - source: "K05 (WindowIso)"
+      lean: Kemeny.Window.fund_iso
+      module: Solution
+      status: proved
+    - source: "K05 (WindowIso)"
+      lean: Kemeny.Window.real_iso
+      module: Solution
+      status: proved
+    - source: "K05 (WindowIso)"
+      lean: Kemeny.Window.form_iso
+      module: Solution
+      status: proved
+    - source: "K05 (WindowIso)"
+      lean: Kemeny.Window.fixes
+      module: Solution
+      status: proved
+    - source: "K05 (WindowIso)"
+      lean: Kemeny.Window.orbit_equiv
+      module: Solution
+      status: proved
+    - source: "K05 (WindowIso)"
+      lean: Kemeny.Window.offset_orbit
+      module: Solution
+      status: proved
+    - source: "K05 (WindowIso)"
+      lean: Kemeny.Window.representatives
+      module: Solution
+      status: proved
+    - source: "K05 (MaxGraph)"
+      lean: Kemeny.Window.same_value
+      module: Solution
+      status: proved
+    - source: "K05 (MaxGraph)"
+      lean: Kemeny.Window.quotient
+      module: Solution
+      status: proved
+    - source: "K05 (MaxGraph)"
+      lean: Kemeny.Window.maximum
+      module: Solution
+      status: proved
+    - source: "K05 (MaxGraph)"
+      lean: Kemeny.Window.periodic
+      module: Solution
+      status: proved
+    - source: "K05 (MaxGraph)"
+      lean: Kemeny.Window.time_bound
+      module: Solution
+      status: proved
+    - source: "K05 (MaxGraph)"
+      lean: Kemeny.Window.lenEquivalence
+      module: Solution
+      status: proved
+    - source: "K05 (MaxGraph)"
+      lean: Kemeny.Window.small_table
       module: Solution
       status: proved

@@ -4217,369 +4217,6 @@ theorem covers {m : ℕ} (hr : 2 ≤ r) (hm : Fintype.card A = 2*m)
 end Kemeny.CoreCode
 end CoreCodeSource
 
-noncomputable section BridgeSource
-/-!
-# Diagonal entries and bridges
-
-The signed unit source on the two darts of one edge has zero sum. Its
-Poisson potential yields a nonnegative norm loss exactly twice the excess
-of the corresponding diagonal entry over two. The zero-loss potentials
-are constant on outgoing fibers and produce a cut across the chosen edge.
--/
-
-
-namespace Kemeny.Doubling
-
-open FirstHit
-
-variable {ι V : Type*} (G : DartGraph (Dart ι) V)
-
-/-- A cut whose only crossing edge is e, oriented from false to true. -/
-def Bridge (e : ι) : Prop :=
-  ∃ S : Set V, G.tail (e, false) ∈ S ∧ G.tail (e, true) ∉ S ∧
-    ∀ d, d.1 ≠ e → (G.tail d ∈ S ↔ G.tail (G.rev d) ∈ S)
-
-/-- A walk between the endpoints after deleting both darts of e.
-For a loop the length-zero walk is allowed. -/
-def Bypass (e : ι) : Prop :=
-  Relation.ReflTransGen
-    (fun v w => ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w)
-    (G.tail (e, false)) (G.tail (e, true))
-
-theorem bridge_iff_no_bypass (hr : ∀ d, (G.rev d).1 = d.1) (e : ι) :
-    Bridge G e ↔ ¬ Bypass G e := by
-  let R : V → V → Prop := fun v w =>
-    ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w
-  constructor
-  · rintro ⟨S, ha, hb, hs⟩ hp
-    have hstep (v w : V) (h : R v w) : v ∈ S → w ∈ S := by
-      obtain ⟨d, hd, rfl, rfl⟩ := h
-      exact (hs d hd).mp
-    have hw (w : V) (h : Relation.ReflTransGen R (G.tail (e, false)) w) : w ∈ S := by
-      induction h with
-      | refl => exact ha
-      | tail _ h ih => exact hstep _ _ h ih
-    exact hb (hw _ hp)
-  · intro hp
-    refine ⟨{v | Relation.ReflTransGen R (G.tail (e, false)) v}, .refl, hp, ?_⟩
-    intro d hd
-    constructor
-    · intro h
-      exact Relation.ReflTransGen.tail h ⟨d, hd, rfl, rfl⟩
-    · intro h
-      exact Relation.ReflTransGen.tail h ⟨G.rev d, by rw [hr]; exact hd, rfl, by rw [G.invol]⟩
-
-variable [Fintype ι] [DecidableEq ι] [DecidableEq V]
-
-def edgeCharge (e : ι) (d : Dart ι) : ℝ :=
-  (if d = (e, false) then 1 else 0) - (if d = (e, true) then 1 else 0)
-
-omit [DecidableEq V] in
-theorem edgeCharge_sum (e : ι) : ∑ d, edgeCharge e d = 0 := by
-  simp [edgeCharge, Finset.sum_sub_distrib]
-
-omit [DecidableEq V] in
-theorem edgeCharge_sq (e : ι) : ∑ d, edgeCharge e d ^ 2 = 2 := by
-  have he (d : Dart ι) : edgeCharge e d ^ 2 =
-      (if d = (e, false) then 1 else 0) + (if d = (e, true) then 1 else 0) := by
-    by_cases h : d = (e, false)
-    · simp [h, edgeCharge]
-    by_cases h' : d = (e, true)
-    · simp [h', edgeCharge]
-    simp [edgeCharge, h, h']
-  simp [he, Finset.sum_add_distrib, one_add_one_eq_two]
-
-omit [Fintype ι] [DecidableEq V] in
-theorem edgeCharge_zero {e : ι} (d : Dart ι) (hd : d.1 ≠ e) : edgeCharge e d = 0 := by
-  have h (b : Bool) : d ≠ (e, b) := fun he => hd (congrArg Prod.fst he)
-  simp [edgeCharge, h]
-
-omit [DecidableEq V] in
-theorem diag_potential (F : Dart ι → Dart ι → ℝ) (e : ι) :
-    H F e e = 1 + act F (edgeCharge e) (e, false) - act F (edgeCharge e) (e, true) := by
-  simp [H, raw, diagonal, block, act, edgeCharge,
-    mul_sub, Finset.sum_sub_distrib, mul_ite]
-  ring
-
-variable (hd : G.MinThree) (hc : G.Connected)
-
-def potential (e : ι) : Dart ι → ℝ := act (G.fundamental hd hc) (edgeCharge e)
-
-/-- Exact diagonal excess in terms of the local norm losses. -/
-theorem diag_loss (e : ι) :
-    2 * (H (G.fundamental hd hc) e e - 2) =
-      ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 := by
-  let u := potential G hd hc e
-  have hz (d) : edgeCharge e d = u d - G.transition u d :=
-    G.poisson hd hc (edgeCharge_sum e) d
-  have he : (∑ d, u d ^ 2) - (∑ d, G.transition u d ^ 2) =
-      2 * (∑ d, edgeCharge e d * u d) - (∑ d, edgeCharge e d ^ 2) := by
-    rw [Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun d _ => ?_
-    rw [hz]
-    ring
-  have ha : (∑ d, edgeCharge e d * u d) = u (e, false) - u (e, true) := by
-    simp [edgeCharge, sub_mul, Finset.sum_sub_distrib, ite_mul]
-  rw [← G.norm_loss hd, he, ha, edgeCharge_sq, diag_potential]
-  unfold u potential
-  ring
-
-theorem diag_ge_two (e : ι) : 2 ≤ H (G.fundamental hd hc) e e := by
-  have hn : 0 ≤ ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 :=
-    Finset.sum_nonneg fun d _ => mul_nonneg (by linarith [G.weight_ge hd d]) (sq_nonneg _)
-  linarith only [hn, diag_loss G hd hc e]
-
-theorem bridge_of_diag_eq_two (e : ι) (he : H (G.fundamental hd hc) e e = 2) :
-    Bridge G e := by
-  let u := potential G hd hc e
-  have hw (d : Dart ι) : 0 < G.weight d := by linarith [G.weight_ge hd d]
-  have hzero : ∑ d, G.weight d * G.jump u d ^ 2 = 0 := by
-    rw [← diag_loss G hd hc e, he, sub_self, mul_zero]
-  have hj (d) : G.jump u d = 0 := by
-    have h := (Finset.sum_eq_zero_iff_of_nonneg
-      (fun k _ => mul_nonneg (hw k).le (sq_nonneg _))).mp hzero d (Finset.mem_univ d)
-    exact sq_eq_zero_iff.mp ((mul_eq_zero.mp h).resolve_left (hw d).ne')
-  have hm (d) : G.mean u (G.tail d) = u d := by
-    have hdeg := G.degree_ge hd d
-    have hp : 0 < (G.degree (G.tail d) : ℝ) / ((G.degree (G.tail d) : ℝ) - 1) :=
-      div_pos (by linarith) (by linarith)
-    have h := hj d
-    rw [DartGraph.jump] at h
-    exact (sub_eq_zero.mp ((mul_eq_zero.mp h).resolve_left hp.ne')).symm
-  have hdiff : 1 + u (e, false) - u (e, true) = 2 :=
-    (diag_potential _ e).symm.trans he
-  refine ⟨{v | G.mean u v = u (e, false)}, hm _, ?_, ?_⟩
-  · change G.mean u (G.tail (e, true)) ≠ u (e, false)
-    rw [hm]
-    linarith only [hdiff]
-  · intro d hne
-    have hr : G.transition u d = u (G.rev d) := by
-      have h := G.transition_rev hd u (G.rev d)
-      rw [G.invol, hj, sub_zero] at h
-      exact h
-    have hz : edgeCharge e d = u d - G.transition u d :=
-      G.poisson hd hc (edgeCharge_sum e) d
-    rw [edgeCharge_zero d hne, hr] at hz
-    change G.mean u (G.tail d) = _ ↔ G.mean u (G.tail (G.rev d)) = _
-    rw [hm, hm, sub_eq_zero.mp hz.symm]
-
-include hd in
-private theorem transition_tail (f : V → ℝ) (d : Dart ι) :
-    G.transition (fun k => f (G.tail k)) d = f (G.tail (G.rev d)) := by
-  rw [← G.kernel_act]
-  calc
-    _ = ∑ k, G.kernel d k * f (G.tail (G.rev d)) := by
-      refine Finset.sum_congr rfl fun k _ => ?_
-      unfold DartGraph.kernel
-      split
-      · rename_i hk
-        dsimp only
-        rw [(Finset.mem_filter.mp (Finset.mem_of_mem_erase hk)).2]
-      · rw [zero_mul, zero_mul]
-    _ = _ := by rw [← Finset.sum_mul, G.kernel_row hd, one_mul]
-
-include hd hc in
-/-- On unpaired directed lengths every nonconstant tail potential supplies a
-nontrivial zero-sum perturbation of zero loss. -/
-theorem unpaired_null (f : V → ℝ)
-    (hne : ∃ i j, f (G.tail i) ≠ f (G.tail j)) :
-    let u := fun d => f (G.tail d)
-    let z := fun d => u d - G.transition u d
-    z ≠ 0 ∧ (∑ d, z d) = 0 ∧
-      (∑ d, z d * act (G.fundamental hd hc) z d) - (1 / 2) * (∑ d, z d ^ 2) = 0 := by
-  intro u z
-  have hn : z ≠ 0 := by
-    intro he
-    have h (i) : G.transition u i = u i := by
-      have h0 : u i - G.transition u i = 0 := congrFun he i
-      exact (sub_eq_zero.mp h0).symm
-    obtain ⟨i,j,hij⟩ := hne
-    exact hij (G.harmonic_constant hd hc u h i j)
-  have hv (d) : G.transition u d = u (G.rev d) := transition_tail G hd f d
-  have hz : ∑ d, z d = 0 := by
-    simp only [z, hv, Finset.sum_sub_distrib, Equiv.sum_comp, sub_self]
-  refine ⟨hn,hz,?_⟩
-  let a := act (G.fundamental hd hc) z
-  have ha (i) : G.transition (fun k => a k - u k) i = a i - u i := by
-    have hp : u i - G.transition u i = a i - G.transition a i := G.poisson hd hc hz i
-    have he : G.transition (fun k => a k - u k) i = G.transition a i - G.transition u i := by
-      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
-    rw [he]
-    linarith only [hp]
-  obtain ⟨i,_,_⟩ := hne
-  let c := a i - u i
-  have he (j) : act (G.fundamental hd hc) z j = u j + c := by
-    have h : a j - u j = c := G.harmonic_constant hd hc _ ha j i
-    change a j = _
-    linarith only [h]
-  have hp (j) : z j * act (G.fundamental hd hc) z j - (1 / 2) * z j ^ 2 =
-      (1 / 2) * (u j ^ 2 - u (G.rev j) ^ 2) + z j * c := by
-    rw [he]
-    simp only [z, hv]
-    ring
-  rw [Finset.mul_sum, ← Finset.sum_sub_distrib, Finset.sum_congr rfl (fun j _ => hp j),
-    Finset.sum_add_distrib, ← Finset.sum_mul, hz, ← Finset.mul_sum, Finset.sum_sub_distrib,
-    Equiv.sum_comp G.rev (fun j => u j ^ 2)]
-  ring
-
-
-variable (hr : ∀ d, (G.rev d).1 = d.1)
-include hr
-
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
-private theorem rev_false (e : ι) : G.rev (e, false) = (e, true) := by
-  have h := hr (e, false)
-  have hn := G.fixedFree (e, false)
-  generalize G.rev (e, false) = r at h hn ⊢
-  obtain ⟨i, b⟩ := r
-  cases b <;> simp_all
-
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
-private theorem rev_true (e : ι) : G.rev (e, true) = (e, false) := by
-  rw [← rev_false G hr e, G.invol]
-
-theorem diag_eq_two_of_bridge (e : ι) (hb : Bridge G e) :
-    H (G.fundamental hd hc) e e = 2 := by
-  classical
-  obtain ⟨S, ha, hb, hs⟩ := hb
-  let f : V → ℝ := fun v => if v ∈ S then 1 else 0
-  let g : Dart ι → ℝ := fun d => f (G.tail d)
-  let u := potential G hd hc e
-  have hg (d) : edgeCharge e d = g d - G.transition g d := by
-    unfold g
-    rw [transition_tail G hd]
-    by_cases h : d.1 = e
-    · obtain ⟨i, b⟩ := d
-      change i = e at h
-      subst i
-      cases b <;> simp [edgeCharge, rev_false G hr, rev_true G hr, f, ha, hb]
-    · rw [edgeCharge_zero d h]
-      simp [f, hs d h]
-  have hdiff (d) : G.transition (fun k => u k - g k) d = u d - g d := by
-    have hz : edgeCharge e d = u d - G.transition u d :=
-      G.poisson hd hc (edgeCharge_sum e) d
-    have he : G.transition (fun k => u k - g k) d = G.transition u d - G.transition g d := by
-      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
-    rw [he]
-    linarith only [hz, hg d]
-  have hu := G.harmonic_constant hd hc _ hdiff (e, false) (e, true)
-  change u (e, false) - g (e, false) = u (e, true) - g (e, true) at hu
-  simp only [g, f, ite_eq_left ha, ite_eq_right hb] at hu
-  rw [diag_potential]
-  change 1 + u (e, false) - u (e, true) = 2
-  linarith only [hu]
-
-/-- The minimum possible diagonal occurs exactly on bridges. -/
-theorem diag_eq_two_iff (e : ι) :
-    H (G.fundamental hd hc) e e = 2 ↔ Bridge G e :=
-  ⟨bridge_of_diag_eq_two G hd hc e, diag_eq_two_of_bridge G hd hc hr e⟩
-
-theorem diag_eq_two_iff_no_bypass (e : ι) :
-    H (G.fundamental hd hc) e e = 2 ↔ ¬ Bypass G e :=
-  (diag_eq_two_iff G hd hc hr e).trans (bridge_iff_no_bypass G hr e)
-
-theorem diag_gt_two_iff (e : ι) :
-    2 < H (G.fundamental hd hc) e e ↔ Bypass G e := by
-  have h := diag_eq_two_iff_no_bypass G hd hc hr e
-  constructor
-  · intro hgt
-    by_contra hn
-    exact hgt.ne' (h.mpr hn)
-  · exact fun hp => lt_of_le_of_ne (diag_ge_two G hd hc e) (fun he => h.mp he.symm hp)
-
-theorem diag_gt_two_loop (e : ι) (hloop : G.tail (e, false) = G.tail (e, true)) :
-    2 < H (G.fundamental hd hc) e e := by
-  apply (diag_gt_two_iff G hd hc hr e).mpr
-  unfold Bypass
-  rw [hloop]
-
-/-- A parallel edge in either orientation is already a bypass. -/
-theorem diag_gt_two_parallel (e : ι) (d : Dart ι) (hne : d.1 ≠ e)
-    (ha : G.tail d = G.tail (e, false)) (hb : G.tail (G.rev d) = G.tail (e, true)) :
-    2 < H (G.fundamental hd hc) e e :=
-  (diag_gt_two_iff G hd hc hr e).mpr (.single ⟨d, hne, ha, hb⟩)
-
-
-end Kemeny.Doubling
-end BridgeSource
-
-noncomputable section BridgeWitnessSource
-namespace Kemeny.CoreCode
-open Strand Doubling DartGraph
-variable {r : ℕ}
-
-/-- Two vertices, r loops and a single bridge. -/
-def dumb (r : ℕ) : DartGraph (Dart (Option (Fin r))) Bool :=
-  pairedCore (fun d => match d.1 with
-    | none => d.2
-    | some i => decide (i.val ≠ 0))
-
-theorem dumb_degree (hr : 2 ≤ r) (v : Bool) : 3 ≤ (dumb r).degree v := by
-  let i : Fin r := ⟨v.toNat,by cases v <;> simp <;> omega⟩
-  let s : Finset (Dart (Option (Fin r))) := {(none,v),(some i,false),(some i,true)}
-  have c : s.card = 3 := by simp [s]
-  rw [← c]
-  apply Finset.card_le_card
-  intro d h
-  simp only [s,Finset.mem_insert,Finset.mem_singleton] at h
-  apply Finset.mem_filter.mpr
-  refine ⟨Finset.mem_univ _,?_⟩
-  rcases h with rfl|rfl|rfl <;> cases v <;> rfl
-
-theorem dumb_conn (r : ℕ) : (dumb r).Connected := by
-  intro i j
-  generalize (dumb r).tail i = x
-  generalize (dumb r).tail j = y
-  cases x <;> cases y
-  · exact .refl
-  · exact .single ⟨(none,false),rfl,rfl⟩
-  · exact .single ⟨(none,true),rfl,rfl⟩
-  · exact .refl
-
-theorem dumb_bridge (r : ℕ) : Bridge (dumb r) none := by
-  refine ⟨{false},rfl,Bool.false_ne_true.symm,?_⟩
-  rintro ⟨i,b⟩ h
-  cases i
-  · exact (h rfl).elim
-  · exact Iff.rfl
-
-theorem bridge_map {I J V W : Type} {C : DartGraph (Dart I) V}
-    {B : DartGraph (Dart J) W} (σ : I ≃ J) (φ : Iso C B)
-    (h : ∀ d, φ.toDart d = (σ d.1,d.2)) {i : I} (hi : Bridge C i) :
-    Bridge B (σ i) := by
-  obtain ⟨s,x,y,z⟩ := hi
-  let t : Set W := {v | ∃ d, C.tail d ∈ s ∧ B.tail (φ.toDart d) = v}
-  have e (d) : B.tail (φ.toDart d) ∈ t ↔ C.tail d ∈ s := by
-    constructor
-    · rintro ⟨a,ha,he⟩
-      rwa [← (φ.tails _ _).mpr he]
-    · intro hd
-      exact ⟨d,hd,rfl⟩
-  have u := e (i,false)
-  have v := e (i,true)
-  rw [h] at u v
-  refine ⟨t,u.mpr x,fun k => y (v.mp k),?_⟩
-  intro j hj
-  obtain ⟨d,rfl⟩ := φ.toDart.surjective j
-  rw [← φ.rev,e,e]
-  apply z d
-  rw [h] at hj
-  exact fun a => hj (congrArg σ a)
-
-theorem witness (hr : 2 ≤ r) : ∃ c : Code r, ∃ e : Ed c, Bridge (gr c) e := by
-  have he : vertices (dumb r) = Finset.univ := by
-    ext v
-    exact Finset.mem_filter.trans (and_iff_left (dumb_degree hr v))
-  have hv : (vertices (dumb r)).card + r = Fintype.card (Option (Fin r)) + 1 := by
-    rw [he,Finset.card_univ,Fintype.card_bool,Fintype.card_option,Fintype.card_fin]
-    omega
-  obtain ⟨c,σ,φ,h⟩ := encode (dumb r) (fun _ => rfl) (fun _ => dumb_degree hr _)
-    (dumb_conn r) (by simp) (by simp; omega) hv
-  exact ⟨c,σ none,bridge_map σ φ h (dumb_bridge r)⟩
-
-end Kemeny.CoreCode
-end BridgeWitnessSource
-
 noncomputable section GraphKSource
 /- Direct first-hit expectations on the uncompressed graph. -/
 
@@ -5066,6 +4703,369 @@ theorem complete [Fintype W] {m : ℕ} (hr : 2 ≤ r) (hm : Fintype.card D = 2*m
 
 end Kemeny.Profile
 end ProfileSource
+
+noncomputable section BridgeSource
+/-!
+# Diagonal entries and bridges
+
+The signed unit source on the two darts of one edge has zero sum. Its
+Poisson potential yields a nonnegative norm loss exactly twice the excess
+of the corresponding diagonal entry over two. The zero-loss potentials
+are constant on outgoing fibers and produce a cut across the chosen edge.
+-/
+
+
+namespace Kemeny.Doubling
+
+open FirstHit
+
+variable {ι V : Type*} (G : DartGraph (Dart ι) V)
+
+/-- A cut whose only crossing edge is e, oriented from false to true. -/
+def Bridge (e : ι) : Prop :=
+  ∃ S : Set V, G.tail (e, false) ∈ S ∧ G.tail (e, true) ∉ S ∧
+    ∀ d, d.1 ≠ e → (G.tail d ∈ S ↔ G.tail (G.rev d) ∈ S)
+
+/-- A walk between the endpoints after deleting both darts of e.
+For a loop the length-zero walk is allowed. -/
+def Bypass (e : ι) : Prop :=
+  Relation.ReflTransGen
+    (fun v w => ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w)
+    (G.tail (e, false)) (G.tail (e, true))
+
+theorem bridge_iff_no_bypass (hr : ∀ d, (G.rev d).1 = d.1) (e : ι) :
+    Bridge G e ↔ ¬ Bypass G e := by
+  let R : V → V → Prop := fun v w =>
+    ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w
+  constructor
+  · rintro ⟨S, ha, hb, hs⟩ hp
+    have hstep (v w : V) (h : R v w) : v ∈ S → w ∈ S := by
+      obtain ⟨d, hd, rfl, rfl⟩ := h
+      exact (hs d hd).mp
+    have hw (w : V) (h : Relation.ReflTransGen R (G.tail (e, false)) w) : w ∈ S := by
+      induction h with
+      | refl => exact ha
+      | tail _ h ih => exact hstep _ _ h ih
+    exact hb (hw _ hp)
+  · intro hp
+    refine ⟨{v | Relation.ReflTransGen R (G.tail (e, false)) v}, .refl, hp, ?_⟩
+    intro d hd
+    constructor
+    · intro h
+      exact Relation.ReflTransGen.tail h ⟨d, hd, rfl, rfl⟩
+    · intro h
+      exact Relation.ReflTransGen.tail h ⟨G.rev d, by rw [hr]; exact hd, rfl, by rw [G.invol]⟩
+
+variable [Fintype ι] [DecidableEq ι] [DecidableEq V]
+
+def edgeCharge (e : ι) (d : Dart ι) : ℝ :=
+  (if d = (e, false) then 1 else 0) - (if d = (e, true) then 1 else 0)
+
+omit [DecidableEq V] in
+theorem edgeCharge_sum (e : ι) : ∑ d, edgeCharge e d = 0 := by
+  simp [edgeCharge, Finset.sum_sub_distrib]
+
+omit [DecidableEq V] in
+theorem edgeCharge_sq (e : ι) : ∑ d, edgeCharge e d ^ 2 = 2 := by
+  have he (d : Dart ι) : edgeCharge e d ^ 2 =
+      (if d = (e, false) then 1 else 0) + (if d = (e, true) then 1 else 0) := by
+    by_cases h : d = (e, false)
+    · simp [h, edgeCharge]
+    by_cases h' : d = (e, true)
+    · simp [h', edgeCharge]
+    simp [edgeCharge, h, h']
+  simp [he, Finset.sum_add_distrib, one_add_one_eq_two]
+
+omit [Fintype ι] [DecidableEq V] in
+theorem edgeCharge_zero {e : ι} (d : Dart ι) (hd : d.1 ≠ e) : edgeCharge e d = 0 := by
+  have h (b : Bool) : d ≠ (e, b) := fun he => hd (congrArg Prod.fst he)
+  simp [edgeCharge, h]
+
+omit [DecidableEq V] in
+theorem diag_potential (F : Dart ι → Dart ι → ℝ) (e : ι) :
+    H F e e = 1 + act F (edgeCharge e) (e, false) - act F (edgeCharge e) (e, true) := by
+  simp [H, raw, diagonal, block, act, edgeCharge,
+    mul_sub, Finset.sum_sub_distrib, mul_ite]
+  ring
+
+variable (hd : G.MinThree) (hc : G.Connected)
+
+def potential (e : ι) : Dart ι → ℝ := act (G.fundamental hd hc) (edgeCharge e)
+
+/-- Exact diagonal excess in terms of the local norm losses. -/
+theorem diag_loss (e : ι) :
+    2 * (H (G.fundamental hd hc) e e - 2) =
+      ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 := by
+  let u := potential G hd hc e
+  have hz (d) : edgeCharge e d = u d - G.transition u d :=
+    G.poisson hd hc (edgeCharge_sum e) d
+  have he : (∑ d, u d ^ 2) - (∑ d, G.transition u d ^ 2) =
+      2 * (∑ d, edgeCharge e d * u d) - (∑ d, edgeCharge e d ^ 2) := by
+    rw [Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun d _ => ?_
+    rw [hz]
+    ring
+  have ha : (∑ d, edgeCharge e d * u d) = u (e, false) - u (e, true) := by
+    simp [edgeCharge, sub_mul, Finset.sum_sub_distrib, ite_mul]
+  rw [← G.norm_loss hd, he, ha, edgeCharge_sq, diag_potential]
+  unfold u potential
+  ring
+
+theorem diag_ge_two (e : ι) : 2 ≤ H (G.fundamental hd hc) e e := by
+  have hn : 0 ≤ ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 :=
+    Finset.sum_nonneg fun d _ => mul_nonneg (by linarith [G.weight_ge hd d]) (sq_nonneg _)
+  linarith only [hn, diag_loss G hd hc e]
+
+theorem bridge_of_diag_eq_two (e : ι) (he : H (G.fundamental hd hc) e e = 2) :
+    Bridge G e := by
+  let u := potential G hd hc e
+  have hw (d : Dart ι) : 0 < G.weight d := by linarith [G.weight_ge hd d]
+  have hzero : ∑ d, G.weight d * G.jump u d ^ 2 = 0 := by
+    rw [← diag_loss G hd hc e, he, sub_self, mul_zero]
+  have hj (d) : G.jump u d = 0 := by
+    have h := (Finset.sum_eq_zero_iff_of_nonneg
+      (fun k _ => mul_nonneg (hw k).le (sq_nonneg _))).mp hzero d (Finset.mem_univ d)
+    exact sq_eq_zero_iff.mp ((mul_eq_zero.mp h).resolve_left (hw d).ne')
+  have hm (d) : G.mean u (G.tail d) = u d := by
+    have hdeg := G.degree_ge hd d
+    have hp : 0 < (G.degree (G.tail d) : ℝ) / ((G.degree (G.tail d) : ℝ) - 1) :=
+      div_pos (by linarith) (by linarith)
+    have h := hj d
+    rw [DartGraph.jump] at h
+    exact (sub_eq_zero.mp ((mul_eq_zero.mp h).resolve_left hp.ne')).symm
+  have hdiff : 1 + u (e, false) - u (e, true) = 2 :=
+    (diag_potential _ e).symm.trans he
+  refine ⟨{v | G.mean u v = u (e, false)}, hm _, ?_, ?_⟩
+  · change G.mean u (G.tail (e, true)) ≠ u (e, false)
+    rw [hm]
+    linarith only [hdiff]
+  · intro d hne
+    have hr : G.transition u d = u (G.rev d) := by
+      have h := G.transition_rev hd u (G.rev d)
+      rw [G.invol, hj, sub_zero] at h
+      exact h
+    have hz : edgeCharge e d = u d - G.transition u d :=
+      G.poisson hd hc (edgeCharge_sum e) d
+    rw [edgeCharge_zero d hne, hr] at hz
+    change G.mean u (G.tail d) = _ ↔ G.mean u (G.tail (G.rev d)) = _
+    rw [hm, hm, sub_eq_zero.mp hz.symm]
+
+include hd in
+private theorem transition_tail (f : V → ℝ) (d : Dart ι) :
+    G.transition (fun k => f (G.tail k)) d = f (G.tail (G.rev d)) := by
+  rw [← G.kernel_act]
+  calc
+    _ = ∑ k, G.kernel d k * f (G.tail (G.rev d)) := by
+      refine Finset.sum_congr rfl fun k _ => ?_
+      unfold DartGraph.kernel
+      split
+      · rename_i hk
+        dsimp only
+        rw [(Finset.mem_filter.mp (Finset.mem_of_mem_erase hk)).2]
+      · rw [zero_mul, zero_mul]
+    _ = _ := by rw [← Finset.sum_mul, G.kernel_row hd, one_mul]
+
+include hd hc in
+/-- On unpaired directed lengths every nonconstant tail potential supplies a
+nontrivial zero-sum perturbation of zero loss. -/
+theorem unpaired_null (f : V → ℝ)
+    (hne : ∃ i j, f (G.tail i) ≠ f (G.tail j)) :
+    let u := fun d => f (G.tail d)
+    let z := fun d => u d - G.transition u d
+    z ≠ 0 ∧ (∑ d, z d) = 0 ∧
+      (∑ d, z d * act (G.fundamental hd hc) z d) - (1 / 2) * (∑ d, z d ^ 2) = 0 := by
+  intro u z
+  have hn : z ≠ 0 := by
+    intro he
+    have h (i) : G.transition u i = u i := by
+      have h0 : u i - G.transition u i = 0 := congrFun he i
+      exact (sub_eq_zero.mp h0).symm
+    obtain ⟨i,j,hij⟩ := hne
+    exact hij (G.harmonic_constant hd hc u h i j)
+  have hv (d) : G.transition u d = u (G.rev d) := transition_tail G hd f d
+  have hz : ∑ d, z d = 0 := by
+    simp only [z, hv, Finset.sum_sub_distrib, Equiv.sum_comp, sub_self]
+  refine ⟨hn,hz,?_⟩
+  let a := act (G.fundamental hd hc) z
+  have ha (i) : G.transition (fun k => a k - u k) i = a i - u i := by
+    have hp : u i - G.transition u i = a i - G.transition a i := G.poisson hd hc hz i
+    have he : G.transition (fun k => a k - u k) i = G.transition a i - G.transition u i := by
+      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
+    rw [he]
+    linarith only [hp]
+  obtain ⟨i,_,_⟩ := hne
+  let c := a i - u i
+  have he (j) : act (G.fundamental hd hc) z j = u j + c := by
+    have h : a j - u j = c := G.harmonic_constant hd hc _ ha j i
+    change a j = _
+    linarith only [h]
+  have hp (j) : z j * act (G.fundamental hd hc) z j - (1 / 2) * z j ^ 2 =
+      (1 / 2) * (u j ^ 2 - u (G.rev j) ^ 2) + z j * c := by
+    rw [he]
+    simp only [z, hv]
+    ring
+  rw [Finset.mul_sum, ← Finset.sum_sub_distrib, Finset.sum_congr rfl (fun j _ => hp j),
+    Finset.sum_add_distrib, ← Finset.sum_mul, hz, ← Finset.mul_sum, Finset.sum_sub_distrib,
+    Equiv.sum_comp G.rev (fun j => u j ^ 2)]
+  ring
+
+
+variable (hr : ∀ d, (G.rev d).1 = d.1)
+include hr
+
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
+private theorem rev_false (e : ι) : G.rev (e, false) = (e, true) := by
+  have h := hr (e, false)
+  have hn := G.fixedFree (e, false)
+  generalize G.rev (e, false) = r at h hn ⊢
+  obtain ⟨i, b⟩ := r
+  cases b <;> simp_all
+
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
+private theorem rev_true (e : ι) : G.rev (e, true) = (e, false) := by
+  rw [← rev_false G hr e, G.invol]
+
+theorem diag_eq_two_of_bridge (e : ι) (hb : Bridge G e) :
+    H (G.fundamental hd hc) e e = 2 := by
+  classical
+  obtain ⟨S, ha, hb, hs⟩ := hb
+  let f : V → ℝ := fun v => if v ∈ S then 1 else 0
+  let g : Dart ι → ℝ := fun d => f (G.tail d)
+  let u := potential G hd hc e
+  have hg (d) : edgeCharge e d = g d - G.transition g d := by
+    unfold g
+    rw [transition_tail G hd]
+    by_cases h : d.1 = e
+    · obtain ⟨i, b⟩ := d
+      change i = e at h
+      subst i
+      cases b <;> simp [edgeCharge, rev_false G hr, rev_true G hr, f, ha, hb]
+    · rw [edgeCharge_zero d h]
+      simp [f, hs d h]
+  have hdiff (d) : G.transition (fun k => u k - g k) d = u d - g d := by
+    have hz : edgeCharge e d = u d - G.transition u d :=
+      G.poisson hd hc (edgeCharge_sum e) d
+    have he : G.transition (fun k => u k - g k) d = G.transition u d - G.transition g d := by
+      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
+    rw [he]
+    linarith only [hz, hg d]
+  have hu := G.harmonic_constant hd hc _ hdiff (e, false) (e, true)
+  change u (e, false) - g (e, false) = u (e, true) - g (e, true) at hu
+  simp only [g, f, ite_eq_left ha, ite_eq_right hb] at hu
+  rw [diag_potential]
+  change 1 + u (e, false) - u (e, true) = 2
+  linarith only [hu]
+
+/-- The minimum possible diagonal occurs exactly on bridges. -/
+theorem diag_eq_two_iff (e : ι) :
+    H (G.fundamental hd hc) e e = 2 ↔ Bridge G e :=
+  ⟨bridge_of_diag_eq_two G hd hc e, diag_eq_two_of_bridge G hd hc hr e⟩
+
+theorem diag_eq_two_iff_no_bypass (e : ι) :
+    H (G.fundamental hd hc) e e = 2 ↔ ¬ Bypass G e :=
+  (diag_eq_two_iff G hd hc hr e).trans (bridge_iff_no_bypass G hr e)
+
+theorem diag_gt_two_iff (e : ι) :
+    2 < H (G.fundamental hd hc) e e ↔ Bypass G e := by
+  have h := diag_eq_two_iff_no_bypass G hd hc hr e
+  constructor
+  · intro hgt
+    by_contra hn
+    exact hgt.ne' (h.mpr hn)
+  · exact fun hp => lt_of_le_of_ne (diag_ge_two G hd hc e) (fun he => h.mp he.symm hp)
+
+theorem diag_gt_two_loop (e : ι) (hloop : G.tail (e, false) = G.tail (e, true)) :
+    2 < H (G.fundamental hd hc) e e := by
+  apply (diag_gt_two_iff G hd hc hr e).mpr
+  unfold Bypass
+  rw [hloop]
+
+/-- A parallel edge in either orientation is already a bypass. -/
+theorem diag_gt_two_parallel (e : ι) (d : Dart ι) (hne : d.1 ≠ e)
+    (ha : G.tail d = G.tail (e, false)) (hb : G.tail (G.rev d) = G.tail (e, true)) :
+    2 < H (G.fundamental hd hc) e e :=
+  (diag_gt_two_iff G hd hc hr e).mpr (.single ⟨d, hne, ha, hb⟩)
+
+
+end Kemeny.Doubling
+end BridgeSource
+
+noncomputable section BridgeWitnessSource
+namespace Kemeny.CoreCode
+open Strand Doubling DartGraph
+variable {r : ℕ}
+
+/-- Two vertices, r loops and a single bridge. -/
+def dumb (r : ℕ) : DartGraph (Dart (Option (Fin r))) Bool :=
+  pairedCore (fun d => match d.1 with
+    | none => d.2
+    | some i => decide (i.val ≠ 0))
+
+theorem dumb_degree (hr : 2 ≤ r) (v : Bool) : 3 ≤ (dumb r).degree v := by
+  let i : Fin r := ⟨v.toNat,by cases v <;> simp <;> omega⟩
+  let s : Finset (Dart (Option (Fin r))) := {(none,v),(some i,false),(some i,true)}
+  have c : s.card = 3 := by simp [s]
+  rw [← c]
+  apply Finset.card_le_card
+  intro d h
+  simp only [s,Finset.mem_insert,Finset.mem_singleton] at h
+  apply Finset.mem_filter.mpr
+  refine ⟨Finset.mem_univ _,?_⟩
+  rcases h with rfl|rfl|rfl <;> cases v <;> rfl
+
+theorem dumb_conn (r : ℕ) : (dumb r).Connected := by
+  intro i j
+  generalize (dumb r).tail i = x
+  generalize (dumb r).tail j = y
+  cases x <;> cases y
+  · exact .refl
+  · exact .single ⟨(none,false),rfl,rfl⟩
+  · exact .single ⟨(none,true),rfl,rfl⟩
+  · exact .refl
+
+theorem dumb_bridge (r : ℕ) : Bridge (dumb r) none := by
+  refine ⟨{false},rfl,Bool.false_ne_true.symm,?_⟩
+  rintro ⟨i,b⟩ h
+  cases i
+  · exact (h rfl).elim
+  · exact Iff.rfl
+
+theorem bridge_map {I J V W : Type} {C : DartGraph (Dart I) V}
+    {B : DartGraph (Dart J) W} (σ : I ≃ J) (φ : Iso C B)
+    (h : ∀ d, φ.toDart d = (σ d.1,d.2)) {i : I} (hi : Bridge C i) :
+    Bridge B (σ i) := by
+  obtain ⟨s,x,y,z⟩ := hi
+  let t : Set W := {v | ∃ d, C.tail d ∈ s ∧ B.tail (φ.toDart d) = v}
+  have e (d) : B.tail (φ.toDart d) ∈ t ↔ C.tail d ∈ s := by
+    constructor
+    · rintro ⟨a,ha,he⟩
+      rwa [← (φ.tails _ _).mpr he]
+    · intro hd
+      exact ⟨d,hd,rfl⟩
+  have u := e (i,false)
+  have v := e (i,true)
+  rw [h] at u v
+  refine ⟨t,u.mpr x,fun k => y (v.mp k),?_⟩
+  intro j hj
+  obtain ⟨d,rfl⟩ := φ.toDart.surjective j
+  rw [← φ.rev,e,e]
+  apply z d
+  rw [h] at hj
+  exact fun a => hj (congrArg σ a)
+
+theorem witness (hr : 2 ≤ r) : ∃ c : Code r, ∃ e : Ed c, Bridge (gr c) e := by
+  have he : vertices (dumb r) = Finset.univ := by
+    ext v
+    exact Finset.mem_filter.trans (and_iff_left (dumb_degree hr v))
+  have hv : (vertices (dumb r)).card + r = Fintype.card (Option (Fin r)) + 1 := by
+    rw [he,Finset.card_univ,Fintype.card_bool,Fintype.card_option,Fintype.card_fin]
+    omega
+  obtain ⟨c,σ,φ,h⟩ := encode (dumb r) (fun _ => rfl) (fun _ => dumb_degree hr _)
+    (dumb_conn r) (by simp) (by simp; omega) hv
+  exact ⟨c,σ none,bridge_map σ φ h (dumb_bridge r)⟩
+
+end Kemeny.CoreCode
+end BridgeWitnessSource
 
 noncomputable section CatalogSource
 /- The finite rank catalogue describes exactly all graph scores. -/
@@ -5844,3 +5844,811 @@ theorem minimum (hr : 2 ≤ r) :
 
 end Kemeny.Catalog
 end MinGraphSource
+
+noncomputable section LeaderSource
+namespace Kemeny.Window
+open CoreCode Profile Catalog Offsets Support
+variable {r m : ℕ} (c : Code r)
+
+theorem curved : Curved (rat c) := by
+  intro y h
+  have hc := curvature c (fun i => (y i : ℝ)) (by rw [← Rat.cast_sum,h,Rat.cast_zero])
+  simp only [form,action,dot,mat_rat] at hc
+  unfold form dot action
+  exact_mod_cast hc
+
+theorem optimum :
+    ∃ p : Ed c → ℚ, simplex p ∧ (∀ x, simplex x → form (rat c) x ≤ form (rat c) p) ∧
+    (∀ x, simplex x → form (rat c) x = form (rat c) p → x = p) ∧
+    ∃ q : Ed c → ℤ, ∀ i, (q i : ℚ) = denominator p * p i := by
+  obtain ⟨u,q,h⟩ := rational_maximum (rat c) (fun i j => (Rat.cast_id _).symm)
+    (symm c) (curved c)
+  simp only [liftRat,Rat.cast_id] at h
+  exact ⟨u,h.1,h.2.1,h.2.2.1,q,h.2.2.2.2⟩
+
+def slope := (optimum c).choose
+def leading := form (rat c) (slope c)
+def g := gap (rat c) (slope c)
+def linear := dot (g c) (liftInt (bound c))
+def offset (m : ℕ) (l : Ed c → ℤ) := fun i => (l i : ℚ) - m * slope c i
+def loss (y : Ed c → ℚ) := -form (rat c) y
+def penalty (l : Ed c → ℤ) := ∑ i, g c i * ((l i : ℚ) - bound c i)
+
+theorem simple : simplex (slope c) := (optimum c).choose_spec.1
+theorem nonneg (i : Ed c) : 0 ≤ g c i :=
+  gap_nonneg (symm c) (simple c) (optimum c).choose_spec.2.1 i
+
+theorem zero_product (i : Ed c) : g c i * slope c i = 0 := by
+  have h : ∑ i, g c i * slope c i = 0 := gap_complementary _ (simple c)
+  exact (Finset.sum_eq_zero_iff_of_nonneg
+    (fun j _ => mul_nonneg (nonneg c j) ((simple c).1 j))).mp h i (Finset.mem_univ _)
+
+theorem zero_sum {l : Ed c → ℤ} (h : admissible (bound c) m l) :
+    ∑ i, offset c m l i = 0 := by
+  simp [offset,Finset.sum_sub_distrib,← Int.cast_sum,← Finset.mul_sum,h.1,(simple c).2]
+
+theorem expansion {l : Ed c → ℤ} (h : admissible (bound c) m l) :
+    score c l = leading c * m^2 - linear c * m - m * penalty c l - loss c (offset c m l) := by
+  have hx : ∑ i, liftInt (K:=ℚ) l i = m := by simp [liftInt,← Int.cast_sum,h.1]
+  have hp : penalty c l = dot (g c) (liftInt l) - linear c := by
+    simp [penalty,dot,linear,liftInt,mul_sub,Finset.sum_sub_distrib]
+  rw [score,form_centered (symm c) (slope c) _ _ hx,hp]
+  unfold leading loss offset liftInt g
+  ring
+
+theorem cost_nonneg {y : Ed c → ℚ} (h : ∑ i, y i = 0) : 0 ≤ loss c y := by
+  have hx := curved c y h
+  have hn : 0 ≤ ∑ i, y i ^ 2 := Finset.sum_nonneg (fun _ _ => sq_nonneg _)
+  unfold loss
+  linarith
+
+theorem costs {l : Ed c → ℤ} (h : admissible (bound c) m l) :
+    0 ≤ penalty c l ∧ 0 ≤ loss c (offset c m l) ∧
+      ∀ i, g c i * ((l i : ℚ) - bound c i) ≤ penalty c l := by
+  have hn (i) : 0 ≤ g c i * ((l i : ℚ) - bound c i) :=
+    mul_nonneg (nonneg c i) (sub_nonneg.mpr (by exact_mod_cast h.2 i))
+  exact ⟨Finset.sum_nonneg (fun i _ => hn i),cost_nonneg c (zero_sum c h),
+    fun i => Finset.single_le_sum (fun j _ => hn j) (Finset.mem_univ i)⟩
+
+def Leader (p : Code r) := leading c = leading p ∧ linear c = linear p
+def Top := ∀ d : Code r, leading d ≤ leading c ∧ (leading d = leading c → linear c ≤ linear d)
+
+theorem best (hr : 2 ≤ r) : ∃ p : Code r, Top p := by
+  classical
+  obtain ⟨d,_⟩ := witness hr
+  obtain ⟨a,_,ha⟩ := Finset.univ.exists_max_image (@leading r) ⟨d,Finset.mem_univ _⟩
+  let S := Finset.univ.filter (fun x : Code r => leading x = leading a)
+  obtain ⟨p,hp,ht⟩ := S.exists_min_image linear ⟨a,by simp [S]⟩
+  refine ⟨p,fun t => ?_⟩
+  have e : leading p = leading a := (Finset.mem_filter.mp hp).2
+  rw [e]
+  exact ⟨ha t (Finset.mem_univ _),fun h => ht t (by simp [S,h])⟩
+
+end Kemeny.Window
+end LeaderSource
+
+noncomputable section SeedSource
+namespace Kemeny.Window
+open Profile CoreCode Offsets Support Catalog
+
+variable {r : ℕ} (c : Code r)
+def price := (∑ i, bound c i).toNat
+def Clears (d : ℕ) := ∀ i, ∃ z : ℤ, (z : ℚ) = d * slope c i
+def Common (p : Code r) (L : ℕ) := 0 < L ∧ ∀ d : Code r, Leader d p → Clears d L
+
+theorem clears_own : Clears c (denominator (slope c)) := by
+  obtain ⟨q,hq⟩ := (optimum c).choose_spec.2.2.2
+  exact fun i => ⟨q i,hq i⟩
+
+theorem multiple {d : ℕ} (h : Clears c d) (k : ℕ) : Clears c (d*k) := by
+  intro i
+  obtain ⟨z,hz⟩ := h i
+  refine ⟨z*k,?_⟩
+  push_cast
+  rw [hz]; ring
+
+theorem period (p : Code r) : ∃ L, Common p L ∧ ∀ n, Common p n → L ≤ n := by
+  classical
+  have hex : ∃ n, Common p n := by
+    let f := fun x : Code r => denominator (slope x)
+    refine ⟨∏ x, f x,Finset.prod_pos (fun x _ => denominator_pos _),fun d _ => ?_⟩
+    obtain ⟨k,hk⟩ := Finset.dvd_prod_of_mem f (Finset.mem_univ d)
+    rw [hk]
+    exact multiple d (clears_own d) k
+  exact ⟨Nat.find hex,Nat.find_spec hex,fun n h => Nat.find_min' hex h⟩
+
+theorem price_eq : (price c : ℤ) = ∑ i, bound c i :=
+  Int.toNat_of_nonneg (Finset.sum_nonneg (fun i _ => (positive c i).le))
+
+theorem support_exists : ∃ i, 0 < slope c i := by
+  by_contra! h
+  have u := Finset.sum_nonpos (s:=Finset.univ) (fun i _ => h i)
+  rw [(simple c).2] at u
+  exact not_le_of_gt zero_lt_one u
+
+def floorPart (j : ℕ) (i : Ed c) : ℤ := ⌊(j : ℚ) * slope c i⌋
+
+def trial (j : ℕ) (i : Ed c) : ℤ := bound c i + floorPart c j i +
+  if i = (support_exists c).choose then (j : ℤ) - ∑ k, floorPart c j k else 0
+
+theorem floor_le (j : ℕ) : ∑ i, floorPart c j i ≤ (j : ℤ) := by
+  have ht : ∑ i, ((floorPart c j i : ℤ) : ℚ) ≤ ∑ i, (j : ℚ) * slope c i :=
+    Finset.sum_le_sum (fun i _ => Int.floor_le _)
+  rw [← Int.cast_sum,← Finset.mul_sum,(simple c).2,mul_one] at ht
+  exact_mod_cast ht
+
+theorem trial_valid (j : ℕ) :
+    admissible (bound c) (price c + j) (trial c j) ∧ penalty c (trial c j) = 0 := by
+  constructor
+  · constructor
+    · simp [trial,Finset.sum_add_distrib,price_eq]
+    intro i
+    have hn : 0 ≤ floorPart c j i :=
+      Int.floor_nonneg.mpr (mul_nonneg (Nat.cast_nonneg j) ((simple c).1 i))
+    have := floor_le c j
+    unfold trial
+    split <;> omega
+  unfold penalty
+  apply Finset.sum_eq_zero
+  intro i _
+  rcases mul_eq_zero.mp (zero_product c i) with hg|hp
+  · rw [hg,zero_mul]
+  have hi : i ≠ (support_exists c).choose := fun e =>
+    (support_exists c).choose_spec.ne' (e ▸ hp)
+  simp [trial,hi,floorPart,hp]
+
+theorem translate {m n : ℕ} {l : Ed c → ℤ} (h : admissible (bound c) m l)
+    (hz : Clears c n) : ∃ t, admissible (bound c) (m+n) t ∧
+      penalty c t = penalty c l ∧ offset c (m+n) t = offset c m l := by
+  choose z e using hz
+  refine ⟨fun i => l i + z i,⟨?_,?_⟩,?_,?_⟩
+  · have hs : ∑ i, (z i : ℚ) = n := by simp [e,← Finset.mul_sum,(simple c).2]
+    rw [← Int.cast_sum] at hs
+    rw [Finset.sum_add_distrib,h.1,Nat.cast_add,show ∑ i, z i = (n : ℤ) by exact_mod_cast hs]
+  · intro i
+    have ht : 0 ≤ (z i : ℚ) := (e i).symm ▸ mul_nonneg (Nat.cast_nonneg n) ((simple c).1 i)
+    exact (h.2 i).trans (le_add_of_nonneg_right (by exact_mod_cast ht))
+  · apply Finset.sum_congr rfl
+    intro i _
+    have he := zero_product c i
+    rw [Int.cast_add,e]
+    have ht := congrArg (fun x => (n : ℚ) * x) he
+    linarith
+  funext i
+  simp only [offset,Int.cast_add,Nat.cast_add,e]
+  ring
+
+def seedLoss (j : ℕ) := loss c (offset c (price c+j) (trial c j))
+
+theorem seed (m : ℕ) (hm : price c ≤ m) :
+    ∃ l, admissible (bound c) m l ∧ penalty c l = 0 ∧
+      loss c (offset c m l) = seedLoss c ((m-price c) % denominator (slope c)) := by
+  let d := denominator (slope c)
+  let j := (m - price c) % d
+  have eq : price c + j + d*((m-price c)/d) = m := by
+    have := Nat.mod_add_div (m-price c) d
+    unfold j
+    omega
+  obtain ⟨t,h,x,y⟩ := translate c (trial_valid c j).1
+    (multiple c (clears_own c) ((m-price c)/d))
+  change admissible (bound c) (price c+j+d*((m-price c)/d)) t at h
+  change offset c (price c+j+d*((m-price c)/d)) t = _ at y
+  rw [eq] at h y
+  exact ⟨t,h,x.trans (trial_valid c j).2,congrArg (loss c) y⟩
+
+end Kemeny.Window
+end SeedSource
+
+noncomputable section CutoffSource
+namespace Kemeny.Window
+open Profile CoreCode Offsets Support Catalog
+
+variable {r : ℕ} (p : Code r)
+
+def Budget (B : ℚ) := 0 ≤ B ∧ ∀ c : Code r, Leader c p →
+  ∀ j < denominator (slope c), seedLoss c j ≤ B
+
+theorem budget_max : ∃ B, Budget p B ∧
+    ∃ c : Code r, Leader c p ∧ ∃ j < denominator (slope c), seedLoss c j = B := by
+  classical
+  let U := Σ c : Code r, Fin (denominator (slope c))
+  let f : U → ℚ := fun a => seedLoss a.1 a.2.val
+  let S := Finset.univ.filter fun a : U => Leader a.1 p
+  have h : S.Nonempty := ⟨⟨p,⟨0,denominator_pos _⟩⟩,
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _,rfl,rfl⟩⟩
+  obtain ⟨⟨c,j⟩,ha,hb⟩ := S.exists_max_image f h
+  refine ⟨seedLoss c j,⟨cost_nonneg c (zero_sum c (trial_valid c j).1),?_⟩,
+    c,(Finset.mem_filter.mp ha).2,j,j.isLt,rfl⟩
+  exact fun d hd i hi => hb ⟨d,⟨i,hi⟩⟩ (Finset.mem_filter.mpr ⟨Finset.mem_univ _,hd⟩)
+
+def topLine (m : ℕ) := leading p * m^2 - linear p * m
+def dropBy (c : Code r) (m : ℕ) :=
+  (leading p - leading c) * m^2 + (linear c - linear p) * m
+
+def Test (T : ℚ) (J M : ℕ) :=
+  0 < M ∧ 3*T < (J : ℚ)^2 ∧ ∀ c : Code r,
+   (Leader c p → price c ≤ M ∧ ∀ i,
+     (0 < g c i → T < M * g c i) ∧
+     (0 < slope c i → (bound c i : ℚ) + J ≤ M * slope c i)) ∧
+   (¬ Leader c p → T < dropBy p c M ∧
+     0 < 2 * (leading p - leading c) * M + (linear c - linear p))
+
+theorem rising (a b : ℚ) (ha : 0 ≤ a) {n m : ℕ} (hn : n ≤ m)
+    (h : 0 < 2*a*n + b) :
+    a * n^2 + b * n ≤ a * m^2 + b * m := by
+  have hn' : (n : ℚ) ≤ m := by exact_mod_cast hn
+  have d := sub_nonneg.mpr hn'
+  have he := mul_nonneg d (add_nonneg (mul_nonneg ha d) h.le)
+  linarith only [he]
+
+theorem grows (a b T : ℚ) (ha : 0 ≤ a) (hp : a = 0 → 0 < b) :
+    ∃ N : ℕ, ∀ m ≥ N, T < a*m^2 + b*m ∧ 0 < 2*a*m + b := by
+  rcases ha.eq_or_lt with he|he
+  · subst a
+    have hb := hp rfl
+    obtain ⟨N,hN⟩ := exists_nat_gt (T/b)
+    refine ⟨N,fun m hm => ?_⟩
+    have h := (div_lt_iff₀ hb).mp (hN.trans_le (by exact_mod_cast hm : (N : ℚ) ≤ m))
+    constructor <;> linarith
+  obtain ⟨N,hN⟩ := exists_nat_gt ((1-b)/a)
+  obtain ⟨P,hP⟩ := exists_nat_gt T
+  refine ⟨max N P,fun m hm => ?_⟩
+  have k := (div_lt_iff₀ he).mp (hN.trans_le
+    (by exact_mod_cast (le_max_left N P).trans hm : (N : ℚ) ≤ m))
+  have t := hP.trans_le (by exact_mod_cast (le_max_right N P).trans hm : (P : ℚ) ≤ m)
+  have h0 : 0 ≤ (m : ℚ) := Nat.cast_nonneg _
+  have hu := mul_le_mul_of_nonneg_right k.le h0
+  have hv := mul_nonneg ha h0
+  constructor <;> linarith
+
+theorem finite_cut {I : Type} [Fintype I] {f : I → ℕ → Prop}
+    (h : ∀ i, ∃ n, ∀ m ≥ n, f i m) : ∃ n, ∀ m ≥ n, ∀ i, f i m := by
+  choose n k using h
+  exact ⟨Finset.univ.sup n,fun m hm i => k i m ((Finset.le_sup (Finset.mem_univ i)).trans hm)⟩
+
+theorem test_exists (hp : Top p) (T : ℚ) :
+    ∃ J M, Test p T J M := by
+  obtain ⟨J,hJ⟩ := exists_nat_gt (3*T+1)
+  have hj : 3*T < (J : ℚ)^2 := by nlinarith [sq_nonneg ((J : ℚ) - 1/2)]
+  have h (c : Code r) : ∃ n : ℕ, ∀ m ≥ n,
+      (Leader c p → price c ≤ m ∧ ∀ i,
+       (0 < g c i → T < m * g c i) ∧
+       (0 < slope c i → (bound c i : ℚ) + J ≤ m * slope c i)) ∧
+      (¬ Leader c p → T < dropBy p c m ∧
+       0 < 2 * (leading p-leading c) * m + (linear c-linear p)) := by
+    by_cases hl : Leader c p
+    · have h₁ (i : Ed c) : ∃ n : ℕ, ∀ m ≥ n, (0 < g c i → T < m * g c i) ∧
+          (0 < slope c i → (bound c i : ℚ) + J ≤ m * slope c i) := by
+        obtain ⟨u,hu⟩ := exists_nat_gt (T / g c i)
+        obtain ⟨v,hv⟩ := exists_nat_gt (((bound c i : ℚ) + J) / slope c i)
+        refine ⟨max u v,fun m hm => ⟨fun hg => ?_,fun hs => ?_⟩⟩
+        · exact (div_lt_iff₀ hg).mp (hu.trans_le
+            (by exact_mod_cast (le_max_left u v).trans hm : (u : ℚ) ≤ m))
+        exact ((div_lt_iff₀ hs).mp (hv.trans_le
+          (by exact_mod_cast (le_max_right u v).trans hm : (v : ℚ) ≤ m))).le
+      obtain ⟨n,hn⟩ := finite_cut h₁
+      exact ⟨max (price c) n,fun m hm =>
+        ⟨fun _ => ⟨(le_max_left _ _).trans hm,hn m ((le_max_right _ _).trans hm)⟩,
+          fun ne => (ne hl).elim⟩⟩
+    have hb (a : leading p - leading c = 0) : 0 < linear c - linear p := by
+      have ht := (sub_eq_zero.mp a).symm
+      exact sub_pos.mpr (lt_of_le_of_ne ((hp c).2 ht) (fun e => hl ⟨ht,e.symm⟩))
+    obtain ⟨n,hn⟩ := grows _ _ T (sub_nonneg.mpr (hp c).1) hb
+    exact ⟨n,fun m hm => ⟨fun h => (hl h).elim,fun _ => hn m hm⟩⟩
+  obtain ⟨n,hn⟩ := finite_cut h
+  exact ⟨J,n+1,Nat.succ_pos _,hj,hn _ (Nat.le_succ _)⟩
+
+end Kemeny.Window
+end CutoffSource
+
+noncomputable section WindowBoxSource
+namespace Kemeny.Window
+open Profile CoreCode Offsets Support Catalog
+variable {r m J M L : ℕ} {T : ℚ} (p c : Code r)
+
+def Box (J a : ℕ) (y : Ed c → ℚ) :=
+  Leader c p ∧ ∑ i, y i = 0 ∧ ∀ i,
+    (∃ z : ℤ, (z : ℚ) = a * slope c i + y i) ∧
+    -(J : ℚ) ≤ y i ∧ y i ≤ J ∧
+    (slope c i = 0 → (bound c i : ℚ) ≤ y i) ∧
+    (0 < g c i → y i = bound c i)
+
+def alloc (m : ℕ) (y : Ed c → ℚ) (i : Ed c) := ⌊(m : ℚ) * slope c i + y i⌋
+
+theorem integral {a : ℕ} {y : Ed c → ℚ} (h : Box p c J a y) (i : Ed c) :
+    (alloc c a y i : ℚ) = a * slope c i + y i := by
+  obtain ⟨z,hz⟩ := (h.2.2 i).1
+  rw [alloc,← hz,Int.floor_intCast]
+
+theorem shift (hl : Common p L) (m : ℕ) {y : Ed c → ℚ} (i : Ed c) (h : Leader c p) :
+    (∃ z : ℤ, (z : ℚ) = (m%L : ℕ) * slope c i + y i) ↔
+    (∃ z : ℤ, (z : ℚ) = m * slope c i + y i) := by
+  obtain ⟨k,hk⟩ := multiple c (hl.2 c h) (m/L) i
+  have e : (m : ℚ) = ((m%L : ℕ) : ℚ) + ((L*(m/L) : ℕ) : ℚ) := by
+    exact_mod_cast (Nat.mod_add_div m L).symm
+  constructor
+  · rintro ⟨z,hz⟩
+    exact ⟨z+k,by rw [Int.cast_add,hz,hk,e]; ring⟩
+  rintro ⟨z,hz⟩
+  exact ⟨z-k,by rw [Int.cast_sub,hz,hk,e]; ring⟩
+
+theorem select (hp : Top p) (ht : Test p T J M) (hl : Common p L)
+    (hm : M ≤ m) {l : Ed c → ℤ} (h : admissible (bound c) m l)
+    (v : topLine p m - T ≤ score c l) :
+    Box p c J (m%L) (offset c m l) ∧ penalty c l = 0 := by
+  obtain ⟨ha,hb,hg⟩ := costs c h
+  have hu := mul_nonneg (Nat.cast_nonneg (α:=ℚ) m) ha
+  rw [expansion c h,topLine] at v
+  have hlead : Leader c p := by
+    by_contra hn
+    have q := (ht.2.2 c).2 hn
+    have hv : T < dropBy p c m := q.1.trans_le (rising _ _ (sub_nonneg.mpr (hp c).1) hm q.2)
+    unfold dropBy at hv
+    linarith
+  have z := zero_sum c h
+  rw [hlead.1,hlead.2] at v
+  have hh : loss c (offset c m l) ≤ T ∧ (m : ℚ) * penalty c l ≤ T := by
+    constructor <;> linarith
+  have pin (i) (hi : 0 < g c i) : l i = bound c i := by
+    by_contra ne
+    have k : bound c i + 1 ≤ l i := by have := h.2 i; omega
+    have h1 : 1 ≤ (l i : ℚ) - bound c i := by
+      have : (bound c i : ℚ) + 1 ≤ l i := by exact_mod_cast k
+      linarith
+    have h2 := ((ht.2.2 c).1 hlead).2 i
+    have u := (h2.1 hi).trans_le (mul_le_mul_of_nonneg_right
+      (by exact_mod_cast hm : (M : ℚ) ≤ m) hi.le)
+    exact (not_le_of_gt u) ((mul_le_mul_of_nonneg_left
+      ((le_mul_of_one_le_right hi.le h1).trans (hg i)) (Nat.cast_nonneg _)).trans hh.2)
+  have f (i) : g c i * ((l i : ℚ) - bound c i) = 0 := by
+    rcases (nonneg c i).eq_or_lt with e|e
+    · rw [← e,zero_mul]
+    rw [pin i e,sub_self,mul_zero]
+  refine ⟨⟨hlead,z,?_⟩,Finset.sum_eq_zero (fun i _ => f i)⟩
+  intro i
+  have hi := Finset.single_le_sum (f:=fun i => offset c m l i ^ 2)
+    (fun j _ => sq_nonneg _) (Finset.mem_univ i)
+  have hj : offset c m l i ^ 2 < (J : ℚ)^2 :=
+    ((hi.trans (curved c _ z)).trans (mul_le_mul_of_nonneg_left hh.1 (by norm_num))).trans_lt ht.2.1
+  refine ⟨(shift p c hl m i hlead).mpr ⟨l i,by unfold offset; ring⟩,?_,?_,?_,?_⟩
+  · nlinarith [Nat.cast_nonneg (α:=ℚ) J]
+  · nlinarith [Nat.cast_nonneg (α:=ℚ) J]
+  · intro h0
+    simpa [offset,h0] using (show (bound c i : ℚ) ≤ l i by exact_mod_cast h.2 i)
+  intro hx
+  have hy := (mul_eq_zero.mp (zero_product c i)).resolve_left hx.ne'
+  simp [offset,pin i hx,hy]
+
+theorem fill (ht : Test p T J M) (hl : Common p L) (hm : M ≤ m) {y : Ed c → ℚ}
+    (h : Box p c J (m%L) y) :
+    admissible (bound c) m (alloc c m y) ∧ offset c m (alloc c m y) = y ∧
+      score c (alloc c m y) = topLine p m - loss c y := by
+  have e (i) : (alloc c m y i : ℚ) = m * slope c i + y i := by
+    obtain ⟨z,hz⟩ := (shift p c hl m i h.1).mp (h.2.2 i).1
+    rw [alloc,← hz,Int.floor_intCast]
+  have k : admissible (bound c) m (alloc c m y) := by
+    constructor
+    · have es : ∑ i, (alloc c m y i : ℚ) = m := by
+        simp only [e,Finset.sum_add_distrib,← Finset.mul_sum,(simple c).2,h.2.1,mul_one,add_zero]
+      rw [← Int.cast_sum] at es
+      exact_mod_cast es
+    intro i
+    have u : (bound c i : ℚ) ≤ alloc c m y i := by
+      rw [e]
+      rcases ((simple c).1 i).eq_or_lt with t|t
+      · rw [← t,mul_zero,zero_add]
+        exact (h.2.2 i).2.2.2.1 t.symm
+      have d := ((((ht.2.2 c).1 h.1).2 i).2 t).trans (mul_le_mul_of_nonneg_right
+        (by exact_mod_cast hm : (M : ℚ) ≤ m) t.le)
+      linarith [(h.2.2 i).2.1]
+    exact_mod_cast u
+  have eq : offset c m (alloc c m y) = y := by funext i; rw [offset,e]; ring
+  have hz : penalty c (alloc c m y) = 0 := by
+    apply Finset.sum_eq_zero
+    intro i _
+    rcases (nonneg c i).eq_or_lt with t|t
+    · rw [← t,zero_mul]
+    have hy := (mul_eq_zero.mp (zero_product c i)).resolve_left t.ne'
+    rw [e,hy,(h.2.2 i).2.2.2.2 t]
+    ring
+  refine ⟨k,eq,?_⟩
+  rw [expansion c k,h.1.1,h.1.2,hz,eq,mul_zero,sub_zero,topLine]
+
+end Kemeny.Window
+end WindowBoxSource
+
+noncomputable section WindowListSource
+namespace Kemeny.Window
+open CoreCode Profile Offsets Catalog
+variable {r m a M L J : ℕ} {T B A : ℚ} (p : Code r)
+
+abbrev Cell (r : ℕ) := Σ c : Code r, Ed c → ℚ
+def cost (s : Cell r) := loss s.1 s.2
+def valid (J a : ℕ) (s : Cell r) := Box p s.1 J a s.2
+def candidates (m : ℕ) (s : Cell r) := alloc s.1 m s.2
+
+theorem alloc_offset (c : Code r) (m : ℕ) (l : Ed c → ℤ) :
+    alloc c m (offset c m l) = l := by
+  funext i
+  unfold alloc offset
+  rw [add_sub_cancel,Int.floor_intCast]
+
+theorem large (hL : 0 < L) (ha : a < L) (M : ℕ) : ∃ n ≥ M, n % L = a := by
+  refine ⟨a+L*M,?_,by rw [Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt ha]⟩
+  have := Nat.mul_le_mul_right M hL
+  omega
+
+theorem finite_box (ht : Test p T J M) (hl : Common p L) (ha : a < L) :
+    ∃ S : Finset (Cell r), ∀ s, s ∈ S ↔ valid p J a s := by
+  classical
+  obtain ⟨n,hn,e⟩ := large hl.1 ha M
+  subst a
+  let ft : ∀ c : Code r, Fintype {l // admissible (bound c) n l} := fun c => finiteLengths c n
+  let U := Σ c : Code r, {l // admissible (bound c) n l}
+  let f : U → Cell r := fun u => ⟨u.1,offset u.1 n u.2.val⟩
+  refine ⟨(Finset.univ.image f).filter (valid p J (n%L)),?_⟩
+  rintro ⟨c,y⟩
+  rw [Finset.mem_filter]
+  refine and_iff_right_of_imp (fun h => ?_)
+  obtain ⟨u,v,_⟩ := fill p c ht hl hn h
+  exact Finset.mem_image.mpr ⟨⟨c,_,u⟩,Finset.mem_univ _,congrArg (Sigma.mk c) v⟩
+
+theorem floor_score (hb : Budget p B) (ht : Test p T J M) (hm : M ≤ m) :
+    ∃ l, admissible (bound p) m l ∧ topLine p m - B ≤ score p l := by
+  have hp : Leader p p := ⟨rfl,rfl⟩
+  obtain ⟨l,h,hz,hl⟩ := seed p m ((((ht.2.2 p).1 hp).1).trans hm)
+  have he := hb.2 p hp _ (Nat.mod_lt (m-price p) (Support.denominator_pos (slope p)))
+  refine ⟨l,h,?_⟩
+  rw [expansion p h,hz,hl,topLine,mul_zero,sub_zero]
+  exact sub_le_sub_left he _
+
+theorem box_min (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A)
+    (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) :
+    ∃ δ : ℚ, 0 ≤ δ ∧ δ ≤ B ∧ (∃ s, valid p J a s ∧ cost s = δ) ∧
+    ∀ s, valid p J a s → δ ≤ cost s := by
+  obtain ⟨n,hn,e⟩ := large hl.1 haL M
+  obtain ⟨l,h,g⟩ := floor_score p hb ht hn
+  obtain ⟨u,hz⟩ := select p p hp ht hl hn h (by linarith)
+  rw [e] at u
+  obtain ⟨S,hS⟩ := finite_box p ht hl haL
+  let t : Cell r := ⟨p,offset p n l⟩
+  have hh : t ∈ S := (hS t).mpr u
+  obtain ⟨s,hs,k⟩ := S.exists_min_image cost ⟨t,hh⟩
+  have hv := (hS s).mp hs
+  refine ⟨cost s,cost_nonneg _ hv.2.1,(k t hh).trans ?_,⟨s,hv,rfl⟩,
+    fun z hz => k z ((hS z).mpr hz)⟩
+  rw [topLine,expansion p h,hz,mul_zero,sub_zero] at g
+  change loss p (offset p n l) ≤ B
+  linarith
+
+
+def Listed (J a : ℕ) (δ A : ℚ) (s : Cell r) := valid p J a s ∧ cost s ≤ δ+A
+
+theorem exact_list (hr : 2 ≤ r) (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A)
+    (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) :
+    ∃ (δ : ℚ) (S : Finset (Cell r)), 0 ≤ δ ∧ δ ≤ B ∧ (∀ s, s ∈ S ↔ Listed p J a δ A s) ∧
+    ∀ m ≥ M, m%L = a →
+      IsGreatest {x | occurs r m x} ((topLine p m - δ : ℚ) : ℝ) ∧
+      (∀ s ∈ S, admissible (bound s.1) m (candidates m s) ∧
+        score s.1 (candidates m s) = topLine p m - cost s ∧
+        0 ≤ cost s - δ ∧ cost s - δ ≤ A) ∧
+      ∀ c : Code r, ∀ l, admissible (bound c) m l →
+        (topLine p m - δ - score c l ≤ A ↔
+          ∃ y, (⟨c,y⟩ : Cell r) ∈ S ∧ alloc c m y = l) := by
+  classical
+  obtain ⟨δ,h0,hB,⟨s,hs,es⟩,hδ⟩ := box_min p hp hb ha ht hl haL
+  obtain ⟨U,hU⟩ := finite_box p ht hl haL
+  let S := U.filter fun w => cost w ≤ δ+A
+  have hS (w) : w ∈ S ↔ Listed p J a δ A w := by simp [S,hU,Listed]
+  refine ⟨δ,S,h0,hB,hS,?_⟩
+  intro n hn e
+  subst a
+  have fill' (t : Cell r) (h : valid p J (n%L) t) :
+      admissible (bound t.1) n (candidates n t) ∧
+      score t.1 (candidates n t) = topLine p n - cost t :=
+    ⟨(fill p t.1 ht hl hn h).1,(fill p t.1 ht hl hn h).2.2⟩
+  have near (d : Code r) l (h : admissible (bound d) n l)
+      (h' : topLine p n - (B+A) ≤ score d l) :
+      valid p J (n%L) ⟨d,offset d n l⟩ ∧
+      score d l = topLine p n - cost (r:=r) ⟨d,offset d n l⟩ := by
+    have k := (select p d hp ht hl hn h h').1
+    have f := (fill p d ht hl hn k).2.2
+    rw [alloc_offset] at f
+    exact ⟨k,f⟩
+  refine ⟨⟨(catalogue hr _).mpr ⟨_,_,(fill' s hs).1,by rw [(fill' s hs).2,es]⟩,?_⟩,?_,?_⟩
+  · intro x hx
+    obtain ⟨d,l,h,rfl⟩ := (catalogue hr _).mp hx
+    suffices score d l ≤ topLine p n - δ by exact_mod_cast this
+    by_cases g : topLine p n - (B+A) ≤ score d l
+    · obtain ⟨u,v⟩ := near d l h g
+      rw [v]
+      exact sub_le_sub_left (hδ _ u) _
+    linarith
+  · intro t k
+    obtain ⟨u,w⟩ := (hS t).mp k
+    exact ⟨(fill' t u).1,(fill' t u).2,sub_nonneg.mpr (hδ t u),by linarith⟩
+  intro d l h
+  constructor
+  · intro g
+    obtain ⟨u,v⟩ := near d l h (by linarith)
+    exact ⟨_,(hS _).mpr ⟨u,by linarith⟩,alloc_offset _ _ _⟩
+  rintro ⟨y,k,rfl⟩
+  have u := (hS _).mp k
+  have hc : loss d y ≤ δ+A := u.2
+  rw [(fill p d ht hl hn u.1).2.2]
+  linarith
+
+end Kemeny.Window
+end WindowListSource
+
+noncomputable section WindowIsoSource
+namespace Kemeny.Window
+open Strand CoreCode Catalog Offsets FirstHit Doubling
+variable {r : ℕ} {c d : Code r} (φ : Iso (gr c) (gr d))
+
+theorem fund_iso (i j : Dart (Ed c)) : fund d (φ.toDart i) (φ.toDart j) = fund c i j := by
+  let f := φ.toDart
+  let A := fun a b => fund d (f a) (f b)
+  have he : A = fund c := by
+    apply (gr c).fundamental_unique (mindeg c) (conn c) (x:=fun _ => 1) (hx:=fun _ => Nat.one_pos)
+    intro v k
+    let w := fun a => v (f.symm a)
+    have eq (a) : act A v a = act (fund d) w (f a) := by
+      unfold act
+      rw [← Equiv.sum_comp f (fun b => fund d (f a) b * w b)]
+      simp [A,w]
+    have hp : act (gr c).kernel (act A v) k =
+        act (gr d).kernel (act (fund d) w) (f k) := by
+      change (∑ a, (gr c).kernel k a * act A v a) =
+        ∑ a, (gr d).kernel (f k) a * act (fund d) w a
+      rw [← Equiv.sum_comp f (fun a => (gr d).kernel (f k) a * act (fund d) w a)]
+      have t (a b) : (gr d).kernel (f a) (f b) = (gr c).kernel a b := GraphK.kernel_iso φ a b
+      simp only [t,eq]
+    have hs : ∑ a, act A v a = ∑ a, act (fund d) w a := by simp only [eq,Equiv.sum_comp]
+    change act A v k - act (gr c).kernel (act A v) k + _ = _
+    rw [eq,hp,hs,Fintype.card_congr f]
+    have h := (gr d).isFundamental (mindeg d) (conn d) (fun _ => 1) (fun _ => Nat.one_pos) w (f k)
+    exact h.trans (by simp [w])
+  exact congrFun (congrFun he i) j
+
+theorem real_iso (x : Ed d → ℝ) :
+    form (mat c) (x ∘ (edgeIso φ)) = form (mat d) x := by
+  let f := φ.toDart
+  let y := duplicate (x ∘ (edgeIso φ))
+  have hy (a) : y a = duplicate x (f a) :=
+    congrArg x (edge_image φ a).symm
+  have hf (a b) : fund d (f a) (f b) = fund c a b := fund_iso φ _ _
+  have ha (a) : act (fund c) y a = act (fund d) (duplicate x) (f a) := by
+    unfold act
+    rw [← Equiv.sum_comp f (fun b => fund d (f a) b * duplicate x b)]
+    simp only [hy,hf]
+  have hs : ∑ a, y a = ∑ b, duplicate x b :=
+    (Finset.sum_congr rfl (fun a _ => hy a)).trans (Equiv.sum_comp f (duplicate x))
+  have h₁ : ∑ a, fund c a a * y a = ∑ b, fund d b b * duplicate x b := by
+    rw [← Equiv.sum_comp f (fun b => fund d b b * duplicate x b)]
+    simp only [hy,hf]
+  have h₂ : ∑ a, y a * act (fund c) y a = ∑ b, duplicate x b * act (fund d) (duplicate x) b := by
+    rw [← Equiv.sum_comp f (fun b => duplicate x b * act (fund d) (duplicate x) b)]
+    simp only [ha,hy]
+  have h₃ : ∑ a, y a ^ 2 = ∑ b, duplicate x b ^ 2 := by
+    rw [← Equiv.sum_comp f (fun b => duplicate x b ^ 2)]
+    simp only [hy]
+  unfold mat
+  rw [form_duplicate,form_duplicate]
+  dsimp only [y] at hs h₁ h₂ h₃
+  rw [hs,h₁,h₂,h₃]
+
+theorem form_iso (x : Ed d → ℚ) :
+    form (rat c) (x ∘ (edgeIso φ)) = form (rat d) x := by
+  have he := real_iso φ (fun i => (x i : ℝ))
+  simp only [form,action,dot,mat_rat,Function.comp_apply] at he
+  unfold form dot action
+  simp only [Function.comp_apply]
+  exact_mod_cast he
+
+theorem fixes (i : Ed c) : slope d (edgeIso φ i) = slope c i := by
+  let σ := edgeIso φ
+  have h : simplex (slope d ∘ σ) := ⟨fun j => (simple d).1 _,
+    (Equiv.sum_comp σ (slope d)).trans (simple d).2⟩
+  have h' : simplex (slope c ∘ σ.symm) := ⟨fun j => (simple c).1 _,
+    (Equiv.sum_comp σ.symm (slope c)).trans (simple c).2⟩
+  have ht : form (rat c) (slope d ∘ σ) = form (rat c) (slope c) := by
+    refine le_antisymm ((optimum c).choose_spec.2.1 _ h) ?_
+    have w := (optimum d).choose_spec.2.1 _ h'
+    rw [← form_iso φ,← form_iso φ (Classical.choose (optimum d))] at w
+    have hx : (slope c ∘ σ.symm) ∘ (edgeIso φ) = slope c :=
+      funext fun j => congrArg (slope c) (σ.symm_apply_apply j)
+    rw [hx] at w
+    exact w
+  exact congrFun ((optimum c).choose_spec.2.2.1 _ h ht) i
+
+
+def orbit (a b : Cell r) :=
+  ∃ ψ : Iso (gr a.1) (gr b.1), ∀ i, a.2 i = b.2 (edgeIso ψ i)
+
+theorem orbit_equiv : Equivalence (@orbit r) := by
+  constructor
+  · exact fun s => ⟨⟨Equiv.refl _,fun _ => rfl,fun _ _ => Iff.rfl⟩,fun _ => rfl⟩
+  · rintro s t ⟨ψ,h⟩
+    exact ⟨invert ψ,fun i => by
+      have he := h ((edgeIso ψ).symm i)
+      rw [(edgeIso ψ).apply_symm_apply] at he
+      exact he.symm⟩
+  rintro a b z ⟨ψ,h⟩ ⟨θ,t⟩
+  refine ⟨join ψ θ,fun i => ?_⟩
+  rw [h,t]
+  exact congrArg z.2 (edge_image θ (ψ.toDart (i,false))).symm
+
+theorem offset_orbit {p : Code r} {J a m : ℕ} (s t : Cell r)
+    (hs : valid p J a s) (ht : valid p J a t) {T : ℚ} {M L : ℕ}
+    (h : Test p T J M) (hl : Common p L) (hm : M ≤ m) (he : m%L = a) :
+    congruent (c:=s.1) (d:=t.1) (candidates m s) (candidates m t) ↔ orbit s t := by
+  subst a
+  have u := (fill p s.1 h hl hm hs).2.1
+  have v := (fill p t.1 h hl hm ht).2.1
+  have step (ψ : Iso (gr s.1) (gr t.1)) (i : Ed s.1) :
+      s.2 i = t.2 (edgeIso ψ i) ↔ candidates m s i = candidates m t (edgeIso ψ i) := by
+    have h₁ : (candidates m s i : ℚ) - m*slope s.1 i = s.2 i := congrFun u i
+    have h₂ : (candidates m t (edgeIso ψ i) : ℚ) - m*slope t.1 (edgeIso ψ i) = t.2 (edgeIso ψ i) :=
+      congrFun v _
+    rw [← h₁,← h₂,fixes,sub_left_inj]
+    exact Int.cast_inj
+  exact ⟨fun ⟨ψ,k⟩ => ⟨ψ,fun i => (step ψ i).mpr (k i)⟩,
+    fun ⟨ψ,k⟩ => ⟨ψ,fun i => (step ψ i).mp (k i)⟩⟩
+
+theorem representatives {X : Type} (R : X → X → Prop) (h : Equivalence R) (S : Finset X) :
+    ∃ U : Finset X, U ⊆ S ∧ (∀ x ∈ S, ∃ y ∈ U, R x y) ∧
+      ∀ x ∈ U, ∀ y ∈ U, R x y → x = y := by
+  classical
+  induction S using Finset.induction_on with
+  | empty => exact ⟨∅,by simp⟩
+  | @insert x S _ ih =>
+    obtain ⟨U,hs,hc,hu⟩ := ih
+    by_cases e : ∃ y ∈ U, R x y
+    · exact ⟨U,hs.trans (Finset.subset_insert _ _),fun z hz =>
+        (Finset.mem_insert.mp hz).elim (fun k => k.symm ▸ e) (hc z),hu⟩
+    refine ⟨insert x U,Finset.insert_subset_insert x hs,?_,?_⟩
+    · intro z hz
+      rcases Finset.mem_insert.mp hz with rfl|k
+      · exact ⟨z,Finset.mem_insert_self _ _,h.refl z⟩
+      obtain ⟨y,hy,t⟩ := hc z k
+      exact ⟨y,Finset.mem_insert_of_mem hy,t⟩
+    intro z hz y hy k
+    rcases Finset.mem_insert.mp hz with rfl|f <;> rcases Finset.mem_insert.mp hy with rfl|g
+    · rfl
+    · exact (e ⟨_,g,k⟩).elim
+    · exact (e ⟨_,f,h.symm k⟩).elim
+    · exact hu z f y g k
+
+end Kemeny.Window
+end WindowIsoSource
+
+noncomputable section MaxGraphSource
+namespace Kemeny.Window
+open Catalog Profile CoreCode Strand Offsets
+
+variable {r m M L J a : ℕ} {p c d : Code r} {A B : ℚ}
+
+theorem same_value {l : Ed c → ℤ} {t : Ed d → ℤ}
+    (h : congruent (c:=c) (d:=d) l t) : score c l = score d t := by
+  obtain ⟨ψ,k⟩ := h
+  have he : liftInt (K:=ℚ) l = liftInt t ∘ (edgeIso ψ) := by
+    funext i
+    simp [liftInt,k]
+  rw [score,score,he,form_iso]
+
+def Spec (p : Code r) (M L a : ℕ) (A δ : ℚ) (U : Finset (Cell r)) :=
+  0 ≤ δ ∧ ∀ m ≥ M, m%L = a →
+    IsGreatest {x | occurs r m x} ((topLine p m - δ : ℚ) : ℝ) ∧
+    (∀ s ∈ U, admissible (bound s.1) m (candidates m s) ∧
+      (∀ i, (candidates m s i : ℚ) = m * slope s.1 i + s.2 i) ∧
+      topLine p m - δ - score s.1 (candidates m s) = cost s - δ ∧
+      0 ≤ cost s - δ ∧ cost s - δ ≤ A) ∧
+    (∀ s ∈ U, ∀ t ∈ U, congruent (c:=s.1) (d:=t.1) (candidates m s) (candidates m t) → s = t) ∧
+    ∀ c : Code r, ∀ l, admissible (bound c) m l →
+      (topLine p m - δ - score c l ≤ A ↔
+        ∃ t ∈ U, congruent (c:=c) (d:=t.1) l (candidates m t))
+
+theorem quotient (hr : 2 ≤ r) (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A)
+    (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) :
+    ∃ (δ : ℚ) (U : Finset (Cell r)), Spec p M L a A δ U := by
+  obtain ⟨δ,S,h0,_,hs,k⟩ := exact_list p hr hp hb ha ht hl haL
+  obtain ⟨U,hu,hc,he⟩ := representatives _ orbit_equiv S
+  have hv (s) (h : s ∈ S) := ((hs s).mp h).1
+  refine ⟨δ,U,h0,?_⟩
+  intro n hn en
+  obtain ⟨best,ks,kk⟩ := k n hn en
+  have eq (s) (x : s ∈ S) (t) (y : t ∈ S) := offset_orbit s t (hv s x) (hv t y) ht hl hn en
+  refine ⟨best,?_,fun s x t y h => he s x t y ((eq s (hu x) t (hu y)).mp h),?_⟩
+  · intro s x
+    obtain ⟨u,v,w⟩ := ks s (hu x)
+    refine ⟨u,?_,by rw [v]; ring,w⟩
+    intro i
+    have va := hv s (hu x)
+    rw [← en] at va
+    have e := congrFun (fill p s.1 ht hl hn va).2.1 i
+    change (candidates n s i : ℚ) - n * slope s.1 i = s.2 i at e
+    linarith
+  intro c l h
+  constructor
+  · intro g
+    obtain ⟨y,u,e⟩ := (kk c l h).mp g
+    obtain ⟨t,x,v⟩ := hc ⟨c,y⟩ u
+    exact ⟨t,x,e ▸ (eq _ u t (hu x)).mpr v⟩
+  rintro ⟨t,x,hc'⟩
+  rw [same_value hc',(ks t (hu x)).2.1]
+  linarith [(ks t (hu x)).2.2.2]
+
+theorem maximum (hr : 2 ≤ r) (ha : 0 ≤ A) :
+    ∃ (p : Code r) (B : ℚ) (M L J : ℕ) (δ : Fin L → ℚ) (U : Fin L → Finset (Cell r)),
+      Top p ∧ Budget p B ∧ Test p (B+A) J M ∧ Common p L ∧
+      (∀ n, Common p n → L ≤ n) ∧ ∀ a, Spec p M L a.val A (δ a) (U a) := by
+  obtain ⟨q,hq⟩ := best hr
+  obtain ⟨B,hb,_⟩ := budget_max q
+  obtain ⟨J,M,ht⟩ := test_exists q hq (B+A)
+  obtain ⟨L,hl,hle⟩ := period q
+  have g (i : Fin L) := quotient hr hq hb ha ht hl i.isLt
+  choose δ U h using g
+  exact ⟨q,B,M,L,J,δ,U,hq,hb,ht,hl,hle,h⟩
+
+def representativeCount {L : ℕ} (h : 0 < L) (U : Fin L → Finset (Cell r)) (m : ℕ) :=
+  (U ⟨m%L,Nat.mod_lt _ h⟩).card
+
+theorem periodic (h : 0 < L) (U : Fin L → Finset (Cell r)) (n : ℕ) :
+    representativeCount h U (n+L) = representativeCount h U n := by
+  have e : (⟨(n+L)%L,Nat.mod_lt _ h⟩ : Fin L) = ⟨n%L,Nat.mod_lt _ h⟩ :=
+    Fin.ext (Nat.add_mod_right n L)
+  unfold representativeCount
+  rw [e]
+
+
+theorem time_bound {l : Ed c → ℤ} (hm : 0 < m) (hl : Leader c p)
+    (h : admissible (bound c) m l) (i : Ed c) (hi : bound c i < l i) {q : ℚ}
+    (hq : topLine p m - B ≤ q) :
+    g c i / 2 - B / (2*m) ≤ (q / (2*m) - 1/2) - (score c l / (2*m) - 1/2) := by
+  have h1 : 1 ≤ (l i : ℚ) - bound c i := by
+    have hi' : (bound c i : ℚ) + 1 ≤ l i := by exact_mod_cast (show bound c i + 1 ≤ l i by omega)
+    linarith
+  have ht := mul_le_mul_of_nonneg_left
+    ((le_mul_of_one_le_right (nonneg c i) h1).trans ((costs c h).2.2 i)) (Nat.cast_nonneg (α:=ℚ) m)
+  rw [expansion c h,hl.1,hl.2]
+  unfold topLine at hq
+  have h0 : (0 : ℚ) < m := by exact_mod_cast hm
+  field_simp
+  linarith [(costs c h).2.1]
+
+abbrev Vector (r : ℕ) := Σ d : Code r, Ed d → ℤ
+def equivLen (x y : Vector r) :=
+  congruent (c:=x.1) (d:=y.1) x.2 y.2
+
+theorem lenEquivalence : Equivalence (@equivLen r) := by
+  constructor
+  · exact fun s => ⟨⟨Equiv.refl _,fun _ => rfl,fun _ _ => Iff.rfl⟩,fun _ => rfl⟩
+  · rintro s t ⟨ψ,h⟩
+    exact ⟨invert ψ,fun i => by
+      have he := h ((edgeIso ψ).symm i)
+      rw [(edgeIso ψ).apply_symm_apply] at he
+      exact he.symm⟩
+  rintro s t z ⟨ψ,h⟩ ⟨θ,k⟩
+  refine ⟨join ψ θ,fun i => ?_⟩
+  rw [h,k]
+  exact congrArg z.2 (edge_image θ (ψ.toDart (i,false))).symm
+
+theorem small_table (r m : ℕ) : ∃ U : Finset (Vector r),
+    (∀ x ∈ U, admissible (bound x.1) m x.2) ∧
+    (∀ x : Vector r, admissible (bound x.1) m x.2 → ∃ y ∈ U, equivLen x y) ∧
+    ∀ x ∈ U, ∀ y ∈ U, equivLen x y → x = y := by
+  classical
+  let ft : ∀ c : Code r, Fintype {l // admissible (bound c) m l} := fun c => finiteLengths c m
+  let D := Σ c : Code r, {l // admissible (bound c) m l}
+  let f : D → Vector r := fun x => ⟨x.1,x.2.val⟩
+  obtain ⟨U,hv,hc,hu⟩ := representatives _ lenEquivalence (Finset.univ.image f)
+  refine ⟨U,?_,?_,hu⟩
+  · intro x h
+    obtain ⟨t,_,rfl⟩ := Finset.mem_image.mp (hv h)
+    exact t.2.prop
+  rintro ⟨c,l⟩ h
+  exact hc _ (Finset.mem_image.mpr ⟨⟨c,l,h⟩,Finset.mem_univ _,rfl⟩)
+
+end Kemeny.Window
+end MaxGraphSource

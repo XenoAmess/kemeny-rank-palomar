@@ -11,22 +11,21 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-- Section 2. For every fixed rank at least two a finite collection of
-  labelled cores suffices. Labels may repeat a graph. Rank, the class of
-  graphs being compared, and the set of attainable scores agree exactly.
-  Each parallel class has one designated representative. A permutation
-  of such a class lifts to an isomorphism by choosing orientations.
-- The minimum theorem. For any size it suffices to test one vector per
-  marked core edge. For large sizes the exact minimum of the numerator
-  is a single rational quadratic with leading coefficient two. Every
-  minimizing graph belongs to the fixed list of rays on bridge markings.
-  A two-vertex construction supplies a bridge at every rank. When the
-  long edge is unique, comparing these rays reduces to marked isomorphism.
-- The proof works with oriented edges, positive integer lengths, and the
-  first-hit definition. The numerator equals twice the edge count times
-  the sum of Kemeny's constant and one half. See the earlier
-  [graph correspondence](https://github.com/XenoAmess/kemeny-rank-palomar/tree/88963b93d4e3de63bc039cf82df306cfbbff386d)
-  and [first-hit comparison](https://github.com/XenoAmess/kemeny-rank-palomar/tree/87b30d2728a63b14cb7d37f564b8c6b7d4eaa342).
+- The main theorem. Every fixed rank at least two has one rational
+  leading pair across residue classes. The periodic correction and
+  the deficits in any fixed rational window are constant on each
+  affine family of lengths. The period is the least positive common
+  multiplier clearing the optimal slopes on the leading cores.
+- The proof constructs a rounded trial point, takes the finite maximum
+  of its losses and checks the stated inequalities for an effective
+  cutoff. The box includes all zero-slope, zero-penalty coordinates.
+  Necessity and sufficiency are proved separately. The finite lists
+  remove duplicate length-preserving isomorphism classes. All sizes
+  below the cutoff admit a finite table, even for an empty class.
+- The [finite core catalogue](https://github.com/XenoAmess/kemeny-rank-palomar/tree/ec82e488b12d59c14a815907276bf1a2ab4a9223)
+  and the [graph correspondence](https://github.com/XenoAmess/kemeny-rank-palomar/tree/88963b93d4e3de63bc039cf82df306cfbbff386d)
+  provide the graph-level interpretation. The proof uses mathematical
+  existence and finite bounds. There is no runtime guarantee.
 
 The numerical rank-four classification is outside this comparison.
 No registry acceptance is claimed. OpenAI Codex assisted with the
