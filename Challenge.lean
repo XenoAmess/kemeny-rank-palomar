@@ -11,6 +11,13 @@ public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Prod
+public import Mathlib.Algebra.Order.Archimedean.Defs
+public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+public import Mathlib.Algebra.Order.Field.Basic
+public import Mathlib.Data.Fintype.Pi
+public import Mathlib.Data.Int.Interval
+public import Mathlib.Data.Rat.BigOperators
+public import Mathlib.Algebra.Order.Floor.Ring
 
 @[expose] public section
 
@@ -212,22 +219,13 @@ def branch (G : DartGraph D V) (a : D) := 3 ≤ G.degree (G.tail a)
 /-- A permitted continuation through a vertex of degree two. -/
 def step (G : DartGraph D V) (a b : D) :=
   G.tail (G.rev a) = G.tail b ∧ G.degree (G.tail b) = 2 ∧ G.rev a ≠ b
-theorem two {a b c : D} (ha : G.degree (G.tail a) = 2) (hb : G.tail a = G.tail b) (hc : G.tail a = G.tail c) (h : a ≠ b) (k : a ≠ c) : b = c := by sorry
-theorem step.rev {a b : D} (s : step G a b) : step G (G.rev b) (G.rev a) := by sorry
-theorem step.det {a b c : D} (s : step G a b) (t : step G a c) : b = c := by sorry
-theorem step.exists_of_two {a : D} (h : G.degree (G.tail (G.rev a)) = 2) : ∃ b, step G a b := by sorry
 /-- A strand prefix indexed by the number of continuations. -/
 inductive Path (G : DartGraph D V) (a : D) : ℕ → D → Prop
   | nil : Path G a 0 a
   | snoc {n b c} : Path G a n b → step G b c → Path G a (n+1) c
 namespace Path
 variable {a b c e : D} {n m : ℕ}
-theorem append (p : Path G a n b) (q : Path G b m c) : Path G a (n+m) c := by sorry
-theorem reverse (p : Path G a n b) : Path G (G.rev b) n (G.rev a) := by sorry
-theorem unique (ha : branch G a) (he : branch G e) (p : Path G a n b) (q : Path G e m b) : a = e ∧ n = m := by sorry
-theorem finish (hb : branch G (G.rev b)) (hc : branch G (G.rev c)) (p : Path G a n b) (q : Path G a m c) : b = c ∧ n = m := by sorry
 theorem split (p : Path G a n b) (k : ℕ) (h : k ≤ n) : ∃ c, Path G a k c ∧ Path G c (n-k) b := by sorry
-theorem at_eq (p : Path G a n b) (q : Path G a n c) : b = c := by sorry
 theorem no_flip (p : Path G a n b) : b ≠ G.rev a := by sorry
 end Path
 variable {a b c : D} {n : ℕ}
@@ -236,10 +234,6 @@ def MinTwo (G : DartGraph D V) := ∀ v, 2 ≤ G.degree v
 theorem prolong (hd : MinTwo G) (ha : branch G a) (p : Path G a n b) : ∃ l c, Path G b l c ∧ branch G (G.rev c) := by sorry
 /-- Some branch dart leads to the given dart along a strand. -/
 def reached (G : DartGraph D V) (d : D) := ∃ a n, branch G a ∧ Path G a n d
-theorem reached.rev (hd : MinTwo G) (h : reached G b) : reached G (G.rev b) := by sorry
-theorem full (hd : MinTwo G) (hc : G.Connected) (ha : branch G a) (b : D) : reached G b := by sorry
-theorem degree_sum [Fintype V] (G : DartGraph D V) : ∑ v, G.degree v = Fintype.card D := by sorry
-theorem branch_exists [Fintype V] (h : 2 * Fintype.card V < Fintype.card D) : ∃ a, branch G a := by sorry
 end Kemeny.Strand
 end StrandSource
 
@@ -275,25 +269,27 @@ abbrev Pos := Σ a : Start G, Fin (depth hd a + 1)
 /-- Original dart in a given position. -/
 def pos (s : Pos hd) : D :=
   ((ends hd s.1).1.split s.2.val (Nat.le_of_lt_succ s.2.isLt)).choose
-theorem segment (s : Pos hd) : Path G s.1.val s.2.val (pos hd s) ∧ Path G (pos hd s) (depth hd s.1 - s.2.val) (last hd s.1) := by sorry
 theorem pos_inj : Function.Injective (pos hd) := by sorry
 theorem pos_surj (hc : G.Connected) (u : Start G) : Function.Surjective (pos hd) := by sorry
 /-- The strand decomposition as a bijection. -/
 def index (hc : G.Connected) (u : Start G) : Pos hd ≃ D :=
   Equiv.ofBijective (pos hd) ⟨pos_inj hd,pos_surj hd hc u⟩
-theorem pos_zero (a : Start G) : pos hd ⟨a,0⟩ = a.val := by sorry
-theorem pos_last (a : Start G) : pos hd ⟨a,Fin.last (depth hd a)⟩ = last hd a := by sorry
 theorem flip (s : Pos hd) : pos hd ⟨back hd s.1,⟨depth hd s.1 - s.2.val, by rw [(backwards hd s.1).2]; exact Nat.lt_succ_of_le (Nat.sub_le _ _)⟩⟩ = G.rev (pos hd s) := by sorry
-theorem advance (a : Start G) (i : ℕ) (h : i < depth hd a) : step G (pos hd ⟨a,⟨i,Nat.lt_succ_of_lt h⟩⟩) (pos hd ⟨a,⟨i+1,Nat.succ_lt_succ h⟩⟩) := by sorry
-theorem degree_core (v : V) : (core hd).degree v = if 3 ≤ G.degree v then G.degree v else 0 := by sorry
 theorem core_min : (core hd).MinThree := by sorry
-theorem core_conn (hc : G.Connected) : (core hd).Connected := by sorry
 /-- The set of branch vertices. -/
 def vertices [Fintype V] (G : DartGraph D V) := Finset.univ.filter (fun v => 3 ≤ G.degree v)
-include hd in
-theorem size_bounds [Fintype V] {m r : ℕ} (hm : Fintype.card D = 2*m) (hr : m+1 = Fintype.card V + r) : Fintype.card (Start G) + 2 = 2 * ((vertices G).card + r) ∧ (vertices G).card + 2 ≤ 2*r ∧ Fintype.card (Start G) + 6 ≤ 6*r := by sorry
 end Kemeny.Strand
 end CompressSource
+
+noncomputable section WalkStrandSource
+namespace Kemeny.Strand
+open DartGraph FirstHit
+variable {D V : Type*} [Fintype D] [DecidableEq V] {G : DartGraph D V}
+variable (hd : MinTwo G)
+variable [DecidableEq D]
+theorem kernel_positions (s t : Pos hd) : G.kernel (pos hd s) (pos hd t) = ((core hd).expansion (core_min hd) (fun a => depth hd a + 1) (fun _ => Nat.succ_pos _)).transition s t := by sorry
+end Kemeny.Strand
+end WalkStrandSource
 
 noncomputable section LegalStrandSource
 namespace Kemeny.Strand
@@ -308,32 +304,10 @@ def Legal (C : DartGraph D V) (l : D → ℕ) :=
   ∀ a b, C.tail a = C.tail b → C.tail (C.rev a) = C.tail (C.rev b) →
     l a = 0 → l b = 0 → a = b
 variable (hd : MinTwo G)
-theorem short_iff (a : Start G) : depth hd a = 0 ↔ branch G (G.rev a.val) := by sorry
-theorem short_last {a : Start G} (h : depth hd a = 0) : last hd a = a.val := by sorry
-theorem legal_of_simple (h : Simple G) : Legal (core hd) (depth hd) := by sorry
-theorem escape (hc : G.Connected) (u : Start G) {S : V → Prop} {i : D} (hi : S (G.tail i)) (cl : ∀ d, S (G.tail d) → S (G.tail (G.rev d))) : S (G.tail u.val) := by sorry
 variable {i j : D}
-include hd in
-theorem incident (hc : G.Connected) (u : Start G) (hi : G.tail i = G.tail j) (hj : G.tail (G.rev i) = G.tail (G.rev j)) (ne : i ≠ j) : branch G i ∨ branch G (G.rev i) := by sorry
-theorem no_loop (hc : G.Connected) (u : Start G) (h : Legal (core hd) (depth hd)) (i : D) : G.tail i ≠ G.tail (G.rev i) := by sorry
-theorem distinct (h : Legal (core hd) (depth hd)) (a : branch G i) (hi : G.tail i = G.tail j) (hj : G.tail (G.rev i) = G.tail (G.rev j)) : i = j := by sorry
 theorem simple_iff (hc : G.Connected) (u : Start G) : Simple G ↔ Legal (core hd) (depth hd) := by sorry
 end Kemeny.Strand
 end LegalStrandSource
-
-noncomputable section WalkStrandSource
-namespace Kemeny.Strand
-open DartGraph FirstHit
-variable {D V : Type*} [Fintype D] [DecidableEq V] {G : DartGraph D V}
-variable (hd : MinTwo G)
-theorem zero_iff (s : Pos hd) : branch G (pos hd s) ↔ s.2.val = 0 := by sorry
-variable [DecidableEq D]
-theorem kernel_explicit (a b : D) : G.kernel a b = if G.tail (G.rev a) = G.tail b ∧ G.rev a ≠ b then 1 / ((G.degree (G.tail (G.rev a)) : ℝ) - 1) else 0 := by sorry
-theorem kernel_step {a b : D} (s : step G a b) (c : D) : G.kernel a c = if b = c then 1 else 0 := by sorry
-theorem kernel_last (a b : Start G) : G.kernel (last hd a) b.val = (core hd).kernel a b := by sorry
-theorem kernel_positions (s t : Pos hd) : G.kernel (pos hd s) (pos hd t) = ((core hd).expansion (core_min hd) (fun a => depth hd a + 1) (fun _ => Nat.succ_pos _)).transition s t := by sorry
-end Kemeny.Strand
-end WalkStrandSource
 
 noncomputable section StrandIsoSource
 namespace Kemeny.Strand
@@ -348,7 +322,6 @@ namespace Iso
 variable (φ : Iso G H)
 theorem degree (d : D) : G.degree (G.tail d) = H.degree (H.tail (φ.toDart d)) := by sorry
 theorem branch_iff (i : D) : branch G i ↔ branch H (φ.toDart i) := by sorry
-theorem preserve {a b : D} {n : ℕ} (p : Path G a n b) : Path H (φ.toDart a) n (φ.toDart b) := by sorry
 /-- The map on branch darts. -/
 def restrict := φ.toDart.subtypeEquiv φ.branch_iff
 variable (hd : MinTwo G) (he : MinTwo H)
@@ -361,21 +334,16 @@ def compress : Iso (core hd) (core he) where
     change φ.toDart (G.rev (last hd a)) = H.rev (last he (φ.restrict a))
     rw [φ.rev,(φ.terminal hd he a).1]
   tails i j := φ.tails i.val j.val
-omit [Fintype D] [Fintype F] [DecidableEq V] [DecidableEq W] in
-theorem legal (l : D → ℕ) (r : F → ℕ) (h : ∀ i, r (φ.toDart i) = l i) : Legal G l ↔ Legal H r := by sorry
 end Iso
 variable {hd : MinTwo G} {he : MinTwo H}
 variable (φ : Iso (core hd) (core he)) (h : ∀ i, depth he (φ.toDart i) = depth hd i)
 /-- Transfer each position to the corresponding strand. -/
 def shiftPos : Pos hd ≃ Pos he :=
   Equiv.sigmaCongr φ.toDart (fun a => finCongr (congrArg Nat.succ (h a).symm))
-theorem shift_eq (s : Pos hd) : (shiftPos φ h s).1 = φ.toDart s.1 ∧ (shiftPos φ h s).2.val = s.2.val := by sorry
 /-- Opposite position on the reverse strand. -/
 def bar (s : Pos hd) : Pos hd :=
   ⟨back hd s.1,⟨depth hd s.1 - s.2.val, by rw [(backwards hd s.1).2]; exact Nat.lt_succ_of_le (Nat.sub_le _ _)⟩⟩
-theorem same {s t : Pos hd} (e : s.1 = t.1) (f : s.2.val = t.2.val) : s = t := by sorry
 theorem shift_bar (s : Pos hd) : shiftPos φ h (bar s) = bar (shiftPos φ h s) := by sorry
-theorem other (s t : Pos hd) : G.tail (pos hd s) = G.tail (pos hd t) ↔ (s.2.val = 0 ∧ t.2.val = 0 ∧ G.tail s.1.val = G.tail t.1.val) ∨ s = t ∨ (0 < s.2.val ∧ t.1 = back hd s.1 ∧ t.2.val = depth hd s.1 + 1 - s.2.val) := by sorry
 theorem shift_tail (s t : Pos hd) : G.tail (pos hd s) = G.tail (pos hd t) ↔ H.tail (pos he (shiftPos φ h s)) = H.tail (pos he (shiftPos φ h t)) := by sorry
 variable (gc : G.Connected) (hc : H.Connected) (a : Start G)
 /-- Transport darts along matched strands. -/
@@ -395,8 +363,6 @@ def liftIso : Iso G H where
     obtain ⟨t,rfl⟩ := pos_surj hd gc a e
     rw [lift_pos,lift_pos]
     exact shift_tail φ h s t
-include gc hc a in
-theorem classify : Nonempty (Iso G H) ↔ ∃ ψ : Iso (core hd) (core he), ∀ i, depth he (ψ.toDart i) = depth hd i := by sorry
 end Kemeny.Strand
 end StrandIsoSource
 
@@ -421,8 +387,6 @@ theorem flip_invol : Function.Involutive (flipSite hl) := by sorry
 def twin (s : Site l) : Site l :=
   if h : s.2.val = 0 then s else
     ⟨C.rev s.1,⟨l s.1 + 1 - s.2.val,by rw [hl]; exact Nat.sub_lt (Nat.succ_pos _) (Nat.pos_of_ne_zero h)⟩⟩
-theorem twin_props {s : Site l} (h : s.2.val ≠ 0) : (twin hl s).1 = C.rev s.1 ∧ (twin hl s).2.val = l s.1 + 1 - s.2.val ∧ (twin hl s).2.val ≠ 0 ∧ twin hl s ≠ s := by sorry
-theorem twin_invol : Function.Involutive (twin hl) := by sorry
 variable [DecidableEq A]
 /-- A branch label or an unordered pair of interior darts. -/
 def label (s : Site l) : V ⊕ Finset (Site l) :=
@@ -433,9 +397,7 @@ def graph : DartGraph (Site l) (Set.range (label hl)) where
   rev := ⟨flipSite hl,flipSite hl,flip_invol hl,flip_invol hl⟩
   invol := flip_invol hl
   fixedFree s h := C.fixedFree s.1 (congrArg Sigma.fst h)
-theorem tails (s t : Site l) : (graph hl).tail s = (graph hl).tail t ↔ label hl s = label hl t := by sorry
 theorem tails_start (a b : A) : (graph hl).tail (start l a) = (graph hl).tail (start l b) ↔ C.tail a = C.tail b := by sorry
-theorem tails_int {s : Site l} (h : s.2.val ≠ 0) (t : Site l) : (graph hl).tail t = (graph hl).tail s ↔ t = s ∨ t = twin hl s := by sorry
 variable [Fintype A] [DecidableEq V]
 theorem inner_degree {s : Site l} (h : s.2.val ≠ 0) : (graph hl).degree ((graph hl).tail s) = 2 := by sorry
 theorem outer_degree (a : A) : (graph hl).degree ((graph hl).tail (start l a)) = C.degree (C.tail a) := by sorry
@@ -462,8 +424,6 @@ def starts : A ≃ Start (graph hl) := by
   exact ⟨s.val.1,Subtype.ext (ext rfl he.symm)⟩
 omit [Fintype A] [DecidableEq V] in
 theorem rev_finish (a : A) : (graph hl).rev (finish l a) = start l (C.rev a) := by sorry
-theorem next_step (a : A) (i : ℕ) (hi : i < l a) : step (graph hl) ⟨a,⟨i,Nat.lt_succ_of_lt hi⟩⟩ ⟨a,⟨i+1,Nat.succ_lt_succ hi⟩⟩ := by sorry
-theorem along (a : A) (i : ℕ) (hi : i ≤ l a) : Path (graph hl) (start l a) i ⟨a,⟨i,Nat.lt_succ_of_le hi⟩⟩ := by sorry
 theorem recover (a : A) : last (min_two hl h3) (starts hl h3 a) = finish l a ∧ depth (min_two hl h3) (starts hl h3 a) = l a := by sorry
 /-- The canonical isomorphism with the recovered core. -/
 def recoverIso : Iso C (core (min_two hl h3)) where
@@ -483,18 +443,9 @@ variable {D V : Type*} {G : DartGraph D V}
 /-- Ordinary vertex reachability, allowing a path of length zero. -/
 def route (G : DartGraph D V) := Relation.ReflTransGen
     (fun v w => ∃ k, G.tail k = v ∧ G.tail (G.rev k) = w)
-theorem opposite {v w : V} (p : route G v w) : route G w v := by sorry
 variable [Fintype D] [DecidableEq V]
-theorem walk {a b : D} {n : ℕ} (p : Path G a n b) : route G (G.tail a) (G.tail b) := by sorry
 variable [DecidableEq D] {l : D → ℕ} (hl : ∀ a, l (G.rev a) = l a)
-theorem cross (a : D) : route (graph hl) ((graph hl).tail (start l a)) ((graph hl).tail (start l (G.rev a))) := by sorry
-theorem connected (hc : G.Connected) : (graph hl).Connected := by sorry
 variable (h3 : G.MinThree)
-include h3 in
-theorem roundtrip (hc : G.Connected) (a : D) : Simple (graph hl) ↔ Legal G l := by sorry
-theorem reverse_roundtrip (hd : MinTwo G) (hc : G.Connected) (a : Start G) : Nonempty (Iso G (graph (C:=core hd) (l:=depth hd) (fun i => (backwards hd i).2))) := by sorry
-omit [DecidableEq D] [DecidableEq V] in
-theorem total (l : D → ℕ) : Fintype.card (Site l) = ∑ i, (l i + 1) := by sorry
 end Kemeny.Subdivide
 end RoundTripSource
 
@@ -542,13 +493,7 @@ def pairIso : Iso (pairGraph G) G where
     cases b
     · rfl
     · exact (G.invol a.val).symm
-theorem factor (f : D → ℕ) (hf : ∀ a, f (G.rev a) = f a) (d : Edge G × Bool) : f (paired G d) = f d.1.val := by sorry
-theorem total (f : D → ℕ) (hf : ∀ a, f (G.rev a) = f a) : ∑ d, f d = 2 * ∑ e : Edge G, f e.val := by sorry
-theorem count : Fintype.card D = 2 * Fintype.card (Edge G) := by sorry
 variable [DecidableEq V]
-theorem paired_min (h : G.MinThree) : (pairGraph G).MinThree := by sorry
-omit [DecidableEq V] in
-theorem paired_conn (h : G.Connected) : (pairGraph G).Connected := by sorry
 end Kemeny.PairEdges
 end PairEdgesSource
 
@@ -558,12 +503,272 @@ open DartGraph
 variable {D V E W : Type*} [Fintype D] [Fintype V] [DecidableEq V]
   [Fintype E] [Fintype W] [DecidableEq W]
   {G : DartGraph D V} {H : DartGraph E W}
-theorem card_balance (hd : MinTwo G) : Fintype.card D + 2 * (vertices G).card = Fintype.card (Start G) + 2 * Fintype.card V := by sorry
-theorem vertex_dart {v : V} (hv : v ∈ vertices G) : ∃ i, G.tail i = v := by sorry
-theorem Iso.count (φ : Iso G H) : (vertices G).card = (vertices H).card := by sorry
-theorem vertex_core (hd : MinTwo G) : vertices (core hd) = vertices G := by sorry
 open Subdivide
 variable [DecidableEq D] {l : D → ℕ} (hl : ∀ a, l (G.rev a) = l a)
-theorem expanded_count (h3 : G.MinThree) [Fintype (Set.range (label hl))] : Fintype.card (Site l) + 2 * (vertices G).card = Fintype.card D + 2 * Fintype.card (Set.range (label hl)) := by sorry
 end Kemeny.Strand
 end RankCountSource
+
+noncomputable section GraphKSource
+namespace Kemeny.GraphK
+open FirstHit Strand DartGraph
+variable {D V A W : Type*} [Fintype D] [DecidableEq D] [DecidableEq V]
+  [Fintype A] [DecidableEq A] (G : DartGraph D V)
+/-- First-hit survival probability after the specified number of transitions. -/
+def avoid (t : D) : ℕ → D → ℝ
+  | 0, s => if s = t then 0 else 1
+  | n+1, s => if s = t then 0 else act G.kernel (avoid t n) s
+/-- Expected first-hit time averaged over a uniform target dart. -/
+def value (s : D) : ℝ :=
+  (∑ t, sSup (Set.range fun n => ∑ k ∈ Finset.range n, avoid G t k s)) / Fintype.card D
+variable (E : Expansion A) (φ : E.State ≃ D)
+  (hp : ∀ i j, G.kernel (φ i) (φ j) = E.transition i j)
+include hp in
+theorem survival (t s : E.State) (k : ℕ) : avoid G (φ t) k (φ s) = E.chain.survival t k s := by sorry
+include hp in
+theorem value_eq (s : E.State) : value G (φ s) = E.kemeny s := by sorry
+variable [DecidableEq W] {G} {C : DartGraph A W}
+theorem kernel_iso (ψ : Iso C G) (i j : A) : G.kernel (ψ.toDart i) (ψ.toDart j) = C.kernel i j := by sorry
+variable {hd : MinTwo G} (ψ : Iso C (core hd))
+  (hx : ∀ i, E.x i = depth hd (ψ.toDart i) + 1)
+  (hP : ∀ i j, E.P i j = C.kernel i j)
+/-- Match each state with the position on its corresponding strand. -/
+def reindex : E.State ≃ Pos hd :=
+  Equiv.sigmaCongr ψ.toDart (fun i => finCongr (hx i))
+include hx hP in
+theorem represent (s t : E.State) : G.kernel (pos hd (reindex E ψ hx s)) (pos hd (reindex E ψ hx t)) = E.transition s t := by sorry
+include hx hP in
+theorem realizes (hc : G.Connected) (a : A) : ∃ f : E.State ≃ D, ∀ s, value G (f s) = E.kemeny s := by sorry
+end Kemeny.GraphK
+end GraphKSource
+
+noncomputable section OffsetsSource
+namespace Kemeny.Offsets
+variable {R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R] [Archimedean R]
+variable {ι : Type*} [Fintype ι]
+/-- A residue progression with a rational slope, linear penalties and coercive loss. -/
+structure Ray (ι R : Type*) [Fintype ι] [Field R] [LinearOrder R] where
+  r : ℕ
+  L : ℕ
+  b : ι → ℤ
+  p : ι → R
+  q : ι → ℤ
+  g : ι → R
+  D : (ι → R) → R
+  period_pos : 0 < L
+  p_nonneg : ∀ i, 0 ≤ p i
+  p_sum : ∑ i, p i = 1
+  integral : ∀ i, (q i : R) = L * p i
+  g_nonneg : ∀ i, 0 ≤ g i
+  complementary : ∑ i, g i * p i = 0
+  coercive : ∀ y, ∑ i, y i = 0 → ∑ i, y i ^ 2 ≤ 3 * D y
+namespace Ray
+variable (A : Ray ι R)
+/-- Edge count at progression index k. -/
+def mass (k : ℕ) : ℕ := A.r + k * A.L
+/-- An integral offset translated by k slope increments. -/
+def translate (k : ℕ) (x : ι → ℤ) (i : ι) : ℤ := x i + k * A.q i
+/-- The prescribed total and coordinate lower bounds. -/
+def feasible (k : ℕ) (l : ι → ℤ) : Prop :=
+  ∑ i, l i = (A.mass k : ℤ) ∧ ∀ i, A.b i ≤ l i
+/-- Weighted excess above the integral lower bounds. -/
+def penalty (l : ι → ℤ) : R := ∑ i, A.g i * ((l i : R) - A.b i)
+/-- Length minus the continuous slope times the total. -/
+def displacement (m : ℕ) (l : ι → ℤ) (i : ι) : R := (l i : R) - m * A.p i
+/-- Total times the penalty plus the quadratic displacement loss. -/
+def loss (k : ℕ) (l : ι → ℤ) : R :=
+  A.mass k * A.penalty l + A.D (A.displacement (A.mass k) l)
+/-- A feasible point minimizing this loss. -/
+def optimal (k : ℕ) (l : ι → ℤ) : Prop :=
+  A.feasible k l ∧ ∀ l', A.feasible k l' → A.loss k l ≤ A.loss k l'
+end Ray
+section Quadratic
+variable {K : Type*} [Field K] [LinearOrder K]
+/-- The unweighted coordinate pairing. -/
+def dot (x y : ι → K) : K := ∑ i, x i * y i
+/-- Matrix times a column. -/
+def action (H : ι → ι → K) (x : ι → K) (i : ι) : K := ∑ j, H i j * x j
+/-- The quadratic evaluated on one vector. -/
+def form (H : ι → ι → K) (x : ι → K) : K := dot x (action H x)
+/-- Twice the difference of the objective and a coordinate of the matrix action. -/
+def gap (H : ι → ι → K) (p : ι → K) (i : ι) : K :=
+  2 * (form H p - action H p i)
+/-- Nonnegative coordinates of sum one. -/
+def simplex (x : ι → K) : Prop := (∀ i, 0 ≤ x i) ∧ ∑ i, x i = 1
+/-- Coordinatewise conversion from integral lengths. -/
+def liftInt (l : ι → ℤ) (i : ι) : K := l i
+variable {H : ι → ι → K} {p : ι → K}
+variable [IsStrictOrderedRing K]
+/-- The quadratic leading term minus the linear lower-bound cost. -/
+def baseline (H : ι → ι → K) (p : ι → K) (b : ι → ℤ) (m : ℕ) : K :=
+  (m : K) ^ 2 * form H p - m * dot (gap H p) (liftInt b)
+/-- The integral simplex with coordinate lower bounds. -/
+def admissible (b : ι → ℤ) (m : ℕ) (l : ι → ℤ) : Prop :=
+  ∑ i, l i = (m : ℤ) ∧ ∀ i, b i ≤ l i
+/-- A feasible integer vector with greatest objective. -/
+def maximizes (H : ι → ι → K) (b : ι → ℤ) (m : ℕ) (l : ι → ℤ) : Prop :=
+  admissible b m l ∧ ∀ l', admissible b m l' → form H (liftInt l') ≤ form H (liftInt l)
+end Quadratic
+end Kemeny.Offsets
+end OffsetsSource
+
+noncomputable section DoublingSource
+namespace Kemeny.Doubling
+open FirstHit Offsets
+variable {ι V : Type*} [Fintype ι]
+/-- An edge index with one of two orientations. -/
+abbrev Dart (ι : Type*) := ι × Bool
+/-- Use the same coordinate on both darts of each edge. -/
+def duplicate (x : ι → ℝ) (d : Dart ι) : ℝ := x d.1
+variable (F : Dart ι → Dart ι → ℝ)
+/-- Sum of the two diagonal terms associated with an edge. -/
+def diagonal (i : ι) : ℝ := ∑ a : Bool, F (i, a) (i, a)
+/-- Sum of the four entries between two pairs of darts. -/
+def block (i j : ι) : ℝ := ∑ a : Bool, ∑ c : Bool, F (i, a) (j, c)
+variable [DecidableEq ι]
+/-- The length matrix before symmetrization. -/
+def raw (i j : ι) : ℝ :=
+  2 * diagonal F i - block F i j + if i = j then 1 else 0
+/-- The symmetric edge-length matrix. -/
+def H (i j : ι) : ℝ := (raw F i j + raw F j i) / 2
+variable {F} {E : Expansion (Dart ι)}
+variable [DecidableEq V] {G : DartGraph (Dart ι) V}
+/-- Agreement of the base expansion with a minimum-degree-three paired dart graph. -/
+structure Compatible (G : DartGraph (Dart ι) V) (E : Expansion (Dart ι)) : Prop where
+  min_three : G.MinThree
+  rev : ∀ d, (G.rev d).1 = d.1
+  transition : ∀ u d, G.transition u d = act E.P u d
+namespace Compatible
+variable (hc : Compatible G E) (hP : E.Poisson F)
+include hc hP
+end Compatible
+section Optimization
+variable {b l l' : ι → ℤ} {m : ℕ} (hb : ∀ i, 0 < b i)
+/-- The same kernel with positive paired lengths from an admissible integer point. -/
+def stretch (E : Expansion (Dart ι)) (hb : ∀ i, 0 < b i) (hl : admissible b m l) :
+    Expansion (Dart ι) where
+  P := E.P
+  x d := (l d.1).toNat
+  pos d := Int.pos_iff_toNat_pos.mp ((hb d.1).trans_le (hl.2 d.1))
+  nonneg := E.nonneg
+  row := E.row
+  col := E.col
+/-- Maximal target average among all admissible lengths and starting states. -/
+def maximizesKemeny (E : Expansion (Dart ι)) (hb : ∀ i, 0 < b i) (m : ℕ) (l : ι → ℤ) : Prop :=
+  ∃ hl : admissible b m l, ∀ (s : (stretch E hb hl).State)
+    (l' : ι → ℤ) (hl' : admissible b m l') (s' : (stretch E hb hl').State),
+    (stretch E hb hl').kemeny s' ≤ (stretch E hb hl).kemeny s
+end Optimization
+end Kemeny.Doubling
+end DoublingSource
+
+noncomputable section SupportSource
+namespace Kemeny.Support
+open Offsets
+variable {ι K : Type*} [Fintype ι] [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+variable {H : ι → ι → K}
+/-- Vanishing outside the specified coordinate set. -/
+def Supported (s : Finset ι) (x : ι → K) : Prop := ∀ i, i ∉ s → x i = 0
+/-- Zero total and support inside the face. -/
+def Tangent (s : Finset ι) (x : ι → K) : Prop := Supported s x ∧ ∑ i, x i = 0
+/-- The bilinear form induced by the matrix. -/
+def cross (H : ι → ι → K) (x y : ι → K) : K := dot x (action H y)
+/-- The sharp one-third negative curvature inequality on the zero-sum space. -/
+def Curved (H : ι → ι → K) : Prop :=
+  ∀ y, ∑ i, y i = 0 → ∑ i, y i ^ 2 ≤ 3 * (-form H y)
+/-- The product of the denominators of all rational coordinates. -/
+def denominator (p : ι → ℚ) : ℕ := ∏ i, (p i).den
+/-- Scalar extension of a rational matrix. -/
+def extend (A : ι → ι → ℚ) (i j : ι) : K := A i j
+/-- Coordinatewise scalar extension of a rational vector. -/
+def liftRat (p : ι → ℚ) (i : ι) : K := p i
+end Kemeny.Support
+end SupportSource
+
+noncomputable section CoreOptSource
+namespace Kemeny
+open Doubling Offsets Support
+variable {ι V : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι] [DecidableEq V]
+variable (G : DartGraph (Dart ι) V) (hd : G.MinThree) (hc : G.Connected)
+/-- The expansion with unit length on every dart. -/
+def unitExpansion := G.expansion hd (fun _ => 1) (fun _ => Nat.one_pos)
+end Kemeny
+end CoreOptSource
+
+noncomputable section RealizeSource
+namespace Kemeny.GraphK
+open FirstHit Strand DartGraph Doubling Offsets Subdivide
+/-- Global maximum among simple connected graphs of minimum degree two with equal vertex and edge counts. -/
+def Best {D V : Type} [Fintype D] [Fintype V] [DecidableEq D] [DecidableEq V]
+    (G : DartGraph D V) :=
+  ∀ (F W : Type) [Fintype F] [Fintype W] [DecidableEq F] [DecidableEq W]
+    (H : DartGraph F W), MinTwo H → H.Connected → Simple H →
+    Fintype.card F = Fintype.card D → Fintype.card W = Fintype.card V →
+    ∀ i j, value H i ≤ value G j
+variable {ι V D W : Type} [Fintype ι] [DecidableEq ι] [DecidableEq V]
+  [Fintype D] [DecidableEq D] [DecidableEq W]
+  {G : DartGraph D W} {hd : MinTwo G} {C : DartGraph (Dart ι) V}
+  (ψ : Iso C (core hd)) (hr : ∀ d, (C.rev d).1 = d.1)
+/-- Number of interior vertices on an edge of a given positive length. -/
+def dep (l : ι → ℤ) (d : Dart ι) := (l d.1).toNat - 1
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
+include hr in
+theorem dep_symm (l : ι → ℤ) (d) : dep l (C.rev d) = dep l d := by sorry
+/-- Original strand lengths after indexing the core by edge and orientation. -/
+def lengths (i : ι) : ℤ := depth hd (ψ.toDart (i,false)) + (1 : ℤ)
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
+theorem length_pos (i : ι) : 0 < lengths ψ i := by sorry
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
+include hr in
+theorem dart_length (d : Dart ι) : (lengths ψ d.1).toNat = depth hd (ψ.toDart d) + 1 := by sorry
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
+include hr in
+theorem original_legal (hs : Simple G) : Legal C (dep (lengths ψ)) := by sorry
+omit [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
+include hr in
+theorem length_sum (hc : G.Connected) (e : ι) {m : ℕ} (hm : Fintype.card D = 2*m) : ∑ i, lengths ψ i = (m : ℤ) := by sorry
+variable [Fintype V] [Fintype W] (h3 : C.MinThree) (cc : C.Connected)
+variable {b l : ι → ℤ} {m : ℕ} (hb : ∀ i, 0 < b i)
+include hr cc in
+theorem compare (hg : G.Connected) (hm : Fintype.card D = 2*m) (best : Best G) (e : ι) (hL : admissible b m (lengths ψ)) (hl : admissible b m l) (leg : Legal C (dep l)) (i : (stretch (unitExpansion C h3) hb hl).State) (j : (stretch (unitExpansion C h3) hb hL).State) : (stretch (unitExpansion C h3) hb hl).kemeny i ≤ (stretch (unitExpansion C h3) hb hL).kemeny j := by sorry
+end Kemeny.GraphK
+end RealizeSource
+
+noncomputable section BridgeSource
+namespace Kemeny.Doubling
+open FirstHit
+variable {ι V : Type*} (G : DartGraph (Dart ι) V)
+/-- A vertex cut whose sole crossing edge is the marked edge. -/
+def Bridge (e : ι) : Prop :=
+  ∃ S : Set V, G.tail (e, false) ∈ S ∧ G.tail (e, true) ∉ S ∧
+    ∀ d, d.1 ≠ e → (G.tail d ∈ S ↔ G.tail (G.rev d) ∈ S)
+/-- An endpoint path avoiding both darts of the marked edge. -/
+def Bypass (e : ι) : Prop :=
+  Relation.ReflTransGen
+    (fun v w => ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w)
+    (G.tail (e, false)) (G.tail (e, true))
+variable [Fintype ι] [DecidableEq ι] [DecidableEq V]
+/-- Opposite unit loads on the two orientations of one edge. -/
+def edgeCharge (e : ι) (d : Dart ι) : ℝ :=
+  (if d = (e, false) then 1 else 0) - (if d = (e, true) then 1 else 0)
+variable (hd : G.MinThree) (hc : G.Connected)
+/-- The fundamental matrix applied to the signed edge load. -/
+def potential (e : ι) : Dart ι → ℝ := act (G.fundamental hd hc) (edgeCharge e)
+variable (hr : ∀ d, (G.rev d).1 = d.1)
+include hr
+end Kemeny.Doubling
+end BridgeSource
+
+noncomputable section GraphBridgeSource
+namespace Kemeny.GraphK
+open Strand Doubling Offsets PairEdges
+variable {ι V : Type} {C : DartGraph (Dart ι) V}
+  (hr : ∀ d, (C.rev d).1 = d.1) {e : ι} (he : Bridge C e)
+include hr he in
+theorem alone {i : Dart ι} (hi : i.1 = e) : C.tail i ≠ C.tail (C.rev i) ∧ ∀ j, C.tail i = C.tail j → C.tail (C.rev i) = C.tail (C.rev j) → i = j := by sorry
+include hr he in
+theorem bridge_legal {l t : ι → ℤ} (leg : Legal C (dep l)) (ht : ∀ i, i ≠ e → l i ≤ t i) : Legal C (dep t) := by sorry
+variable {D : Type} [Fintype D] [DecidableEq D] [Fintype V] [DecidableEq V]
+  {G : DartGraph D V} (hd : MinTwo G)
+theorem graph_bridge (hc : G.Connected) (hs : Simple G) (opt : Best G) {m : ℕ} (hm : Fintype.card D = 2*m) (u : Edge (core hd)) (hu : Bridge (pairGraph (core hd)) u) : depth hd u.val = 0 := by sorry
+end Kemeny.GraphK
+end GraphBridgeSource
