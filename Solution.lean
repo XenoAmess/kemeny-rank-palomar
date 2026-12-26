@@ -1,11 +1,10 @@
 module
-public import Mathlib.Algebra.Order.Field.Rat
-public import Mathlib.Tactic.Linarith
-public import Mathlib.Tactic.Ring
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Tactic.FieldSimp
+public import Mathlib.Tactic.Linarith
+public import Mathlib.Tactic.Ring
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.BigOperators
@@ -17,6 +16,10 @@ public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
 public import Mathlib.Data.Rat.BigOperators
+public import Mathlib.Algebra.Order.Field.Rat
+public import Mathlib.Data.Nat.Choose.Basic
+public import Mathlib.Data.Nat.Factorial.Basic
+public import Mathlib.Data.List.Sublists
 public import Mathlib.Data.List.Permutation
 public import Mathlib.Data.List.Lex
 public import Mathlib.Data.List.Sort
@@ -69,6 +72,102 @@ def check (r : Row) : Bool :=
       bottom r.tag i den a (bb+2*d*u+d*d*a) (2*(u+d*a))
 end Kemeny.Bounds
 end BoundsSource
+noncomputable section SmallSource
+namespace Kemeny.Bounds
+def allocations : List Nat → Nat → List (List Nat)
+  | [], n => if n == 0 then [[]] else []
+  | a :: tail, n => (List.range (n+1)).flatMap fun i =>
+    (allocations tail (n-i)).map fun xs => (a+i)::xs
+/-- A tuple specifies size, scaled target numerator and denominator,
+    core and all labeled maximizing lengths, in the fixed normalization. -/
+def maxima : List (Nat × Nat × Nat × Nat × List (List Nat)) := [
+  (8,14569,60,101020312132323,[[1,1,1,1,1,1,2]]),
+  (9,4128,13,101020312132333,[[1,1,1,1,1,1,3]]),
+  (10,8540,19,10004121314232434,[[3,1,1,1,1,1,1,1]]),
+  (11,10629,19,10004121314232434,[[4,1,1,1,1,1,1,1]]),
+  (12,12908,19,10004121314232434,[[5,1,1,1,1,1,1,1]]),
+  (13,10153,12,10004111423232434,[[3,1,3,1,1,2,1,1]]),
+  (14,6991,7,100031113232323,[[3,1,4,1,1,2,2],[4,1,3,1,1,2,2]]),
+  (15,1218,1,100031113222333,[[3,1,3,1,3,1,3]])]
+/-- For the minimum the last entry lists all marked edge indices. -/
+def minima : List (Nat × Nat × Nat × Nat × List Nat) := [
+  (8,5084,21,10102041314232434,[0,1,2,3,4,5,6,7]),
+  (9,7333,24,10102041314232434,[0,1,3,5]),
+  (10,15775,42,10102041314232434,[0,1,3,5]),
+  (11,75979,168,10102041314232434,[0,1,3,5]),
+  (12,11246,21,10102041314232434,[0,1,3,5]),
+  (13,59238,95,10102031214243434,[2]),
+  (14,749792,1045,10102031214243434,[2]),
+  (15,854426,1045,10102031214243434,[2]),
+  (16,193104,209,10102031214243434,[2]),
+  (17,14477,14,1010102132425343545,[2,3])]
+def shortMax (r : Row) : Bool :=
+  let d := r.denom * r.p.sum
+  maxima.all fun (m, num, den, tag, xs) =>
+    if m < r.b.sum || m*m*r.c*den < num*d + m*r.t*den then tag != r.tag
+    else
+      let ys := allocations r.b (m-r.b.sum)
+      let val := fun y => den * dot y (r.h.map (dot y))
+      let goal := num*r.denom
+      ys.all (fun y => val y <= goal) &&
+        (ys.filter (fun y => val y == goal)) == (if tag == r.tag then xs else [])
+def shortMin (r : Row) : Bool :=
+  let hb := r.h.map (dot r.b)
+  let base := dot r.b hb
+  let ids := List.range r.b.length
+  minima.all fun (m, num, den, tag, idx) =>
+    if m < r.b.sum then tag != r.tag
+    else
+      let x := m - r.b.sum
+      let val := fun i => den * (base + 2*x*(hb[i]?.getD 0) +
+        x*x*((r.h[i]?.getD [])[i]?.getD 0))
+      let goal := num*r.denom
+      ids.all (fun i => val i >= goal) &&
+        (ids.filter (fun i => val i == goal)) == (if tag == r.tag then idx else [])
+end Kemeny.Bounds
+end SmallSource
+noncomputable section InverseSource
+namespace Kemeny.Bounds
+/-- M = scale F + shift J is nonnegative.  Consecutive positions
+    2i, 2i+1 are opposite darts, recorded by their tails. -/
+structure Witness where
+  tails : List Nat
+  scale : Nat
+  shift : Nat
+  M : List (List Nat)
+def entry (m : List (List Nat)) (i j : Nat) := (m[i]?.getD [])[j]?.getD 0
+def rev (i : Nat) := if i % 2 == 0 then i+1 else i-1
+def checkMatrix (r : Row) (w : Witness) : Bool :=
+  let q := w.tails.length
+  let D := w.scale
+  let ids := List.range q
+  let es := List.range r.b.length
+  let v := fun i => w.tails[i]?.getD 0
+  let f := entry w.M
+  let pair := fun i j => f (2*i) (2*j) + f (2*i) (2*j+1) +
+    f (2*i+1) (2*j) + f (2*i+1) (2*j+1)
+  let diag := fun i => f (2*i) (2*i) + f (2*i+1) (2*i+1)
+  D > 0 && q == 2*r.b.length && q > 0 &&
+    w.M.length == q && w.M.all (fun a => a.length == q) &&
+    w.tails.foldl (fun acc digit => 10*acc+digit) 1 == r.tag &&
+    w.tails.all (· < 10) &&
+    ids.all (fun i =>
+      let succ := ids.filter fun j => v j == v (rev i) && j != rev i
+      let n := succ.length
+      n >= 2 && ids.all fun j =>
+        q*n*f i j + n*D ==
+          q*(succ.map (fun k => f k j)).sum + (if i == j then q*n*D else 0)) &&
+    ids.all (fun j => (ids.map fun i => f i j).sum == D+q*w.shift) &&
+    es.all fun i =>
+      let a := v (2*i)
+      let b := v (2*i+1)
+      let repeated := (List.range i).any fun j => v (2*j) == a && v (2*j+1) == b
+      a <= b && (r.b[i]?.getD 0) == (if a == b then 3 else if repeated then 2 else 1) &&
+        es.all fun j =>
+          2*D*entry r.h i j + r.denom*(pair i j + pair j i) ==
+          2*r.denom*(diag i + diag j + (if i == j then D else 0))
+end Kemeny.Bounds
+end InverseSource
 noncomputable section BoundPart0Source
 namespace Kemeny.Bounds
 set_option maxRecDepth 4096
@@ -127,349 +226,63 @@ def row022 : Row := ⟨100011213223333, [3, 1, 1, 1, 3, 3, 3], [[75, 60, 70, 70,
 theorem row022_ok : check row022 = true := by decide +kernel
 end Kemeny.Bounds
 end BoundPart1Source
-noncomputable section SwitchSource
-/-!
-# Comparison of the four rank-four candidate values
-The inputs here are the four rational functions with their integer rounding
-losses. The comparison does not assert that the four candidates exhaust all
-graphs or that a graph realizes any particular value.
--/
-namespace Kemeny.Switch
-def lossS (m : ℕ) : ℚ :=
-  let k : ℚ := (m % 4 : ℕ)
-  k * (4 - k) / 2
-def lossP (m : ℕ) : ℚ := 3 / 2 * ((m - 9) % 2 : ℕ)
-/-- The lower integer and its successor give the two losses.
-The numerator of the fractional part is j and the lower integer is f. -/
-def localF (j f : ℕ) : ℚ :=
-  min (9 / 2 * ((j : ℚ) / 27) ^ 2 + 5 / 6 * (f % 2 : ℕ))
-      (9 / 2 * (1 - (j : ℚ) / 27) ^ 2 + 5 / 6 * ((f + 1) % 2 : ℕ))
-def lossF (m : ℕ) : ℚ := localF (16 * m % 27) (16 * m / 27 - 4)
-def localT (k : ℕ) : ℚ := if k = 1 then 0 else if k = 3 then 5 / 3 else 19 / 12
-def lossT (m : ℕ) : ℚ := localT (m % 4)
-def S (m : ℕ) : ℚ := 13 * (m : ℚ) ^ 2 / 2 - 14 * m - 4 - lossS m
-def P (m : ℕ) : ℚ := 13 * (m : ℚ) ^ 2 / 2 - 12 * m - 149 / 2 - lossP m
-def F (m : ℕ) : ℚ := 533 * (m : ℚ) ^ 2 / 81 - 97 * m / 6 - 61 / 2 - lossF m
-def T (m : ℕ) : ℚ := 79 * (m : ℚ) ^ 2 / 12 - 107 * m / 6 - 27 / 4 - lossT m
-def best (m : ℕ) : ℚ := max (max (S m) (P m)) (max (F m) (T m))
-theorem lossS_bounds (m : ℕ) : 0 ≤ lossS m ∧ lossS m ≤ 2 := by
-  have h : ∀ k : Fin 4, 0 ≤ (k.val : ℚ) * (4 - k.val) / 2 ∧
-      (k.val : ℚ) * (4 - k.val) / 2 ≤ 2 := by decide +kernel
-  exact h ⟨m % 4, Nat.mod_lt _ (by decide)⟩
-theorem lossP_bounds (m : ℕ) : 0 ≤ lossP m ∧ lossP m ≤ 3 / 2 := by
-  have h : ∀ k : Fin 2, 0 ≤ 3 / 2 * (k.val : ℚ) ∧ 3 / 2 * (k.val : ℚ) ≤ 3 / 2 := by
-    decide +kernel
-  exact h ⟨(m - 9) % 2, Nat.mod_lt _ (by decide)⟩
-/-- All 27 residues and both parities are checked by the Lean kernel. -/
-theorem localF_bounds (j f : ℕ) (hj : j < 27) :
-    0 ≤ localF j f ∧ localF j f ≤ 128 / 81 := by
-  have h : ∀ r : Fin 27, ∀ b : Fin 2,
-      0 ≤ localF r b ∧ localF r b ≤ 128 / 81 := by decide +kernel
-  have hr : 0 ≤ localF j (f % 2) ∧ localF j (f % 2) ≤ 128 / 81 :=
-    h ⟨j, hj⟩ ⟨f % 2, Nat.mod_lt _ (by decide)⟩
-  simpa only [localF, Nat.mod_mod, Nat.mod_add_mod] using hr
-theorem lossF_bounds (m : ℕ) : 0 ≤ lossF m ∧ lossF m ≤ 128 / 81 :=
-  localF_bounds _ _ (Nat.mod_lt _ (by decide))
-theorem lossF_sharp : lossF 28 = 128 / 81 := by decide +kernel
-theorem lossT_bounds (m : ℕ) : 0 ≤ lossT m ∧ lossT m ≤ 5 / 3 := by
-  have h : ∀ k : Fin 4, 0 ≤ localT k ∧ localT k ≤ 5 / 3 := by decide +kernel
-  exact h ⟨m % 4, Nat.mod_lt _ (by decide)⟩
-/-- Exact differences where the residue affects a change of maximizer. -/
-theorem boundary_gaps :
-    P 35 - S 35 = 1 ∧ P 36 = S 36 ∧ P 37 - S 37 = 5 ∧
-    P 37 - F 37 = 1 / 3 ∧ F 38 - P 38 = 11 / 6 ∧
-    T 525 - F 525 = 1 / 3 ∧ F 526 - T 526 = 1 / 6 := by
-  decide +kernel
-variable {m : ℕ}
-theorem P_lt_S (hm : m ≤ 34) : P m < S m := by
-  have h : (m : ℚ) ≤ 34 := by exact_mod_cast hm
-  unfold P S
-  linarith only [h, (lossS_bounds m).2, (lossP_bounds m).1]
-theorem S_lt_P (hm : m = 35 ∨ 37 ≤ m) : S m < P m := by
-  rcases hm with rfl | hm
-  · linarith only [boundary_gaps.1]
-  have h : 37 ≤ (m : ℚ) := by exact_mod_cast hm
-  unfold S P
-  linarith only [h, (lossP_bounds m).2, (lossS_bounds m).1]
-theorem F_lt_P (hl : 16 ≤ m) (hu : m ≤ 37) : F m < P m := by
-  by_cases he : m = 37
-  · subst m
-    linarith only [boundary_gaps.2.2.2.1]
-  have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hl
-  have h₂ : (m : ℚ) ≤ 36 := by exact_mod_cast (show m ≤ 36 by omega)
-  have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
-  unfold F P
-  linarith only [h₁, h₂, hq, (lossP_bounds m).2, (lossF_bounds m).1]
-theorem P_lt_F (hm : 38 ≤ m) : P m < F m := by
-  by_cases he : m = 38
-  · subst m
-    linarith only [boundary_gaps.2.2.2.2.1]
-  have h : 39 ≤ (m : ℚ) := by exact_mod_cast (show 39 ≤ m by omega)
-  unfold F P
-  linarith only [h, sq_nonneg ((m : ℚ) - 39), (lossP_bounds m).1, (lossF_bounds m).2]
-theorem T_lt_F (hl : 16 ≤ m) (hu : m ≤ 524 ∨ m = 526) : T m < F m := by
-  rcases hu with hu | rfl
-  · have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hl
-    have h₂ : (m : ℚ) ≤ 524 := by exact_mod_cast hu
-    have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
-    unfold T F
-    linarith only [hq, (lossF_bounds m).2, (lossT_bounds m).1]
-  · linarith only [boundary_gaps.2.2.2.2.2.2]
-theorem F_lt_T (hm : m = 525 ∨ 527 ≤ m) : F m < T m := by
-  rcases hm with rfl | hm
-  · linarith only [boundary_gaps.2.2.2.2.2.1]
-  have h : 527 ≤ (m : ℚ) := by exact_mod_cast hm
-  unfold F T
-  linarith only [h, sq_nonneg ((m : ℚ) - 527), (lossF_bounds m).1, (lossT_bounds m).2]
-theorem best_S_iff (hm : 16 ≤ m) : best m = S m ↔ m ≤ 34 ∨ m = 36 := by
-  unfold best
-  rw [le_antisymm_iff]
-  simp only [max_le_iff, le_max_iff, le_refl, true_and, true_or, and_true]
-  constructor
-  · intro h
-    by_contra hn
-    exact (S_lt_P (m := m) (by omega)).not_ge h.1
-  · intro h
-    have hps : P m ≤ S m := by
-      rcases h with h | rfl
-      · exact (P_lt_S h).le
-      · exact boundary_gaps.2.1.le
-    have hfs := (F_lt_P hm (by omega)).le.trans hps
-    exact ⟨hps, hfs, (T_lt_F hm (by omega)).le.trans hfs⟩
-theorem best_P_iff (hm : 16 ≤ m) : best m = P m ↔ 35 ≤ m ∧ m ≤ 37 := by
-  unfold best
-  rw [le_antisymm_iff]
-  simp only [max_le_iff, le_max_iff, le_refl, true_or, and_true, or_true]
-  constructor
-  · intro h
-    constructor
-    · by_contra hn
-      exact (P_lt_S (m := m) (by omega)).not_ge h.1
-    · by_contra hn
-      exact (P_lt_F (m := m) (by omega)).not_ge h.2.1
-  · intro h
-    have hsp : S m ≤ P m := by
-      by_cases he : m = 36
-      · subst m
-        exact boundary_gaps.2.1.ge
-      · exact (S_lt_P (by omega)).le
-    have hfp := (F_lt_P hm h.2).le
-    exact ⟨hsp, hfp, (T_lt_F hm (by omega)).le.trans hfp⟩
-theorem best_F_iff (hm : 16 ≤ m) :
-    best m = F m ↔ (38 ≤ m ∧ m ≤ 524) ∨ m = 526 := by
-  unfold best
-  rw [le_antisymm_iff]
-  simp only [max_le_iff, le_max_iff, le_refl, true_and, true_or, and_true, or_true]
-  constructor
-  · intro h
-    have h₁ : ¬m ≤ 37 := fun h₁ => (F_lt_P hm h₁).not_ge h.1.2
-    have h₂ : ¬(m = 525 ∨ 527 ≤ m) := fun h₂ => (F_lt_T h₂).not_ge h.2
-    omega
-  · intro h
-    have hpf := (P_lt_F (m := m) (by omega)).le
-    exact ⟨⟨(S_lt_P (by omega)).le.trans hpf, hpf⟩, (T_lt_F hm (by omega)).le⟩
-theorem best_T_iff (hm : 16 ≤ m) : best m = T m ↔ m = 525 ∨ 527 ≤ m := by
-  unfold best
-  rw [le_antisymm_iff]
-  simp only [max_le_iff, le_max_iff, le_refl, and_true, or_true]
-  constructor
-  · intro h
-    by_contra hn
-    exact (T_lt_F hm (by omega)).not_ge h.2
-  · intro h
-    have hft := (F_lt_T h).le
-    have hpt := (P_lt_F (by omega)).le.trans hft
-    exact ⟨⟨(S_lt_P (by omega)).le.trans hpt, hpt⟩, hft⟩
-/-- All labels attaining the maximum, with both S and P counted at 36. -/
-theorem maximizers (hm : 16 ≤ m) :
-    (best m = S m ↔ m ≤ 34 ∨ m = 36) ∧
-    (best m = P m ↔ 35 ≤ m ∧ m ≤ 37) ∧
-    (best m = F m ↔ (38 ≤ m ∧ m ≤ 524) ∨ m = 526) ∧
-    (best m = T m ↔ m = 525 ∨ 527 ≤ m) :=
-  ⟨best_S_iff hm, best_P_iff hm, best_F_iff hm, best_T_iff hm⟩
-/-- A tie for the maximum among the four candidate values occurs only at 36. -/
-theorem tie_iff (hm : 16 ≤ m) :
-    ((best m = S m ∧ best m = P m) ∨ (best m = S m ∧ best m = F m) ∨
-     (best m = S m ∧ best m = T m) ∨ (best m = P m ∧ best m = F m) ∨
-     (best m = P m ∧ best m = T m) ∨ (best m = F m ∧ best m = T m)) ↔ m = 36 := by
-  simp only [best_S_iff hm, best_P_iff hm, best_F_iff hm, best_T_iff hm]
-  omega
-/-- Three additional comparisons control the nonmaximizing labels as well. -/
-theorem F_vs_S (hm : 16 ≤ m) :
-    (m ≤ 36 → F m < S m) ∧ (37 ≤ m → S m < F m) := by
-  constructor
-  · intro hu
-    by_cases he : m = 36
-    · subst m
-      exact (F_lt_P hm (by decide)).trans_eq boundary_gaps.2.1
-    have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hm
-    have h₂ : (m : ℚ) ≤ 35 := by exact_mod_cast (show m ≤ 35 by omega)
-    have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
-    unfold F S
-    linarith only [h₁, h₂, hq, (lossS_bounds m).2, (lossF_bounds m).1]
-  · intro hl
-    have h : 37 ≤ (m : ℚ) := by exact_mod_cast hl
-    unfold F S
-    linarith only [h, sq_nonneg ((m : ℚ) - 37), (lossS_bounds m).1, (lossF_bounds m).2]
-theorem T_vs_S (hm : 16 ≤ m) :
-    (m ≤ 46 → T m < S m) ∧ (47 ≤ m → S m < T m) := by
-  constructor
-  · intro hu
-    have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hm
-    have h₂ : (m : ℚ) ≤ 46 := by exact_mod_cast hu
-    have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
-    unfold T S
-    linarith only [h₁, h₂, hq, (lossS_bounds m).2, (lossT_bounds m).1]
-  · intro hl
-    by_cases he : m = 47
-    · subst m
-      decide +kernel
-    have h : 48 ≤ (m : ℚ) := by exact_mod_cast (show 48 ≤ m by omega)
-    unfold T S
-    linarith only [h, sq_nonneg ((m : ℚ) - 48), (lossS_bounds m).1, (lossT_bounds m).2]
-theorem T_vs_P (hm : 16 ≤ m) :
-    (m ≤ 55 → T m < P m) ∧ (56 ≤ m → P m < T m) := by
-  constructor
-  · intro hu
-    by_cases he : m = 55
-    · subst m
-      decide +kernel
-    have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hm
-    have h₂ : (m : ℚ) ≤ 54 := by exact_mod_cast (show m ≤ 54 by omega)
-    have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
-    unfold T P
-    linarith only [hq, (lossP_bounds m).2, (lossT_bounds m).1]
-  · intro hl
-    have h : 56 ≤ (m : ℚ) := by exact_mod_cast hl
-    unfold T P
-    linarith only [h, sq_nonneg ((m : ℚ) - 56), (lossP_bounds m).1, (lossT_bounds m).2]
-/-- Even among the nonmaximizers there are no further coincidences. -/
-theorem all_ties (hm : 16 ≤ m) :
-    (S m = P m ↔ m = 36) ∧ S m ≠ F m ∧ S m ≠ T m ∧
-    P m ≠ F m ∧ P m ≠ T m ∧ F m ≠ T m := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · constructor
-    · intro he
-      have h₁ : ¬m ≤ 34 := fun h => (P_lt_S h).ne he.symm
-      have h₂ : ¬(m = 35 ∨ 37 ≤ m) := fun h => (S_lt_P h).ne he
-      omega
-    · rintro rfl
-      exact boundary_gaps.2.1.symm
-  · by_cases h : m ≤ 36
-    · exact ((F_vs_S hm).1 h).ne'
-    · exact ((F_vs_S hm).2 (by omega)).ne
-  · by_cases h : m ≤ 46
-    · exact ((T_vs_S hm).1 h).ne'
-    · exact ((T_vs_S hm).2 (by omega)).ne
-  · by_cases h : m ≤ 37
-    · exact (F_lt_P hm h).ne'
-    · exact (P_lt_F (by omega)).ne
-  · by_cases h : m ≤ 55
-    · exact ((T_vs_P hm).1 h).ne'
-    · exact ((T_vs_P hm).2 (by omega)).ne
-  · by_cases h : m ≤ 524 ∨ m = 526
-    · exact (T_lt_F hm h).ne'
-    · exact (F_lt_T (by omega)).ne
-end Kemeny.Switch
-end SwitchSource
-noncomputable section CapsSource
-namespace Kemeny.Bounds
-def idot (x y : List Int) : Int := (List.zipWith (· * ·) x y).sum
-/-- Stationary face witnesses for the four cores.
-    Scale q by 12, D(q) by 12, the active block of H by 3. -/
-def face (r : Row) (q : List Int) (loss : Int) (block : List (List Nat)) : Bool :=
-  let d := r.denom
-  let p := r.p.sum
-  let I := List.range r.b.length
-  let S := I.filter fun i => r.p[i]?.getD 0 != 0
-  let hq := r.h.map (fun a => idot (a.map Int.ofNat) q)
-  let hp := r.h.map (dot r.p)
-  q.length == r.b.length && q.sum == 0 && idot hq q + 12*(d : Int)*loss == 0 &&
-    S.map (fun i => S.map (fun j => 3*entryAt r.h i j)) ==
-      block.map (fun a => a.map (· * d)) &&
-    I.all fun i =>
-      let g : Int := 2*((r.c : Int) - (hp[i]?.getD 0 : Nat))
-      let w : Int := -12*(r.t : Int) - 2*(p : Int)*(hq[i]?.getD 0)
-      if r.p[i]?.getD 0 == 0 then
-        q[i]?.getD 0 == 12*(r.b[i]?.getD 0 : Nat) &&
-          0 <= g && 192*g+w >= 204*(p : Int)*d
-      else g == 0 && w == 0
-where
-  entryAt (h : List (List Nat)) (i j : Nat) := (h[i]?.getD [])[j]?.getD 0
+noncomputable section RowNamesSource
+namespace Kemeny.Roster
+open Bounds
 set_option maxRecDepth 4096
 set_option maxHeartbeats 4000000
-theorem stationary_faces :
-    face row000 [-15,12,12,12,-15,12,12,-15,-15] 81
-      [[15,20,22,22],[20,15,22,22],[22,22,15,20],[22,22,20,15]] = true ∧
-    face row001 [-24,12,12,12,-24,-36,12,36] 366
-      [[15,20,23],[20,15,23],[23,23,15]] = true ∧
-    face row003 [-54,12,-54,12,36,12,36] 894 [[15,24],[24,15]] = true ∧
-    face row004 [-12,12,-12,12,-12,12,-12,12] 48
-      [[15,21,21,21],[21,15,21,21],[21,21,15,21],[21,21,21,15]] = true := by
-  decide +kernel
-open Kemeny.Switch
-theorem discard106 {m : ℕ} (hm : 16 ≤ m) {c t : ℚ}
-    (hc : c ≤ 13 / 2) (ht : 16*c - t ≤ 179 / 2) :
-    c*(m : ℚ)^2 - t*m < S m := by
-  have h : (16 : ℚ) ≤ m := by exact_mod_cast hm
-  have h' : c*m-t ≤ 13*(m : ℚ)/2 - 29/2 := by
-    nlinarith only [ht, mul_nonneg (sub_nonneg.mpr hc) (sub_nonneg.mpr h)]
-  unfold S
-  nlinarith only [h, (lossS_bounds m).2, mul_le_mul_of_nonneg_right h' (Nat.cast_nonneg m)]
-theorem discardE {m : ℕ} (hm : 16 ≤ m) :
-    533*(m : ℚ)^2 / 81 - 56*m/3 < max (S m) (F m) := by
-  by_cases he : m = 16
-  · subst m
-    apply lt_of_lt_of_le _ (le_max_left _ _)
-    decide +kernel
-  · have h : (17 : ℚ) ≤ m := by exact_mod_cast (show 17 ≤ m by omega)
-    apply lt_of_lt_of_le _ (le_max_right _ _)
-    unfold F
-    linarith only [h,(lossF_bounds m).2]
-end Kemeny.Bounds
-end CapsSource
-noncomputable section InverseSource
-namespace Kemeny.Bounds
-/-- M = scale F + shift J is nonnegative.  Consecutive positions
-    2i, 2i+1 are opposite darts, recorded by their tails. -/
-structure Witness where
-  tails : List Nat
-  scale : Nat
-  shift : Nat
-  M : List (List Nat)
-def entry (m : List (List Nat)) (i j : Nat) := (m[i]?.getD [])[j]?.getD 0
-def rev (i : Nat) := if i % 2 == 0 then i+1 else i-1
-def checkMatrix (r : Row) (w : Witness) : Bool :=
-  let q := w.tails.length
-  let D := w.scale
-  let ids := List.range q
-  let es := List.range r.b.length
-  let v := fun i => w.tails[i]?.getD 0
-  let f := entry w.M
-  let pair := fun i j => f (2*i) (2*j) + f (2*i) (2*j+1) +
-    f (2*i+1) (2*j) + f (2*i+1) (2*j+1)
-  let diag := fun i => f (2*i) (2*i) + f (2*i+1) (2*i+1)
-  D > 0 && q == 2*r.b.length && q > 0 &&
-    w.M.length == q && w.M.all (fun a => a.length == q) &&
-    w.tails.foldl (fun acc digit => 10*acc+digit) 1 == r.tag &&
-    w.tails.all (· < 10) &&
-    ids.all (fun i =>
-      let succ := ids.filter fun j => v j == v (rev i) && j != rev i
-      let n := succ.length
-      n >= 2 && ids.all fun j =>
-        q*n*f i j + n*D ==
-          q*(succ.map (fun k => f k j)).sum + (if i == j then q*n*D else 0)) &&
-    ids.all (fun j => (ids.map fun i => f i j).sum == D+q*w.shift) &&
-    es.all fun i =>
-      let a := v (2*i)
-      let b := v (2*i+1)
-      let repeated := (List.range i).any fun j => v (2*j) == a && v (2*j+1) == b
-      a <= b && (r.b[i]?.getD 0) == (if a == b then 3 else if repeated then 2 else 1) &&
-        es.all fun j =>
-          2*D*entry r.h i j + r.denom*(pair i j + pair j i) ==
-          2*r.denom*(diag i + diag j + (if i == j then D else 0))
-end Kemeny.Bounds
-end InverseSource
+abbrev Label := Nat × List Nat × List Nat
+def labels : List Label := [
+  (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 1, 3, 1, 1, 3, 3]), (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4], [3, 1, 1, 1, 3, 3, 1, 3]), (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 2, 1, 1, 1, 3, 3]),
+  (100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 3, 1, 3, 1, 3]), (10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], [3, 1, 3, 1, 3, 1, 3, 1]), (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4], [3, 1, 1, 2, 1, 3, 1, 3]),
+  (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5], [3, 1, 1, 2, 1, 1, 2, 1, 3]), (100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 3, 1, 3, 1, 3]), (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], [3, 1, 1, 2, 3, 1, 3, 1]),
+  (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 1, 1, 1, 1, 3, 3]), (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4], [3, 1, 1, 2, 3, 1, 1, 2]), (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 1, 2, 3, 1, 3]),
+  (1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2], [3, 1, 3, 1, 3, 3]), (100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 3, 1, 1, 2, 2]), (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5], [3, 1, 1, 1, 1, 1, 1, 1, 3]),
+  (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4], [3, 1, 1, 1, 1, 2, 3, 1]), (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 3, 1, 1, 2, 2]), (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4], [3, 1, 1, 1, 1, 1, 3, 3]),
+  (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5], [3, 1, 1, 1, 1, 2, 1, 1, 3]), (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4], [3, 1, 1, 1, 3, 1, 2, 3]), (100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3], [3, 1, 3, 1, 1, 2, 3]),
+  (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [3, 1, 3, 1, 1, 2, 1, 1]), (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3], [3, 1, 1, 1, 3, 3, 3]), (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 1, 3, 1, 1, 1, 2]),
+  (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4], [3, 1, 1, 1, 3, 1, 2, 2]), (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3], [3, 1, 1, 1, 2, 3, 3]), (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], [3, 1, 1, 2, 1, 1, 2, 3]),
+  (1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2], [3, 1, 3, 1, 3, 3]), (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4], [3, 1, 1, 2, 1, 1, 1, 3]), (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3], [3, 1, 1, 2, 1, 3, 3]),
+  (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 2, 1, 1, 1, 1, 2]), (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3], [3, 1, 1, 2, 2, 3, 1]), (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], [3, 1, 1, 2, 1, 1, 2, 2]),
+  (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 2, 3]), (1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2], [3, 1, 3, 1, 2, 3]), (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 1, 1, 3, 1, 3]),
+  (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], [3, 1, 1, 1, 1, 1, 1, 3]), (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 1, 3]), (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [3, 1, 1, 2, 1, 2, 1, 1]),
+  (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], [3, 1, 1, 1, 1, 2, 1, 3]), (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 1, 3]), (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 1, 1, 1, 1, 1, 2]),
+  (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4], [3, 1, 1, 2, 1, 1, 1, 2]), (1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2], [3, 1, 1, 2, 2, 3]), (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3], [3, 1, 1, 1, 1, 2, 3]),
+  (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2], [3, 1, 1, 2, 3, 3]), (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], [3, 1, 1, 1, 1, 2, 1, 2, 1]), (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 1, 2, 1, 2, 2]),
+  (10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1], [3, 1, 3, 3, 3]), (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], [3, 1, 1, 1, 1, 1, 1, 2]), (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], [3, 1, 1, 1, 2, 1, 2]),
+  (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2], [3, 1, 1, 2, 2, 3]), (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 1, 1, 1, 2, 2]), (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], [3, 1, 1, 1, 1, 1, 1, 1, 1]),
+  (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], [3, 1, 1, 1, 1, 1, 1, 1]), (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], [3, 1, 1, 1, 1, 2, 1, 2]), (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], [3, 1, 1, 1, 2, 1, 2]),
+  (1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2], [3, 1, 1, 2, 2, 2]), (101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3], [1, 1, 2, 1, 2, 3, 3]), (1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2], [1, 2, 1, 3, 3, 3]),
+  (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], [1, 2, 1, 1, 1, 1, 2, 3]), (1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2], [3, 1, 1, 3, 1, 3]), (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3], [1, 2, 2, 1, 1, 2, 3]),
+  (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2], [3, 1, 2, 1, 2, 3]), (10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], [3, 3, 1, 3, 3]), (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3], [1, 2, 1, 1, 1, 3, 3]),
+  (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 2]), (101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3], [1, 1, 1, 1, 1, 3, 3]), (101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3], [1, 2, 1, 1, 3, 1, 3]),
+  (1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2], [1, 2, 2, 1, 3, 3]), (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 1, 2, 2]), (101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3], [1, 2, 1, 1, 1, 2, 3]),
+  (102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3], [1, 2, 2, 1, 2, 2, 1]), (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], [1, 2, 1, 1, 1, 1, 1, 3]), (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], [1, 2, 1, 1, 1, 2, 1, 3]),
+  (10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1], [3, 1, 2, 3, 3]), (1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2], [1, 1, 2, 3, 1, 3]), (10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [1, 2, 1, 1, 1, 2, 1, 1]),
+  (1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2], [1, 2, 2, 3, 1, 2]), (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3], [1, 1, 2, 1, 1, 1, 3]), (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 2]),
+  (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2], [3, 1, 1, 1, 2, 2]), (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4], [1, 1, 1, 1, 1, 1, 1, 3]), (102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3], [1, 2, 1, 1, 2, 1, 3]),
+  (1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], [1, 2, 1, 1, 1, 2, 1, 2, 1]), (1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2], [1, 2, 1, 1, 3, 3]), (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3], [1, 2, 1, 1, 1, 2, 3]),
+  (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3], [1, 2, 1, 1, 1, 2, 2]), (10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1], [3, 1, 2, 2, 3]), (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 1, 1, 2]),
+  (101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3], [1, 2, 1, 1, 1, 2, 2]), (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 1]), (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 2, 1, 2]),
+  (1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2], [1, 2, 1, 1, 2, 3]), (101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3], [1, 1, 1, 1, 1, 1, 3]), (102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3], [1, 2, 1, 1, 1, 2, 1]),
+  (101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3], [1, 1, 2, 1, 2, 1, 2]), (100000000, [0, 0, 0, 0, 0, 0, 0, 0], [3, 3, 3, 3]), (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4], [1, 1, 1, 1, 1, 1, 1, 2]),
+  (10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1], [1, 2, 2, 3, 3]), (1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2], [1, 1, 2, 1, 2, 3]), (10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1], [1, 2, 2, 2, 3]),
+  (1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], [1, 2, 2, 1, 2, 2]), (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5], [1, 1, 1, 1, 1, 1, 1, 1, 1]), (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3], [1, 1, 1, 1, 2, 1, 2]),
+  (1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], [1, 1, 2, 1, 2, 2]), (10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], [1, 2, 2, 2, 2]), (1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2], [1, 2, 1, 2, 1, 2]),
+  (101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3], [1, 1, 1, 1, 1, 1, 2]), (10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], [1, 1, 1, 1, 1, 1, 1, 1]), (1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5], [1, 1, 1, 1, 1, 1, 1, 1, 1])
+]
+def project (d : Label) := (d.1,d.2.1)
+def pin (r : Row) :=
+  if r.tag == row000.tag then row000 else
+  if r.tag == row001.tag then row001 else
+  if r.tag == row003.tag then row003 else
+  if r.tag == row004.tag then row004 else
+  r
+def Included (r : Row) (w : Witness) : Prop :=
+  (r.tag,w.tails,r.b) ∈ labels ∧ pin r = r ∧ check r = true ∧
+    checkMatrix r w = true ∧ shortMax r = true ∧ shortMin r = true
+end Kemeny.Roster
+end RowNamesSource
 noncomputable section EnergySource
 /-!
 # Energy of the nonbacktracking chain
@@ -3624,60 +3437,6 @@ theorem coefficient (hc : (model r w).Connected) (i j : E r) :
   split_ifs at z ⊢ <;> field_simp <;> linarith only [z]
 end Kemeny.Four
 end MatrixProofSource
-noncomputable section SmallSource
-namespace Kemeny.Bounds
-def allocations : List Nat → Nat → List (List Nat)
-  | [], n => if n == 0 then [[]] else []
-  | a :: tail, n => (List.range (n+1)).flatMap fun i =>
-    (allocations tail (n-i)).map fun xs => (a+i)::xs
-/-- A tuple specifies size, scaled target numerator and denominator,
-    core and all labeled maximizing lengths, in the fixed normalization. -/
-def maxima : List (Nat × Nat × Nat × Nat × List (List Nat)) := [
-  (8,14569,60,101020312132323,[[1,1,1,1,1,1,2]]),
-  (9,4128,13,101020312132333,[[1,1,1,1,1,1,3]]),
-  (10,8540,19,10004121314232434,[[3,1,1,1,1,1,1,1]]),
-  (11,10629,19,10004121314232434,[[4,1,1,1,1,1,1,1]]),
-  (12,12908,19,10004121314232434,[[5,1,1,1,1,1,1,1]]),
-  (13,10153,12,10004111423232434,[[3,1,3,1,1,2,1,1]]),
-  (14,6991,7,100031113232323,[[3,1,4,1,1,2,2],[4,1,3,1,1,2,2]]),
-  (15,1218,1,100031113222333,[[3,1,3,1,3,1,3]])]
-/-- For the minimum the last entry lists all marked edge indices. -/
-def minima : List (Nat × Nat × Nat × Nat × List Nat) := [
-  (8,5084,21,10102041314232434,[0,1,2,3,4,5,6,7]),
-  (9,7333,24,10102041314232434,[0,1,3,5]),
-  (10,15775,42,10102041314232434,[0,1,3,5]),
-  (11,75979,168,10102041314232434,[0,1,3,5]),
-  (12,11246,21,10102041314232434,[0,1,3,5]),
-  (13,59238,95,10102031214243434,[2]),
-  (14,749792,1045,10102031214243434,[2]),
-  (15,854426,1045,10102031214243434,[2]),
-  (16,193104,209,10102031214243434,[2]),
-  (17,14477,14,1010102132425343545,[2,3])]
-def shortMax (r : Row) : Bool :=
-  let d := r.denom * r.p.sum
-  maxima.all fun (m, num, den, tag, xs) =>
-    if m < r.b.sum || m*m*r.c*den < num*d + m*r.t*den then tag != r.tag
-    else
-      let ys := allocations r.b (m-r.b.sum)
-      let val := fun y => den * dot y (r.h.map (dot y))
-      let goal := num*r.denom
-      ys.all (fun y => val y <= goal) &&
-        (ys.filter (fun y => val y == goal)) == (if tag == r.tag then xs else [])
-def shortMin (r : Row) : Bool :=
-  let hb := r.h.map (dot r.b)
-  let base := dot r.b hb
-  let ids := List.range r.b.length
-  minima.all fun (m, num, den, tag, idx) =>
-    if m < r.b.sum then tag != r.tag
-    else
-      let x := m - r.b.sum
-      let val := fun i => den * (base + 2*x*(hb[i]?.getD 0) +
-        x*x*((r.h[i]?.getD [])[i]?.getD 0))
-      let goal := num*r.denom
-      ids.all (fun i => val i >= goal) &&
-        (ids.filter (fun i => val i == goal)) == (if tag == r.tag then idx else [])
-end Kemeny.Bounds
-end SmallSource
 noncomputable section RowSumsSource
 namespace Kemeny.Four
 open Bounds Doubling
@@ -3738,45 +3497,654 @@ theorem quad_eq (h : check r = true) (hx : x.length = r.b.length) :
   rw [quad,dot_real hx (mul_len h x),action_eq h hx,Offsets.form]
 end Kemeny.Four
 end RowSumsSource
-noncomputable section TraceSource
-/- Integral witnesses for signed active-set iterates and normalized breakpoints. -/
-namespace Kemeny.Trace
-open Bounds Four
-structure Node where
-  x : List ℤ
-  c : ℤ
-def get (x : List ℤ) (i : ℕ) := x[i]?.getD 0
-def product (a : List ℕ) (x : List ℤ) := (List.zipWith (fun (i : ℕ) (j : ℤ) => (i : ℤ) * j) a x).sum
-def coeff (r : Row) (u : Node) (i : ℕ) := product (r.h[i]?.getD []) u.x
-def initOK (r : Row) (u : Node) : Bool := u.x.length == r.b.length && u.x.sum > 0
-def active (r : Row) (s : List ℕ) (u : Node) : Bool :=
-  initOK r u && (List.range r.b.length).all fun i =>
-    if i ∈ s then get u.x i == 0 else coeff r u i == u.c
-def neg (r : Row) (u : Node) := (List.range r.b.length).filter (fun i => get u.x i < 0)
-def runOK (r : Row) (s : List ℕ) : List Node → Bool
-  | [] => false
-  | [u] => active r s u && (neg r u).isEmpty
-  | u::v::t => active r s u && !(neg r u).isEmpty && runOK r (s ++ neg r u) (v::t)
-structure Knot extends Node where
-  t : ℕ
-def enough (r : Row) (a : Knot) (i : ℕ) := get a.x i - (a.t : ℤ) * readAt r.b i
-def knotOK (r : Row) (a : Knot) : Bool :=
-  initOK r a.toNode && (List.range r.b.length).all fun i =>
-    0 ≤ enough r a i && coeff r a.toNode i ≤ a.c
-def intervalOK (r : Row) (a b : Knot) : Bool :=
-  knotOK r a && knotOK r b && (a.t : ℤ)*b.x.sum < b.t*a.x.sum &&
-    (List.range r.b.length).all fun i =>
-      (enough r a i == 0 && enough r b i == 0) ||
-      (coeff r a.toNode i == a.c && coeff r b.toNode i == b.c)
-def chainOK (r : Row) (a : Knot) : List Knot → Bool
-  | [] => knotOK r a && a.x.sum == (a.t : ℤ)*r.b.sum
-  | b::rest => intervalOK r a b && chainOK r b rest
-def verified (r : Row) (steps pieces : ℕ) :=
-  ∃ (xs : List Node) (a : Knot) (ys : List Knot),
-    xs.length = steps+1 ∧ ys.length = pieces ∧ a.t = 0 ∧
-    runOK r [] xs = true ∧ chainOK r a ys = true
-end Kemeny.Trace
-end TraceSource
+noncomputable section SwitchSource
+/-!
+# Comparison of the four rank-four candidate values
+The inputs here are the four rational functions with their integer rounding
+losses. The comparison does not assert that the four candidates exhaust all
+graphs or that a graph realizes any particular value.
+-/
+namespace Kemeny.Switch
+def lossS (m : ℕ) : ℚ :=
+  let k : ℚ := (m % 4 : ℕ)
+  k * (4 - k) / 2
+def lossP (m : ℕ) : ℚ := 3 / 2 * ((m - 9) % 2 : ℕ)
+/-- The lower integer and its successor give the two losses.
+The numerator of the fractional part is j and the lower integer is f. -/
+def localF (j f : ℕ) : ℚ :=
+  min (9 / 2 * ((j : ℚ) / 27) ^ 2 + 5 / 6 * (f % 2 : ℕ))
+      (9 / 2 * (1 - (j : ℚ) / 27) ^ 2 + 5 / 6 * ((f + 1) % 2 : ℕ))
+def lossF (m : ℕ) : ℚ := localF (16 * m % 27) (16 * m / 27 - 4)
+def localT (k : ℕ) : ℚ := if k = 1 then 0 else if k = 3 then 5 / 3 else 19 / 12
+def lossT (m : ℕ) : ℚ := localT (m % 4)
+def S (m : ℕ) : ℚ := 13 * (m : ℚ) ^ 2 / 2 - 14 * m - 4 - lossS m
+def P (m : ℕ) : ℚ := 13 * (m : ℚ) ^ 2 / 2 - 12 * m - 149 / 2 - lossP m
+def F (m : ℕ) : ℚ := 533 * (m : ℚ) ^ 2 / 81 - 97 * m / 6 - 61 / 2 - lossF m
+def T (m : ℕ) : ℚ := 79 * (m : ℚ) ^ 2 / 12 - 107 * m / 6 - 27 / 4 - lossT m
+def best (m : ℕ) : ℚ := max (max (S m) (P m)) (max (F m) (T m))
+theorem lossS_bounds (m : ℕ) : 0 ≤ lossS m ∧ lossS m ≤ 2 := by
+  have h : ∀ k : Fin 4, 0 ≤ (k.val : ℚ) * (4 - k.val) / 2 ∧
+      (k.val : ℚ) * (4 - k.val) / 2 ≤ 2 := by decide +kernel
+  exact h ⟨m % 4, Nat.mod_lt _ (by decide)⟩
+theorem lossP_bounds (m : ℕ) : 0 ≤ lossP m ∧ lossP m ≤ 3 / 2 := by
+  have h : ∀ k : Fin 2, 0 ≤ 3 / 2 * (k.val : ℚ) ∧ 3 / 2 * (k.val : ℚ) ≤ 3 / 2 := by
+    decide +kernel
+  exact h ⟨(m - 9) % 2, Nat.mod_lt _ (by decide)⟩
+/-- All 27 residues and both parities are checked by the Lean kernel. -/
+theorem localF_bounds (j f : ℕ) (hj : j < 27) :
+    0 ≤ localF j f ∧ localF j f ≤ 128 / 81 := by
+  have h : ∀ r : Fin 27, ∀ b : Fin 2,
+      0 ≤ localF r b ∧ localF r b ≤ 128 / 81 := by decide +kernel
+  have hr : 0 ≤ localF j (f % 2) ∧ localF j (f % 2) ≤ 128 / 81 :=
+    h ⟨j, hj⟩ ⟨f % 2, Nat.mod_lt _ (by decide)⟩
+  simpa only [localF, Nat.mod_mod, Nat.mod_add_mod] using hr
+theorem lossF_bounds (m : ℕ) : 0 ≤ lossF m ∧ lossF m ≤ 128 / 81 :=
+  localF_bounds _ _ (Nat.mod_lt _ (by decide))
+theorem lossF_sharp : lossF 28 = 128 / 81 := by decide +kernel
+theorem lossT_bounds (m : ℕ) : 0 ≤ lossT m ∧ lossT m ≤ 5 / 3 := by
+  have h : ∀ k : Fin 4, 0 ≤ localT k ∧ localT k ≤ 5 / 3 := by decide +kernel
+  exact h ⟨m % 4, Nat.mod_lt _ (by decide)⟩
+/-- Exact differences where the residue affects a change of maximizer. -/
+theorem boundary_gaps :
+    P 35 - S 35 = 1 ∧ P 36 = S 36 ∧ P 37 - S 37 = 5 ∧
+    P 37 - F 37 = 1 / 3 ∧ F 38 - P 38 = 11 / 6 ∧
+    T 525 - F 525 = 1 / 3 ∧ F 526 - T 526 = 1 / 6 := by
+  decide +kernel
+variable {m : ℕ}
+theorem P_lt_S (hm : m ≤ 34) : P m < S m := by
+  have h : (m : ℚ) ≤ 34 := by exact_mod_cast hm
+  unfold P S
+  linarith only [h, (lossS_bounds m).2, (lossP_bounds m).1]
+theorem S_lt_P (hm : m = 35 ∨ 37 ≤ m) : S m < P m := by
+  rcases hm with rfl | hm
+  · linarith only [boundary_gaps.1]
+  have h : 37 ≤ (m : ℚ) := by exact_mod_cast hm
+  unfold S P
+  linarith only [h, (lossP_bounds m).2, (lossS_bounds m).1]
+theorem F_lt_P (hl : 16 ≤ m) (hu : m ≤ 37) : F m < P m := by
+  by_cases he : m = 37
+  · subst m
+    linarith only [boundary_gaps.2.2.2.1]
+  have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hl
+  have h₂ : (m : ℚ) ≤ 36 := by exact_mod_cast (show m ≤ 36 by omega)
+  have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
+  unfold F P
+  linarith only [h₁, h₂, hq, (lossP_bounds m).2, (lossF_bounds m).1]
+theorem P_lt_F (hm : 38 ≤ m) : P m < F m := by
+  by_cases he : m = 38
+  · subst m
+    linarith only [boundary_gaps.2.2.2.2.1]
+  have h : 39 ≤ (m : ℚ) := by exact_mod_cast (show 39 ≤ m by omega)
+  unfold F P
+  linarith only [h, sq_nonneg ((m : ℚ) - 39), (lossP_bounds m).1, (lossF_bounds m).2]
+theorem T_lt_F (hl : 16 ≤ m) (hu : m ≤ 524 ∨ m = 526) : T m < F m := by
+  rcases hu with hu | rfl
+  · have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hl
+    have h₂ : (m : ℚ) ≤ 524 := by exact_mod_cast hu
+    have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
+    unfold T F
+    linarith only [hq, (lossF_bounds m).2, (lossT_bounds m).1]
+  · linarith only [boundary_gaps.2.2.2.2.2.2]
+theorem F_lt_T (hm : m = 525 ∨ 527 ≤ m) : F m < T m := by
+  rcases hm with rfl | hm
+  · linarith only [boundary_gaps.2.2.2.2.2.1]
+  have h : 527 ≤ (m : ℚ) := by exact_mod_cast hm
+  unfold F T
+  linarith only [h, sq_nonneg ((m : ℚ) - 527), (lossF_bounds m).1, (lossT_bounds m).2]
+theorem best_S_iff (hm : 16 ≤ m) : best m = S m ↔ m ≤ 34 ∨ m = 36 := by
+  unfold best
+  rw [le_antisymm_iff]
+  simp only [max_le_iff, le_max_iff, le_refl, true_and, true_or, and_true]
+  constructor
+  · intro h
+    by_contra hn
+    exact (S_lt_P (m := m) (by omega)).not_ge h.1
+  · intro h
+    have hps : P m ≤ S m := by
+      rcases h with h | rfl
+      · exact (P_lt_S h).le
+      · exact boundary_gaps.2.1.le
+    have hfs := (F_lt_P hm (by omega)).le.trans hps
+    exact ⟨hps, hfs, (T_lt_F hm (by omega)).le.trans hfs⟩
+theorem best_P_iff (hm : 16 ≤ m) : best m = P m ↔ 35 ≤ m ∧ m ≤ 37 := by
+  unfold best
+  rw [le_antisymm_iff]
+  simp only [max_le_iff, le_max_iff, le_refl, true_or, and_true, or_true]
+  constructor
+  · intro h
+    constructor
+    · by_contra hn
+      exact (P_lt_S (m := m) (by omega)).not_ge h.1
+    · by_contra hn
+      exact (P_lt_F (m := m) (by omega)).not_ge h.2.1
+  · intro h
+    have hsp : S m ≤ P m := by
+      by_cases he : m = 36
+      · subst m
+        exact boundary_gaps.2.1.ge
+      · exact (S_lt_P (by omega)).le
+    have hfp := (F_lt_P hm h.2).le
+    exact ⟨hsp, hfp, (T_lt_F hm (by omega)).le.trans hfp⟩
+theorem best_F_iff (hm : 16 ≤ m) :
+    best m = F m ↔ (38 ≤ m ∧ m ≤ 524) ∨ m = 526 := by
+  unfold best
+  rw [le_antisymm_iff]
+  simp only [max_le_iff, le_max_iff, le_refl, true_and, true_or, and_true, or_true]
+  constructor
+  · intro h
+    have h₁ : ¬m ≤ 37 := fun h₁ => (F_lt_P hm h₁).not_ge h.1.2
+    have h₂ : ¬(m = 525 ∨ 527 ≤ m) := fun h₂ => (F_lt_T h₂).not_ge h.2
+    omega
+  · intro h
+    have hpf := (P_lt_F (m := m) (by omega)).le
+    exact ⟨⟨(S_lt_P (by omega)).le.trans hpf, hpf⟩, (T_lt_F hm (by omega)).le⟩
+theorem best_T_iff (hm : 16 ≤ m) : best m = T m ↔ m = 525 ∨ 527 ≤ m := by
+  unfold best
+  rw [le_antisymm_iff]
+  simp only [max_le_iff, le_max_iff, le_refl, and_true, or_true]
+  constructor
+  · intro h
+    by_contra hn
+    exact (T_lt_F hm (by omega)).not_ge h.2
+  · intro h
+    have hft := (F_lt_T h).le
+    have hpt := (P_lt_F (by omega)).le.trans hft
+    exact ⟨⟨(S_lt_P (by omega)).le.trans hpt, hpt⟩, hft⟩
+/-- All labels attaining the maximum, with both S and P counted at 36. -/
+theorem maximizers (hm : 16 ≤ m) :
+    (best m = S m ↔ m ≤ 34 ∨ m = 36) ∧
+    (best m = P m ↔ 35 ≤ m ∧ m ≤ 37) ∧
+    (best m = F m ↔ (38 ≤ m ∧ m ≤ 524) ∨ m = 526) ∧
+    (best m = T m ↔ m = 525 ∨ 527 ≤ m) :=
+  ⟨best_S_iff hm, best_P_iff hm, best_F_iff hm, best_T_iff hm⟩
+/-- A tie for the maximum among the four candidate values occurs only at 36. -/
+theorem tie_iff (hm : 16 ≤ m) :
+    ((best m = S m ∧ best m = P m) ∨ (best m = S m ∧ best m = F m) ∨
+     (best m = S m ∧ best m = T m) ∨ (best m = P m ∧ best m = F m) ∨
+     (best m = P m ∧ best m = T m) ∨ (best m = F m ∧ best m = T m)) ↔ m = 36 := by
+  simp only [best_S_iff hm, best_P_iff hm, best_F_iff hm, best_T_iff hm]
+  omega
+/-- Three additional comparisons control the nonmaximizing labels as well. -/
+theorem F_vs_S (hm : 16 ≤ m) :
+    (m ≤ 36 → F m < S m) ∧ (37 ≤ m → S m < F m) := by
+  constructor
+  · intro hu
+    by_cases he : m = 36
+    · subst m
+      exact (F_lt_P hm (by decide)).trans_eq boundary_gaps.2.1
+    have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hm
+    have h₂ : (m : ℚ) ≤ 35 := by exact_mod_cast (show m ≤ 35 by omega)
+    have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
+    unfold F S
+    linarith only [h₁, h₂, hq, (lossS_bounds m).2, (lossF_bounds m).1]
+  · intro hl
+    have h : 37 ≤ (m : ℚ) := by exact_mod_cast hl
+    unfold F S
+    linarith only [h, sq_nonneg ((m : ℚ) - 37), (lossS_bounds m).1, (lossF_bounds m).2]
+theorem T_vs_S (hm : 16 ≤ m) :
+    (m ≤ 46 → T m < S m) ∧ (47 ≤ m → S m < T m) := by
+  constructor
+  · intro hu
+    have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hm
+    have h₂ : (m : ℚ) ≤ 46 := by exact_mod_cast hu
+    have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
+    unfold T S
+    linarith only [h₁, h₂, hq, (lossS_bounds m).2, (lossT_bounds m).1]
+  · intro hl
+    by_cases he : m = 47
+    · subst m
+      decide +kernel
+    have h : 48 ≤ (m : ℚ) := by exact_mod_cast (show 48 ≤ m by omega)
+    unfold T S
+    linarith only [h, sq_nonneg ((m : ℚ) - 48), (lossS_bounds m).1, (lossT_bounds m).2]
+theorem T_vs_P (hm : 16 ≤ m) :
+    (m ≤ 55 → T m < P m) ∧ (56 ≤ m → P m < T m) := by
+  constructor
+  · intro hu
+    by_cases he : m = 55
+    · subst m
+      decide +kernel
+    have h₁ : 16 ≤ (m : ℚ) := by exact_mod_cast hm
+    have h₂ : (m : ℚ) ≤ 54 := by exact_mod_cast (show m ≤ 54 by omega)
+    have hq := mul_nonneg (sub_nonneg.mpr h₁) (sub_nonneg.mpr h₂)
+    unfold T P
+    linarith only [hq, (lossP_bounds m).2, (lossT_bounds m).1]
+  · intro hl
+    have h : 56 ≤ (m : ℚ) := by exact_mod_cast hl
+    unfold T P
+    linarith only [h, sq_nonneg ((m : ℚ) - 56), (lossP_bounds m).1, (lossT_bounds m).2]
+/-- Even among the nonmaximizers there are no further coincidences. -/
+theorem all_ties (hm : 16 ≤ m) :
+    (S m = P m ↔ m = 36) ∧ S m ≠ F m ∧ S m ≠ T m ∧
+    P m ≠ F m ∧ P m ≠ T m ∧ F m ≠ T m := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · constructor
+    · intro he
+      have h₁ : ¬m ≤ 34 := fun h => (P_lt_S h).ne he.symm
+      have h₂ : ¬(m = 35 ∨ 37 ≤ m) := fun h => (S_lt_P h).ne he
+      omega
+    · rintro rfl
+      exact boundary_gaps.2.1.symm
+  · by_cases h : m ≤ 36
+    · exact ((F_vs_S hm).1 h).ne'
+    · exact ((F_vs_S hm).2 (by omega)).ne
+  · by_cases h : m ≤ 46
+    · exact ((T_vs_S hm).1 h).ne'
+    · exact ((T_vs_S hm).2 (by omega)).ne
+  · by_cases h : m ≤ 37
+    · exact (F_lt_P hm h).ne'
+    · exact (P_lt_F (by omega)).ne
+  · by_cases h : m ≤ 55
+    · exact ((T_vs_P hm).1 h).ne'
+    · exact ((T_vs_P hm).2 (by omega)).ne
+  · by_cases h : m ≤ 524 ∨ m = 526
+    · exact (T_lt_F hm h).ne'
+    · exact (F_lt_T (by omega)).ne
+end Kemeny.Switch
+end SwitchSource
+noncomputable section TableAuditSource
+namespace Kemeny.TableAudit
+open Bounds Roster
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+def ways : ℕ → ℕ → ℕ
+  | 0, n => if n = 0 then 1 else 0
+  | k+1, n => ((List.range (n+1)).map (fun i => ways k (n-i))).sum
+theorem counts (b : List ℕ) (n : ℕ) :
+    (allocations b n).length = ways b.length n := by
+  induction b generalizing n with
+  | nil =>
+    simp only [allocations,ways,beq_iff_eq,List.length_nil]
+    split <;> rfl
+  | cons a b ih =>
+    rw [allocations,List.length_flatMap,List.length_cons,ways]
+    simp [ih]
+theorem pascal (k n : ℕ) : ways (k+1) (n+1) = ways k (n+1) + ways (k+1) n := by
+  rw [ways, List.range_succ_eq_map, List.map_cons, List.sum_cons]
+  conv => rhs; rhs; rw [ways]
+  simp [List.map_map,Function.comp_def,Nat.succ_sub_succ_eq_sub]
+theorem binomial (k n : ℕ) : ways (k+1) n = (k+n).choose k := by
+  induction k generalizing n with
+  | zero =>
+    rw [Nat.choose_zero_right]
+    induction n with
+    | zero => rfl
+    | succ n ih => rw [pascal,ih,ways];simp
+  | succ k hk =>
+    induction n with
+    | zero =>
+      rw [Nat.add_zero,Nat.choose_self]
+      rw [ways]
+      simpa using hk 0
+    | succ n ih =>
+      rw [pascal,hk,ih,Nat.add_succ (k+1),Nat.choose_succ_succ,Nat.succ_add,Nat.add_succ]
+def fastWays (k n : ℕ) :=
+  if k = 0 then (if n = 0 then 1 else 0)
+  else (k-1+n).factorial / ((k-1).factorial * n.factorial)
+theorem fast (k n : ℕ) : fastWays k n = ways k n := by
+  cases k with
+  | zero => rfl
+  | succ k =>
+    rw [binomial,Nat.choose_eq_factorial_div_factorial (Nat.le_add_right _ _)]
+    simp [fastWays]
+def tested (b : List ℕ) (m : ℕ) :=
+  if b.sum ≤ m then allocations b (m-b.sum) else []
+def trials (m : ℕ) := (labels.map fun a =>
+  if a.2.2.sum ≤ m then fastWays a.2.2.length (m-a.2.2.sum) else 0).sum
+theorem trials_eq (m : ℕ) :
+    trials m = (labels.map fun a => (tested a.2.2 m).length).sum := by
+  unfold trials
+  apply congrArg List.sum
+  apply List.map_congr_left
+  intro a _
+  simp only [tested]
+  split <;> simp [counts,fast]
+def trialList := (List.range 8).map fun i => trials (8+i)
+theorem trial_totals : trialList = [2,24,142,590,1960,5556,13973,31989] ∧
+    trialList.sum = 54236 := by
+  have h : trialList = [2,24,142,590,1960,5556,13973,31989] := by decide +kernel
+  rw [h]
+  decide +kernel
+def vertices (a : Label) := a.2.1.toFinset.card
+theorem sizes :
+    ((List.range 6).map fun i => (labels.filter fun a => vertices a == i+1).length) =
+      [1,7,20,36,30,17] ∧
+    ((labels.filter fun a => a.1 != 1000112132234354455 && a.1 != 10001121422333444 &&
+      a.1 != 1000112122334354455 && a.1 != 100021113222333 && a.1 != 10004111422243334).length
+      = 106) := by decide +kernel
+def kValues := maxima.map fun a => ((a.2.1 : ℚ)/a.2.2.1)/(2*a.1)-1/2
+theorem printed_values : kValues = [14089/960,1337/78,835/38,5210/209,1585/57,
+    769/24,6893/196,401/10] := by decide +kernel
+end Kemeny.TableAudit
+end TableAuditSource
+noncomputable section PairAuditSource
+namespace Kemeny.TableAudit
+open Bounds Roster Four
+set_option maxRecDepth 16384
+set_option maxHeartbeats 32000000
+def degreeList (a : Label) :=
+  (List.range (vertices a)).map fun i => a.2.1.count i
+def pairs (ts : List ℕ) := (List.range (ts.length/2)).map fun i =>
+  (readAt ts (2*i), readAt ts (2*i+1))
+def multiplicities (a : Label) := (List.range (vertices a)).map fun i =>
+  (List.range (vertices a)).map fun j => (pairs a.2.1).count (min i j,max i j)
+def partialMaps (d : List ℕ) (w : List (List ℕ)) : ℕ → List (List ℕ)
+  | 0 => [[]]
+  | k+1 => (partialMaps d w k).flatMap fun p =>
+    ((List.range d.length).filter fun j =>
+      !(p.contains j) && readAt d k == readAt d j && entry w k k == entry w j j &&
+        (List.range k).all fun i => entry w i k == entry w (readAt p i) j).map fun j => p ++ [j]
+def aut (a : Label) := (partialMaps (degreeList a) (multiplicities a) (vertices a)).length
+def repeats {α : Type} [BEq α] (x : List α) :=
+  (x.eraseDups.map fun i => (x.count i).factorial).prod
+def factors (a : Label) : ℕ × ℕ :=
+  let e := pairs a.2.1
+  let d := degreeList a
+  ((d.map Nat.factorial).prod * repeats d,
+    aut a * 2^(e.filter fun t => t.1 == t.2).length * repeats e)
+def audited (a : Label) :=
+  let t := factors a
+  decide (0 < t.2) && t.1 % t.2 == 0
+def contribution (a : Label) := (factors a).1 / (factors a).2
+def unrestricted (d : List ℕ) :=
+  if d.sum % 2 = 0 then ((List.range (d.sum/2)).map fun i => 2*i+1).prod else 0
+def connectedCount : ℕ → List ℕ → ℕ
+  | 0, d => unrestricted d
+  | _+1, [] => 1
+  | k+1, v::d =>
+    unrestricted (v::d) -
+      ((d.sublists.filter fun a => a.length < d.length).map fun a =>
+        connectedCount k (v::a) * unrestricted (a.foldl List.erase d)).sum
+def distributions := [[8],[3,7],[4,6],[5,5],[3,3,6],[3,4,5],[4,4,4],[3,3,3,5],
+  [3,3,4,4],[3,3,3,3,4],[3,3,3,3,3,3]]
+def numbers := [105,945,900,945,10170,10080,9504,130410,128160,1914840,32221800]
+def subtotal (d : List ℕ) :=
+  ((labels.filter fun a => degreeList a == d).map contribution).sum
+theorem recurrence_check : distributions.map (fun d => connectedCount d.length d) = numbers := by
+  decide +kernel
+theorem divisions : labels.all audited = true ∧
+    (labels.all fun a => distributions.contains (degreeList a)) = true := by
+  decide +kernel
+theorem pairing_check : distributions.map subtotal = numbers := by
+  decide +kernel
+end Kemeny.TableAudit
+end PairAuditSource
+noncomputable section RowOrderSource
+namespace Kemeny.Census
+variable {V : Type}
+abbrev Color := ℕ × List ℕ
+abbrev Matrix := List (List ℕ)
+def Ordered (c : V → Color) (f : V → ℕ) (l : List V) :=
+  ∀ (p : List V) (a b : V) (s : List V), l = p ++ a::b::s → c a = c b → f b ≤ f a
+theorem ordered (c : V → Color) (f : V → ℕ) (l : List V) :
+    ∃ w, List.Perm w l ∧ w.map c = l.map c ∧ Ordered c f w := by
+  classical
+  let S := l.permutations.toFinset.filter (fun t => t.map c = l.map c)
+  have spec (t) : t ∈ S ↔ List.Perm t l ∧ t.map c = l.map c := by
+    simp only [S,Finset.mem_filter,List.mem_toFinset,List.mem_permutations]
+  obtain ⟨w,hw,hm⟩ := Finset.exists_max_image S (List.map f)
+    ⟨l,(spec _).mpr ⟨List.Perm.refl _,rfl⟩⟩
+  obtain ⟨hp,he⟩ := (spec _).mp hw
+  refine ⟨w,hp,he,?_⟩
+  intro p a b s eq hc
+  subst w
+  have h := hm (p ++ b::a::s) ((spec _).mpr ⟨
+    ((List.Perm.swap a b s).append_left p).trans hp,by
+      rw [← he];simp only [List.map_append,List.map_cons,hc]⟩)
+  by_contra! hn
+  simp only [List.map_append,List.map_cons] at h
+  exact not_lt_of_ge h (List.Lex.append_left (· < ·) (.rel hn) _)
+def update (c : Color) (x : ℕ) : Color := (c.1-x,x::c.2)
+def prev (c : Color) : Color := (c.1 + c.2.headD 0,c.2.tail)
+def value (c : Color) := c.2.headD 0
+def compatibleNext (c : Color) (ds : List Color) (x : ℕ) (ys : List ℕ) : Bool :=
+  match ds, ys with
+  | d::_,y::_ => c != d || y ≤ x
+  | _,_ => true
+def options : List Color → ℕ → List (ℕ × List ℕ × List Color)
+  | [], d => if d % 2 == 0 then [(d,[],[])] else []
+  | a::t, d => (List.range (min a.1 d + 1)).flatMap fun x =>
+    ((options t (d-x)).filter (fun o => compatibleNext a t x o.2.1)).map fun o =>
+      (o.1,x::o.2.1,update a x::o.2.2)
+theorem allowed (l : List V) (c : V → Color) (f : V → ℕ) (loop : ℕ)
+    (he : loop % 2 = 0) (hc : ∀ v ∈ l, f v ≤ (c v).1) (hs : Ordered c f l) :
+    (loop,l.map f,l.map (fun v => update (c v) (f v))) ∈
+      options (l.map c) (loop+(l.map f).sum) := by
+  induction l with
+  | nil => simp [options,he]
+  | cons a l ih =>
+    have ht : Ordered c f l := fun p u v s h => hs (a::p) u v s (by simp [h])
+    have h0 := ih (fun v h => hc v (List.mem_cons_of_mem _ h)) ht
+    simp only [List.map_cons,List.sum_cons,options,List.mem_flatMap]
+    refine ⟨f a,List.mem_range.mpr (Nat.lt_succ_of_le (le_min
+      (hc _ List.mem_cons_self) (by omega))),?_⟩
+    rw [show loop+(f a+(l.map f).sum)-f a=loop+(l.map f).sum by omega]
+    refine List.mem_map.mpr ⟨_,List.mem_filter.mpr ⟨h0,?_⟩,rfl⟩
+    cases l with
+    | nil => rfl
+    | cons b t =>
+      simp only [List.map_cons,compatibleNext,Bool.or_eq_true,bne_iff_ne,decide_eq_true_eq]
+      exact or_iff_not_imp_left.mpr fun h => hs [] a b t rfl (not_not.mp h)
+end Kemeny.Census
+end RowOrderSource
+noncomputable section RowGrowthSource
+namespace Kemeny.Census
+variable {V : Type}
+def grid (M : V → V → ℕ) (l : List V) := l.map fun v => l.map (M v)
+def extend (d : ℕ) (xs : List ℕ) (m : Matrix) : Matrix :=
+  (d::xs) :: List.zipWith List.cons xs m
+def grow : ℕ → List Color → List Matrix
+  | 0, [] => [[]]
+  | n+1, a::ds => (options ds a.1).flatMap fun p =>
+    (grow n p.2.2).map (extend p.1 p.2.1)
+  | _,_ => []
+theorem grid_cons {M : V → V → ℕ} (hs : ∀ x y, M x y = M y x) (a : V) (l : List V) :
+    grid M (a::l) = extend (M a a) (l.map (M a)) (grid M l) := by
+  have aux (t : List V) : t.map (fun v => M v a :: l.map (M v)) =
+      List.zipWith List.cons (t.map (M a)) (t.map (fun v => l.map (M v))) := by
+    induction t with
+    | nil => rfl
+    | cons v t ih => simp only [List.map_cons,List.zipWith_cons_cons,hs v a,ih]
+  simp only [grid,List.map_cons,extend,aux,List.zipWith_cons_cons]
+theorem undo {c : V → Color} {f : V → ℕ} {u w : List V}
+    (hw : w.Perm u) (hf : ∀ v ∈ u, f v ≤ (c v).1)
+    (he : w.map (fun v => update (c v) (f v)) = u.map (fun v => update (c v) (f v))) :
+    w.map c = u.map c ∧ w.map f = u.map f := by
+  have back (l : List V) (hl : l.Perm u) :
+      (l.map (fun v => update (c v) (f v))).map prev = l.map c := by
+    rw [List.map_map]
+    apply List.map_congr_left
+    intro v hv
+    simp [prev,update,Nat.sub_add_cancel (hf v (hl.mem_iff.mp hv))]
+  constructor
+  · rw [← back w hw,he,back u (List.Perm.refl _)]
+  · simpa [List.map_map,Function.comp_def,value,update] using congrArg (List.map value) he
+theorem generate {M : V → V → ℕ} (hs : ∀ x y, M x y = M y x)
+    (he : ∀ x, M x x % 2 = 0) (n : ℕ) (l : List V) (c : V → Color)
+    (hl : l.length = n) (hc : ∀ x ∈ l, (c x).1 = (l.map (M x)).sum) :
+    ∃ w, w.Perm l ∧ w.map c = l.map c ∧ grid M w ∈ grow n (l.map c) := by
+  induction n generalizing l c with
+  | zero =>
+    simp only [List.length_eq_zero_iff] at hl
+    subst l
+    exact ⟨[],.nil,rfl,List.mem_cons_self⟩
+  | succ n ih =>
+    cases l with
+    | nil => simp at hl
+    | cons a t =>
+      obtain ⟨u,hu,eu,ou⟩ := ordered c (M a) t
+      have hcu (x) (hx : x ∈ a::u) : (c x).1 = M a x + (u.map (M x)).sum := by
+        rw [hc x (((hu.cons a).mem_iff).mp hx),List.map_cons,List.sum_cons,hs x a,
+            (hu.map (M x)).sum_eq]
+      have bound (x) (hx : x ∈ u) : M a x ≤ (c x).1 := by
+        rw [hcu x (List.mem_cons_of_mem _ hx)]
+        omega
+      let d := fun v => update (c v) (M a v)
+      have hcd (x) (hx : x ∈ u) : (d x).1 = (u.map (M x)).sum := by
+        simp [d,update,hcu x (List.mem_cons_of_mem _ hx)]
+      obtain ⟨w,hw,ew,gw⟩ := ih u d (by rw [hu.length_eq];simpa using hl) hcd
+      obtain ⟨ec,ef⟩ := undo hw bound ew
+      refine ⟨a::w,(hw.trans hu).cons _,by simp [ec,eu],?_⟩
+      rw [grid_cons hs,ef,List.map_cons,grow,← eu,hcu a List.mem_cons_self]
+      exact List.mem_flatMap.mpr ⟨_,allowed u c (M a) (M a a) (he a) bound ou,
+        List.mem_map.mpr ⟨_,gw,rfl⟩⟩
+end Kemeny.Census
+end RowGrowthSource
+noncomputable section Degrees4Source
+namespace Kemeny.Census
+def split : ℕ → ℕ → ℕ → List (List ℕ)
+  | 0, t, _ => if t == 0 then [[]] else []
+  | n+1, t, p => ((List.range (t+1)).filter (fun a => p ≤ a+2)).flatMap fun a =>
+      (split n (t-a) (a+2)).map (List.cons (a+2))
+def profiles := (List.range 6).flatMap fun i => split (i+1) 6 3
+def arrays (d : List ℕ) := grow d.length (d.map (fun k => (k,[])))
+theorem split_mem (l : List ℕ) {t p : ℕ} (hp : 3 ≤ p)
+    (hl : ∀ x ∈ l, p ≤ x) (hs : l.Pairwise (· ≤ ·)) (ht : l.sum = t + 2*l.length) :
+    l ∈ split l.length t p := by
+  induction l generalizing t p with
+  | nil =>
+    simp at ht
+    subst t
+    simp [split]
+  | cons a l ih =>
+    have h := hl a List.mem_cons_self
+    have he : 2*l.length ≤ l.sum := by
+      have aux : ∀ xs : List ℕ, (∀ x ∈ xs, p ≤ x) → 2*xs.length ≤ xs.sum := by
+        intro xs
+        induction xs with
+        | nil => simp
+        | cons x xs i =>
+          intro e
+          have := e x List.mem_cons_self
+          have := i (fun w hw => e w (List.mem_cons_of_mem _ hw))
+          simp only [List.sum_cons,List.length_cons]
+          omega
+      exact aux _ fun x hx => hl x (List.mem_cons_of_mem _ hx)
+    simp only [List.sum_cons,List.length_cons] at ht
+    rw [List.length_cons,split]
+    refine List.mem_flatMap.mpr ⟨a-2,List.mem_filter.mpr
+      ⟨List.mem_range.mpr (by omega),decide_eq_true (by omega)⟩,?_⟩
+    rw [Nat.sub_add_cancel (show 2 ≤ a by omega)]
+    obtain ⟨hq,ho⟩ := List.pairwise_cons.mp hs
+    exact List.mem_map.mpr ⟨l,ih (by omega) hq ho (by omega),rfl⟩
+theorem profiles_mem {l : List ℕ} (hl : ∀ x ∈ l, 3 ≤ x)
+    (hs : l.Pairwise (· ≤ ·)) (ht : l.sum = 6+2*l.length) : l ∈ profiles := by
+  have h : 3*l.length ≤ l.sum := by
+    calc
+      _ = (l.map (fun _ => 3)).sum := by simp [mul_comm]
+      _ ≤ _ := by
+        have aux : ∀ xs : List ℕ, (∀ x ∈ xs, 3 ≤ x) → (xs.map (fun _ => 3)).sum ≤ xs.sum := by
+          intro xs
+          induction xs with
+          | nil => simp
+          | cons x xs ih =>
+            intro e
+            simp only [List.map_cons,List.sum_cons]
+            exact Nat.add_le_add (e _ List.mem_cons_self)
+              (ih (fun w hw => e w (List.mem_cons_of_mem _ hw)))
+        exact aux _ hl
+  have pos : 0 < l.length := by
+    cases l with
+    | nil => simp at ht
+    | cons => simp
+  refine List.mem_flatMap.mpr ⟨l.length-1,List.mem_range.mpr (by omega),?_⟩
+  rw [Nat.sub_add_cancel pos]
+  exact split_mem l le_rfl hl hs ht
+theorem classified {V : Type} (l : List V) (M : V → V → ℕ) (f : V → ℕ)
+    (hm : ∀ x y, M x y = M y x) (he : ∀ x, M x x % 2 = 0)
+    (hf : ∀ x ∈ l, f x = (l.map (M x)).sum) (hd : ∀ x ∈ l, 3 ≤ f x)
+    (ht : (l.map f).sum = 6+2*l.length) :
+    ∃ d ∈ profiles, ∃ w, w.Perm l ∧ grid M w ∈ arrays d := by
+  let le := fun x y => decide (f x ≤ f y)
+  let u := l.mergeSort le
+  have hu : u.Perm l := List.mergeSort_perm _ _
+  have hs : (u.map f).Pairwise (· ≤ ·) := by
+    rw [List.pairwise_map]
+    have ho := List.pairwise_mergeSort (le:=le)
+      (fun x y z h k => decide_eq_true (le_trans (of_decide_eq_true h) (of_decide_eq_true k)))
+      (fun x y => by simp [le,le_total]) l
+    simpa only [le,decide_eq_true_eq] using ho
+  have hp : u.map f ∈ profiles := by
+    apply profiles_mem _ hs
+    · rw [(hu.map f).sum_eq,ht,List.length_map,hu.length_eq]
+    intro x hx
+    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp hx
+    exact hd v (hu.mem_iff.mp hv)
+  obtain ⟨w,hw,_,gw⟩ := generate hm he u.length u (fun x => (f x,[])) rfl (fun x hx =>
+    (hf x (hu.mem_iff.mp hx)).trans (hu.map (M x)).sum_eq.symm)
+  exact ⟨u.map f,hp,w,hw.trans hu,by simpa [arrays,Function.comp_def] using gw⟩
+theorem list_profiles : profiles =
+    [[8],[3,7],[4,6],[5,5],[3,3,6],[3,4,5],[4,4,4],[3,3,3,5],[3,3,4,4],
+     [3,3,3,3,4],[3,3,3,3,3,3]] := by decide +kernel
+end Kemeny.Census
+end Degrees4Source
+noncomputable section GraphMatrixSource
+namespace Kemeny.Census
+open CoreCode Strand DartGraph Doubling
+variable {D V : Type} [Fintype D] [DecidableEq V]
+def mult (G : DartGraph D V) (x y : V) :=
+  ∑ i, if G.tail i = x ∧ G.tail (G.rev i) = y then 1 else 0
+theorem mult_symm (G : DartGraph D V) (x y : V) : mult G x y = mult G y x := by
+  apply Fintype.sum_equiv G.rev
+  intro i
+  rw [G.invol]
+  simp only [and_comm]
+theorem loops {I : Type} [Fintype I] (f : Dart I → V) (x : V) :
+    mult (pairedCore f) x x % 2 = 0 := by
+  unfold mult
+  rw [Fintype.sum_prod_type]
+  have eq (i : I) :
+      (∑ b : Bool, if (pairedCore f).tail (i,b) = x ∧
+         (pairedCore f).tail ((pairedCore f).rev (i,b)) = x then 1 else 0) =
+      2 * (if f (i,false) = x ∧ f (i,true) = x then 1 else 0 : ℕ) := by
+    rw [Fintype.sum_bool]
+    change (if f (i,true) = x ∧ f (i,false) = x then 1 else 0) +
+       (if f (i,false) = x ∧ f (i,true) = x then 1 else 0) = _
+    simp only [and_comm (a:=f (i,true) = x),two_mul]
+  simp_rw [eq]
+  rw [← Finset.mul_sum]
+  omega
+theorem pos_of_dart (G : DartGraph D V) (i : D) :
+    0 < mult G (G.tail i) (G.tail (G.rev i)) := by
+  rw [mult,← Finset.sum_filter,Finset.sum_const,smul_eq_mul,mul_one]
+  exact Finset.card_pos.mpr ⟨i,by simp⟩
+theorem mass (G : DartGraph D V) (l : List V) (hl : l.Nodup)
+    (hc : ∀ i, G.tail i ∈ l) (x : V) : G.degree x = (l.map (mult G x)).sum := by
+  rw [← List.sum_toFinset _ hl]
+  unfold mult
+  rw [Finset.sum_comm]
+  have eq (i : D) : (∑ y ∈ l.toFinset, if G.tail i = x ∧ G.tail (G.rev i) = y then 1 else 0) =
+      if G.tail i = x then (1:ℕ) else 0 := by
+    by_cases h : G.tail i = x <;> simp [h,hc]
+  simp_rw [eq]
+  simp [degree,outgoing]
+theorem degrees_sum (G : DartGraph D V) (l : List V) (hl : l.Nodup)
+    (hc : ∀ i, G.tail i ∈ l) : (l.map G.degree).sum = Fintype.card D := by
+  rw [← List.sum_toFinset _ hl]
+  have eq (x) : G.degree x = ∑ i, if G.tail i = x then 1 else 0 := by
+    simp [degree,outgoing]
+  simp_rw [eq]
+  rw [Finset.sum_comm]
+  simp [hc]
+theorem generated (c : Code 4) : ∃ d ∈ profiles, ∃ l, l.Nodup ∧
+    (∀ v, v ∈ l ↔ v ∈ vertices (gr c)) ∧ grid (mult (gr c)) l ∈ arrays d := by
+  let G := gr c
+  let l := (vertices G).toList
+  have hv (v) : v ∈ l ↔ v ∈ vertices G := Finset.mem_toList
+  have hl : l.Nodup := Finset.nodup_toList _
+  have hc (i) : G.tail i ∈ l := (hv _).mpr
+    (Finset.mem_filter.mpr ⟨Finset.mem_univ _,c.prop.2.1 i⟩)
+  have hd (v) (h : v ∈ l) : 3 ≤ G.degree v := (Finset.mem_filter.mp ((hv _).mp h)).2
+  have ht : (l.map G.degree).sum = 6+2*l.length := by
+    have hr : (vertices G).card + 4 = c.val.1.val+1 := c.prop.2.2.2
+    rw [degrees_sum G l hl hc,Fintype.card_prod,Fintype.card_bool,Fintype.card_fin,
+      Finset.length_toList]
+    omega
+  obtain ⟨d,h,w,hw,g⟩ := classified l (mult G) G.degree (mult_symm G) (loops c.val.2)
+    (fun x _ => mass G l hl hc x) hd ht
+  exact ⟨d,h,w,hw.nodup_iff.mpr hl,fun v => hw.mem_iff.trans (hv v),g⟩
+end Kemeny.Census
+end GraphMatrixSource
 noncomputable section RowSupportSource
 namespace Kemeny.Four
 open Bounds Doubling
@@ -3914,629 +4282,6 @@ theorem discrete_bound {x : List ℕ} {m : ℕ} (hn : x.length = r.b.length)
   exact_mod_cast q
 end Kemeny.Four
 end RowSupportSource
-noncomputable section TraceAuxSource
-namespace Kemeny.Trace
-open Four Bounds
-variable {r : Row} {w : Witness} {u : Node} {k : ℕ}
-theorem scale_sum {x : List ℤ} (hi : x.length = k) : x.sum = ∑ i : Fin k, get x i.val := by
-  subst k
-  have h : x = List.ofFn (fun i : Fin x.length => get x i.val) := by
-    conv => lhs; rw [← List.ofFn_get x]
-    exact congrArg List.ofFn (funext fun i => by simp [get])
-  calc
-    _ = (List.ofFn (fun i : Fin x.length => get x i.val)).sum := congrArg List.sum h
-    _ = _ := by rw [List.ofFn_eq_map,← List.sum_toFinset _ (List.nodup_finRange _),List.toFinset_finRange]
-theorem dot_eq {a : List ℕ} {x : List ℤ} (ha : a.length = k) (hx : x.length = k) :
-    product a x = ∑ i : Fin k, (readAt a i.val : ℤ) * get x i.val := by
-  let l := List.zipWith (fun (i : ℕ) (j : ℤ) => (i : ℤ) * j) a x
-  have e : l.length = k := by simp [l,ha,hx]
-  rw [product,scale_sum e]
-  apply Finset.sum_congr rfl
-  intro i _
-  have hi : i.val < k := i.isLt
-  unfold get
-  rw [List.getElem?_eq_getElem (e.symm ▸ hi),List.getElem?_eq_getElem (hx.symm ▸ hi),
-    read_eq ha]
-  simp [l]
-def xval (r : Row) (u : Node) (i : E r) : ℝ := get u.x i.val / (u.x.sum : ℝ)
-def lambda (r : Row) (u : Node) : ℝ := u.c / ((r.denom : ℝ)*u.x.sum)
-def time (a : Knot) : ℝ := a.t / (a.x.sum : ℝ)
-theorem ok (h : initOK r u = true) : u.x.length = r.b.length ∧ 0 < (u.x.sum : ℝ) := by
-  simp only [initOK,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at h
-  exact ⟨h.1,by exact_mod_cast h.2⟩
-theorem normalized (h : initOK r u = true) : ∑ i, xval r u i = 1 := by
-  have ht : ∑ i : E r, get u.x i.val = u.x.sum := (scale_sum (ok h).1).symm
-  simp only [xval,← Finset.sum_div,← Int.cast_sum,ht,div_self (ok h).2.ne']
-variable (h : check r = true) (hw : checkMatrix r w = true) (hc : (model r w).Connected)
-  (hu : initOK r u = true)
-include h hu in
-theorem positive : 0 < (r.denom : ℝ)*u.x.sum :=
-  mul_pos (by exact_mod_cast (shape h).1) (ok hu).2
-include h hw hc hu in
-theorem gradient (i : E r) :
-    ((r.denom : ℝ) * u.x.sum) * Offsets.action (table r w) (xval r u) i = coeff r u i.val := by
-  have hi : i.val < r.h.length := (shape h).2.2.2.2.1.symm ▸ i.isLt
-  have a := (shape h).2.2.2.2.2 _ (List.getElem_mem hi)
-  rw [coeff,List.getElem?_eq_getElem hi,Option.getD_some,dot_eq a (ok hu).1,Int.cast_sum,
-    Offsets.action,Finset.mul_sum]
-  apply Finset.sum_congr rfl
-  intro j _
-  have eq := scaled_entry hw hc i j
-  change ((readAt (r.h[i.val]?.getD []) j.val : ℕ) : ℝ) = _ at eq
-  rw [List.getElem?_eq_getElem hi,Option.getD_some] at eq
-  rw [Int.cast_mul,Int.cast_natCast,eq,xval]
-  have := (ok hu).2
-  field_simp
-include h hw hc hu in
-theorem equal (i : E r) (he : coeff r u i.val = u.c) :
-    Offsets.action (table r w) (xval r u) i = lambda r u := by
-  rw [lambda,eq_div_iff (positive h hu).ne',mul_comm,gradient h hw hc hu,he]
-end Kemeny.Trace
-end TraceAuxSource
-noncomputable section RowConnectedSource
-namespace Kemeny.Four
-open Bounds Doubling FirstHit DartGraph
-variable {r : Row} {w : Witness}
-theorem invariant (hw : checkMatrix r w = true) (f : Dart (E r) → ℝ)
-    (hi : ∀ i j, (model r w).kernel i j ≠ 0 → f i = f j) (b : Dart (E r)) :
-    f b = ∑ a, f a * (1 / Fintype.card (Dart (E r)) : ℝ) := by
-  let G := model r w
-  have pe : ∑ a, f a * act G.kernel (fun i => inverse r w i b) a =
-      ∑ a, f a * inverse r w a b := by
-    simp only [act,Finset.mul_sum]
-    rw [Finset.sum_comm]
-    apply Finset.sum_congr rfl
-    intro j _
-    calc
-      _ = ∑ i, G.kernel i j * (f j * inverse r w j b) := by
-        apply Finset.sum_congr rfl
-        intro i _
-        by_cases h : G.kernel i j = 0
-        · simp [h]
-        rw [hi _ _ h]
-        ring
-      _ = _ := by rw [← Finset.sum_mul,G.kernel_col (min_three hw),one_mul]
-  have t (a : Dart (E r)) := congrArg (f a * ·) (inverse_column hw a b)
-  have e := Finset.sum_congr (s₁:=Finset.univ) rfl (fun i _ => t i)
-  simp only [mul_add,mul_sub,mul_ite,mul_one,mul_zero,unit_col hw,Finset.sum_add_distrib,
-    Finset.sum_sub_distrib,Finset.sum_ite_eq',Finset.mem_univ,↓reduceIte] at e
-  unfold G at pe
-  rw [pe,sub_self,zero_add] at e
-  exact e.symm
-theorem connected (hw : checkMatrix r w = true) : (model r w).Connected := by
-  classical
-  let G := model r w
-  intro a b
-  let R := fun v u => ∃ k, G.tail k = v ∧ G.tail (G.rev k) = u
-  let reach := fun i => Relation.ReflTransGen R (G.tail a) (G.tail i)
-  let f := fun i => if reach i then (1:ℝ) else 0
-  have hi (i j) (h : G.kernel i j ≠ 0) : f i = f j := by
-    have e : G.tail j = G.tail (G.rev i) := by
-      unfold kernel at h
-      split at h
-      · rename_i hh
-        exact (Finset.mem_filter.mp (Finset.mem_erase.mp hh).2).2
-      exact (h rfl).elim
-    have x : reach i ↔ reach j :=
-      ⟨fun ht => ht.tail ⟨i,rfl,e.symm⟩,
-       fun ht => ht.tail ⟨G.rev i,e.symm,congrArg G.tail (G.invol i)⟩⟩
-    simp only [f,x]
-  have same := (invariant hw f hi a).trans (invariant hw f hi b).symm
-  have h0 : reach a := .refl
-  by_contra hn
-  have h1 : ¬reach b := hn
-  simp [f,h0,h1] at same
-end Kemeny.Four
-end RowConnectedSource
-noncomputable section GraphKSource
-/- Direct first-hit expectations on the uncompressed graph. -/
-namespace Kemeny.GraphK
-open FirstHit Strand DartGraph
-variable {D V A W : Type*} [Fintype D] [DecidableEq D] [DecidableEq V]
-  [Fintype A] [DecidableEq A] (G : DartGraph D V)
-def avoid (t : D) : ℕ → D → ℝ
-  | 0, s => if s = t then 0 else 1
-  | n+1, s => if s = t then 0 else act G.kernel (avoid t n) s
-def value (s : D) : ℝ :=
-  (∑ t, sSup (Set.range fun n => ∑ k ∈ Finset.range n, avoid G t k s)) / Fintype.card D
-variable (E : Expansion A) (φ : E.State ≃ D)
-  (hp : ∀ i j, G.kernel (φ i) (φ j) = E.transition i j)
-include hp in
-theorem survival (t s : E.State) (k : ℕ) :
-    avoid G (φ t) k (φ s) = E.chain.survival t k s := by
-  induction k generalizing s with
-  | zero => simp [avoid,Chain.survival]
-  | succ k ih =>
-    rw [avoid,Chain.survival,← E.transition_step]
-    simp only [φ.injective.eq_iff,act]
-    rw [← Equiv.sum_comp φ (fun j => G.kernel (φ s) j * avoid G (φ t) k j)]
-    simp only [hp,ih]
-include hp in
-theorem value_eq (s : E.State) : value G (φ s) = E.kemeny s := by
-  unfold value Expansion.kemeny
-  rw [← Fintype.card_congr φ,E.total_eq_card]
-  congr 1
-  rw [← Equiv.sum_comp φ]
-  simp only [survival G E φ hp,Chain.meanHit,Chain.trunc]
-variable [DecidableEq W] {G} {C : DartGraph A W}
-theorem kernel_iso (ψ : Iso C G) (i j : A) :
-    G.kernel (ψ.toDart i) (ψ.toDart j) = C.kernel i j := by
-  simp only [kernel_explicit,← ψ.rev,← ψ.tails,← ψ.degree,ne_eq,ψ.toDart.injective.eq_iff]
-variable {hd : MinTwo G} (ψ : Iso C (core hd))
-  (hx : ∀ i, E.x i = depth hd (ψ.toDart i) + 1)
-  (hP : ∀ i j, E.P i j = C.kernel i j)
-def reindex : E.State ≃ Pos hd :=
-  Equiv.sigmaCongr ψ.toDart (fun i => finCongr (hx i))
-include hx hP in
-theorem represent (s t : E.State) :
-    G.kernel (pos hd (reindex E ψ hx s)) (pos hd (reindex E ψ hx t)) = E.transition s t := by
-  rw [kernel_positions]
-  unfold Expansion.transition
-  have u : (reindex E ψ hx s).2.val = s.2.val := rfl
-  have v : (reindex E ψ hx t).2.val = t.2.val := rfl
-  have hs : (reindex E ψ hx s).1 = ψ.toDart s.1 := rfl
-  split
-  next h =>
-    change (reindex E ψ hx s).2.val + 1 < depth hd (reindex E ψ hx s).1 + 1 at h
-    have h' : s.2.val + 1 < E.x s.1 := by rwa [u,hs,← hx] at h
-    rw [dite_eq_left h']
-    let r : E.State := ⟨s.1,⟨s.2.val+1,h'⟩⟩
-    have e : (⟨(reindex E ψ hx s).1,⟨(reindex E ψ hx s).2.val+1,h⟩⟩ : Pos hd)
-        = reindex E ψ hx r := same rfl rfl
-    split
-    next ht => exact (ite_eq_left ((reindex E ψ hx).injective (e.symm.trans ht))).symm
-    next ht =>
-      have ne : r ≠ t := fun k => ht (e.trans (congrArg (reindex E ψ hx) k))
-      exact (ite_eq_right ne).symm
-  next h =>
-    change ¬ (reindex E ψ hx s).2.val + 1 < depth hd (reindex E ψ hx s).1 + 1 at h
-    have h' : ¬ s.2.val + 1 < E.x s.1 := by rwa [u,hs,← hx] at h
-    rw [dite_eq_right h']
-    exact if_congr (by rfl) ((kernel_iso ψ s.1 t.1).trans (hP _ _).symm) rfl
-include hx hP in
-theorem realizes (hc : G.Connected) (a : A) :
-    ∃ f : E.State ≃ D, ∀ s, value G (f s) = E.kemeny s := by
-  let f := (reindex E ψ hx).trans (index hd hc (ψ.toDart a))
-  exact ⟨f,value_eq G E f (represent E ψ hx hP)⟩
-end Kemeny.GraphK
-end GraphKSource
-noncomputable section RealizeSource
-namespace Kemeny.GraphK
-open FirstHit Strand DartGraph Doubling Offsets Subdivide
-/-- A comparison over all connected simple graphs of a specified size and
-order. Both starting darts are arbitrary. -/
-def Best {D V : Type} [Fintype D] [Fintype V] [DecidableEq D] [DecidableEq V]
-    (G : DartGraph D V) :=
-  ∀ (F W : Type) [Fintype F] [Fintype W] [DecidableEq F] [DecidableEq W]
-    (H : DartGraph F W), MinTwo H → H.Connected → Simple H →
-    Fintype.card F = Fintype.card D → Fintype.card W = Fintype.card V →
-    ∀ i j, value H i ≤ value G j
-variable {ι V D W : Type} [Fintype ι] [DecidableEq ι] [DecidableEq V]
-  [Fintype D] [DecidableEq D] [DecidableEq W]
-  {G : DartGraph D W} {hd : MinTwo G} {C : DartGraph (Dart ι) V}
-  (ψ : Iso C (core hd)) (hr : ∀ d, (C.rev d).1 = d.1)
-def dep (l : ι → ℤ) (d : Dart ι) := (l d.1).toNat - 1
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
-include hr in
-theorem dep_symm (l : ι → ℤ) (d) : dep l (C.rev d) = dep l d := by
-  simp [dep,hr]
-def lengths (i : ι) : ℤ := depth hd (ψ.toDart (i,false)) + (1 : ℤ)
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
-theorem length_pos (i : ι) : 0 < lengths ψ i := by unfold lengths; omega
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
-include hr in
-theorem dart_length (d : Dart ι) :
-    (lengths ψ d.1).toNat = depth hd (ψ.toDart d) + 1 := by
-  rcases d with ⟨i,b⟩
-  have h : C.rev (i,false) = (i,true) := by
-    refine Prod.ext (hr _) ?_
-    cases he : (C.rev (i,false)).2
-    · exact (C.fixedFree (i,false) (Prod.ext (hr _) he)).elim
-    rfl
-  cases b
-  · simp [lengths]
-  · change (lengths ψ i).toNat = depth hd (ψ.toDart (i,true)) + 1
-    rw [← h,ψ.rev]
-    change _ = depth hd (back hd (ψ.toDart (i,false))) + 1
-    rw [(backwards hd _).2]
-    simp [lengths]
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
-include hr in
-theorem original_legal (hs : Simple G) : Legal C (dep (lengths ψ)) := by
-  apply (ψ.legal _ (depth hd) (fun i => by simp [dep,dart_length ψ hr])).mpr
-  exact legal_of_simple hd hs
-omit [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
-include hr in
-theorem length_sum (hc : G.Connected) (e : ι) {m : ℕ} (hm : Fintype.card D = 2*m) :
-    ∑ i, lengths ψ i = (m : ℤ) := by
-  have he := Fintype.card_congr (index hd hc (ψ.toDart (e,false)))
-  rw [hm] at he
-  have eq : ∑ d : Dart ι, (lengths ψ d.1).toNat = 2*m := by
-    simp only [dart_length ψ hr,← he,Pos,Fintype.card_sigma,Fintype.card_fin]
-    exact Equiv.sum_comp ψ.toDart (fun i => depth hd i + 1)
-  have ep : 2 * ∑ i, (lengths ψ i).toNat = 2*m := by
-    rw [← eq,Fintype.sum_prod_type]
-    simp [two_mul,Finset.sum_add_distrib]
-  have en : ∑ i, (lengths ψ i).toNat = m := by omega
-  rw [← en, Nat.cast_sum]
-  exact Finset.sum_congr rfl (fun i _ => (Int.toNat_of_nonneg (length_pos ψ i).le).symm)
-variable [Fintype V] [Fintype W] (h3 : C.MinThree) (cc : C.Connected)
-variable {b l : ι → ℤ} {m : ℕ} (hb : ∀ i, 0 < b i)
-include hr cc in
-theorem compare (hg : G.Connected) (hm : Fintype.card D = 2*m)
-    (best : Best G) (e : ι) (hL : admissible b m (lengths ψ))
-    (hl : admissible b m l) (leg : Legal C (dep l))
-    (i : (stretch (unitExpansion C h3) hb hl).State)
-    (j : (stretch (unitExpansion C h3) hb hL).State) :
-    (stretch (unitExpansion C h3) hb hl).kemeny i ≤
-      (stretch (unitExpansion C h3) hb hL).kemeny j := by
-  let hw := dep_symm hr l
-  let H := graph hw
-  let : Fintype (Set.range (label hw)) :=
-    Fintype.ofSurjective H.tail (by rintro ⟨_,s,rfl⟩; exact ⟨s,rfl⟩)
-  have hs : Simple H := (roundtrip hw h3 cc (e,false)).mpr leg
-  have ch : H.Connected := connected hw cc
-  let E := stretch (unitExpansion C h3) hb hl
-  have hx (d : Dart ι) : E.x d = dep l d + 1 := by
-    have := (hb d.1).trans_le (hl.2 d.1)
-    change (l d.1).toNat = (l d.1).toNat - 1 + 1
-    omega
-  have edges : Fintype.card (Site (dep l)) = Fintype.card D := by
-    have ht : E.total = 2*(m : ℝ) := stretch_total hb _ hl
-    rw [Expansion.total_eq_card] at ht
-    have hn : Fintype.card E.State = 2*m := by exact_mod_cast ht
-    rw [hm,← hn,total,Fintype.card_sigma]
-    simp only [Fintype.card_fin,hx]
-  have verts : Fintype.card (Set.range (label hw)) = Fintype.card W := by
-    have ta := expanded_count hw h3
-    have tb := card_balance hd
-    have card : Fintype.card (Dart ι) = Fintype.card (Start G) := Fintype.card_congr ψ.toDart
-    rw [ψ.count,vertex_core,card,edges] at ta
-    omega
-  obtain ⟨f,hf⟩ := realizes E (recoverIso hw h3)
-    (fun d => by rw [hx]; exact congrArg Nat.succ (recover hw h3 d).2.symm)
-    (fun _ _ => rfl) ch (e,false)
-  obtain ⟨g,hg'⟩ := realizes (stretch (unitExpansion C h3) hb hL) ψ
-    (dart_length ψ hr) (fun _ _ => rfl) hg (e,false)
-  rw [← hf,← hg']
-  exact best _ _ H (min_two hw h3) ch hs edges verts (f i) (g j)
-end Kemeny.GraphK
-end RealizeSource
-noncomputable section OrbitSource
-/- Relabelling of parallel edges and coincidences among affine families. -/
-namespace Kemeny.Orbit
-section Parallel
-variable {E C : Type*} (cls : E → C) (loop : C → Prop)
-  (rep : C → E) (hrep : ∀ c, cls (rep c) = c)
-  (l : E → ℕ)
-/-- Classes include loops. The parallel restriction only matters on nonloops. -/
-def legal : Prop :=
-  (∀ e, 1 ≤ l e) ∧ (∀ e, loop (cls e) → 3 ≤ l e) ∧
-  (∀ i j, cls i = cls j → l i = 1 → l j = 1 → i = j)
-def normalized : Prop :=
-  (∀ e, 1 ≤ l e) ∧ (∀ e, loop (cls e) → 3 ≤ l e) ∧
-  (∀ e, e ≠ rep (cls e) → 2 ≤ l e)
-theorem normalized_legal (h : normalized cls loop rep l) : legal cls loop l := by
-  refine ⟨h.1, h.2.1, ?_⟩
-  have hp (i) (hi : l i = 1) : i = rep (cls i) := by
-    by_contra hn
-    have := h.2.2 i hn
-    omega
-  intro i j he hi hj
-  exact (hp i hi).trans ((congrArg rep he).trans (hp j hj).symm)
-include hrep in
-theorem normalize (h : legal cls loop l) :
-    ∃ σ : E ≃ E, (∀ i, cls (σ i) = cls i) ∧ normalized cls loop rep (l ∘ σ) := by
-  classical
-  have hex (c : C) : ∃ a, cls a = c ∧ ∀ i, cls i = c → l i = 1 → a = i := by
-    by_cases hx : ∃ e, cls e = c ∧ l e = 1
-    · obtain ⟨e,he,hl⟩ := hx
-      exact ⟨e, he, fun i hi ht => h.2.2 e i (he.trans hi.symm) hl ht⟩
-    · exact ⟨rep c, hrep c, fun i hi ht => (hx ⟨i,hi,ht⟩).elim⟩
-  choose a ha hu using hex
-  let s := fun i => Equiv.swap (rep (cls i)) (a (cls i)) i
-  have hc (i) : cls (s i) = cls i := by
-    by_cases hr : i = rep (cls i)
-    · unfold s
-      conv => lhs; arg 1; arg 2; rw [hr]
-      rw [Equiv.swap_apply_left, ha]
-    by_cases hx : i = a (cls i)
-    · unfold s
-      conv => lhs; arg 1; arg 2; rw [hx]
-      rw [Equiv.swap_apply_right, hrep]
-    exact congrArg cls (Equiv.swap_apply_of_ne_of_ne hr hx)
-  have hinv : Function.Involutive s := by
-    intro i
-    change Equiv.swap (rep (cls (s i))) (a (cls (s i))) (s i) = i
-    rw [hc]
-    unfold s
-    simp
-  refine ⟨⟨s,s,hinv,hinv⟩,hc,fun i => h.1 (s i),
-    fun i hl => h.2.1 (s i) (by rwa [hc]), ?_⟩
-  intro i hi
-  change 2 ≤ l (s i)
-  by_contra hlt
-  have hpos := h.1 (s i)
-  have hh := hu (cls i) (s i) (hc i) (by omega)
-  have hs := hinv i
-  change Equiv.swap (rep (cls (s i))) (a (cls (s i))) (s i) = i at hs
-  rw [hc, ← hh, Equiv.swap_apply_right] at hs
-  exact hi hs.symm
-theorem legal_iff (hrep' : ∀ c, cls (rep c) = c) :
-    legal cls loop l ↔ ∃ σ : E ≃ E, (∀ i, cls (σ i) = cls i) ∧
-      normalized cls loop rep (l ∘ σ) := by
-  refine ⟨normalize cls loop rep hrep' l, ?_⟩
-  rintro ⟨σ,hσ,h⟩
-  have ht := normalized_legal cls loop rep _ h
-  have hc (i) : cls (σ.symm i) = cls i := by simpa using (hσ (σ.symm i)).symm
-  refine ⟨fun i => by simpa using ht.1 (σ.symm i), ?_, ?_⟩
-  · intro i hi
-    simpa using ht.2.1 (σ.symm i) (by rwa [hc])
-  intro i j he hi hj
-  apply σ.symm.injective
-  exact ht.2.2 _ _ (by rw [hc, hc, he]) (by simpa using hi) (by simpa using hj)
-end Parallel
-theorem coordinate (a b u v : ℤ) (k : ℕ) (hk : (a - b).natAbs < k) :
-    a + k * u = b + k * v ↔ a = b ∧ u = v := by
-  refine ⟨fun h => ?_, by rintro ⟨rfl,rfl⟩; rfl⟩
-  have hm : a - b = (k : ℤ) * (v - u) := by linarith only [h]
-  have he : u = v := by
-    by_contra hn
-    rw [hm, Int.natAbs_mul, Int.natAbs_natCast] at hk
-    have hp : 0 < (v-u).natAbs := Int.natAbs_pos.mpr (sub_ne_zero.mpr (Ne.symm hn))
-    exact (Nat.not_lt_of_le (Nat.le_mul_of_pos_right k hp)) hk
-  rw [he] at h
-  exact ⟨add_right_cancel h, he⟩
-/-- Relabellings may include permutations exchanging a designated short
-representative with another member of the same parallel class. -/
-theorem stable {E F : Type*} [Fintype E] [Fintype F]
-    (S : Set (E ≃ F)) (a u : E → ℤ) (b v : F → ℤ)
-    (k : ℕ) (hk : (Finset.univ : Finset (E × F)).sup
-      (fun p => (a p.1 - b p.2).natAbs) < k) :
-    (∃ σ ∈ S, ∀ i, a i + k * u i = b (σ i) + k * v (σ i)) ↔
-    (∃ σ ∈ S, ∀ i, a i = b (σ i) ∧ u i = v (σ i)) := by
-  have h (i j) := coordinate (a i) (b j) (u i) (v j) k
-    (lt_of_le_of_lt (Finset.le_sup (f := fun p : E × F => (a p.1 - b p.2).natAbs)
-      (Finset.mem_univ (i,j))) hk)
-  simp only [h]
-end Kemeny.Orbit
-end OrbitSource
-noncomputable section ProfileSource
-namespace Kemeny.Profile
-open Strand CoreCode GraphK Doubling Offsets
-variable {I V : Type} [DecidableEq V] (f : Dart I → V)
-def endsOf (i : I) : Finset V := {f (i,false), f (i,true)}
-abbrev ClassOf := Set.range (endsOf f)
-def cls (i : I) : ClassOf f := ⟨_,i,rfl⟩
-def loopClass (c : ClassOf f) := c.val.card = 1
-instance loopDec : DecidablePred (loopClass f) := fun c =>
-  inferInstanceAs (Decidable (c.val.card = 1))
-def rep (c : ClassOf f) : I := c.prop.choose
-theorem rep_spec (c : ClassOf f) : cls f (rep f c) = c :=
-  Subtype.ext c.prop.choose_spec
-theorem loop_iff (i : I) : loopClass f (cls f i) ↔ f (i,false) = f (i,true) := by
-  change ({f (i,false),f (i,true)} : Finset V).card = 1 ↔ _
-  by_cases h : f (i,false) = f (i,true)
-  · simp [h]
-  simp [Finset.card_pair h,h]
-theorem same_class {i j : I} (h : cls f i = cls f j) :
-    (f (i,false) = f (j,false) ∧ f (i,true) = f (j,true)) ∨
-    (f (i,false) = f (j,true) ∧ f (i,true) = f (j,false)) := by
-  have e : endsOf f i = endsOf f j := congrArg Subtype.val h
-  have a : f (i,false) ∈ endsOf f j := by rw [← e]; simp [endsOf]
-  have b : f (i,true) ∈ endsOf f j := by rw [← e]; simp [endsOf]
-  have c : f (j,false) ∈ endsOf f i := by rw [e]; simp [endsOf]
-  have d : f (j,true) ∈ endsOf f i := by rw [e]; simp [endsOf]
-  simp [endsOf] at a b c d
-  grind
-theorem orient {i j : Dart I} (h : f i = f j) (k : f (i.1,!i.2) = f (j.1,!j.2)) :
-    cls f i.1 = cls f j.1 := by
-  have u (d : Dart I) : endsOf f d.1 = {f d, f (d.1,!d.2)} := by
-    rcases d with ⟨a,b⟩
-    cases b
-    · rfl
-    exact Finset.pair_comm _ _
-  apply Subtype.ext
-  change endsOf f i.1 = endsOf f j.1
-  rw [u i,u j,h,k]
-theorem legal (l : I → ℤ) (hp : ∀ i, 0 < l i) :
-    Legal (pairedCore f) (dep l) ↔ Orbit.legal (cls f) (loopClass f) (fun i => (l i).toNat) := by
-  simp only [Orbit.legal]
-  constructor
-  · intro h
-    refine ⟨fun i => by have := hp i; omega,?_,?_⟩
-    · intro i hi
-      have hu := h.1 (i,false) ((loop_iff f i).mp hi)
-      change 2 ≤ (l i).toNat - 1 at hu
-      omega
-    intro i j a b c
-    have x : dep l (i,false) = 0 := by simp [dep,b]
-    rcases same_class f a with ⟨u,v⟩|⟨u,v⟩
-    · exact congrArg Prod.fst (h.2 (i,false) (j,false) u v x (by simp [dep,c]))
-    · exact congrArg Prod.fst (h.2 (i,false) (j,true) u v x (by simp [dep,c]))
-  intro h
-  have hl (i : I) (e : f (i,false) = f (i,true)) : 3 ≤ (l i).toNat :=
-    h.2.1 i ((loop_iff f i).mpr e)
-  constructor
-  · rintro ⟨i,b⟩ e
-    have he : f (i,false) = f (i,true) := by cases b; exact e; exact e.symm
-    change 2 ≤ (l i).toNat - 1
-    have := hl i he
-    omega
-  intro i j a b c d
-  have x := h.1 i.1
-  have y := h.1 j.1
-  unfold dep at c d
-  have e := h.2.2 i.1 j.1 (orient f a b) (by omega) (by omega)
-  rcases i with ⟨p,u⟩
-  rcases j with ⟨q,v⟩
-  cases show p = q from e
-  change f (p,u) = f (p,v) at a
-  change (l p).toNat - 1 = 0 at c
-  cases u <;> cases v
-  · rfl
-  · have := hl p a; omega
-  · have := hl p a.symm; omega
-  · rfl
-theorem permutes (σ : I ≃ I) (h : ∀ i, cls f (σ i) = cls f i) :
-    ∃ φ : Iso (pairedCore f) (pairedCore f), ∀ d, (φ.toDart d).1 = σ d.1 := by
-  have local_perm (i : I) : ∃ e : Bool ≃ Bool, (∀ b, e (!b) = !(e b)) ∧
-      ∀ b, f (σ i,e b) = f (i,b) := by
-    rcases same_class f (h i) with ⟨x,y⟩|⟨x,y⟩
-    · exact ⟨Equiv.refl _,fun _ => rfl,by intro b; cases b; exact x; exact y⟩
-    exact ⟨⟨Bool.not,Bool.not,Bool.not_not,Bool.not_not⟩,fun _ => rfl,
-      by intro b; cases b; exact y; exact x⟩
-  choose e he ht using local_perm
-  let τ := (Equiv.prodCongrRight e).trans (Equiv.prodCongr σ (Equiv.refl _))
-  have hh (d : Dart I) : f (τ d) = f d := ht _ _
-  refine ⟨⟨τ,?_,?_⟩,fun _ => rfl⟩
-  · intro d
-    exact Prod.ext rfl (he _ _)
-  intro d i
-  change f d = f i ↔ f (τ d) = f (τ i)
-  rw [hh,hh]
-variable [DecidableEq I]
-def lower (i : I) : ℤ :=
-  if loopClass f (cls f i) then 3 else if i = rep f (cls f i) then 1 else 2
-theorem between (i : I) : 0 < lower f i ∧ lower f i ≤ 3 := by
-  unfold lower
-  split_ifs <;> decide
-theorem lower_iff (l : I → ℤ) :
-    (∀ i, lower f i ≤ l i) ↔
-    Orbit.normalized (cls f) (loopClass f) (rep f) (fun i => (l i).toNat) := by
-  simp only [Orbit.normalized]
-  constructor
-  · intro h
-    refine ⟨fun i => by have := h i; have := (between f i).1; omega,?_,?_⟩
-    · intro i hi
-      have hu := h i
-      rw [lower,ite_eq_left hi] at hu
-      omega
-    intro i hi
-    have hu := h i
-    unfold lower at hu
-    split at hu
-    · omega
-    omega
-  intro h i
-  unfold lower
-  split
-  next hl => have := h.2.1 i hl; omega
-  split
-  · have := h.1 i; omega
-  next hi => have := h.2.2 i hi; omega
-theorem legal_of_lower (l : I → ℤ) (h : ∀ i, lower f i ≤ l i) :
-    Legal (pairedCore f) (dep l) :=
-  (legal f l (fun i => lt_of_lt_of_le (between f i).1 (h i))).mpr
-    (Orbit.normalized_legal _ _ _ _ ((lower_iff f l).mp h))
-variable {r : ℕ} (c : Code r)
-abbrev bound := lower c.val.2
-theorem positive (i : Ed c) : 0 < bound c i := (between _ _).1
-variable {D W : Type} [Fintype D] [DecidableEq W] {G : DartGraph D W} {hd : MinTwo G}
-theorem normalizedIso (ψ : Iso (gr c) (core hd)) (hs : Simple G) :
-    ∃ φ : Iso (gr c) (core hd), ∀ i, bound c i ≤ lengths φ i := by
-  have h := (legal c.val.2 (lengths ψ) (length_pos ψ)).mp (original_legal ψ (rev c) hs)
-  obtain ⟨σ,u,v⟩ := Orbit.normalize _ _ (rep c.val.2) (rep_spec _) _ h
-  obtain ⟨ρ,w⟩ := permutes c.val.2 σ u
-  let φ : Iso (gr c) (core hd) := join ρ ψ
-  have he (i : Ed c) : (lengths φ i).toNat = (lengths ψ (σ i)).toNat := by
-    have t := dart_length ψ (rev c) (ρ.toDart (i,false))
-    rw [w] at t
-    exact (dart_length φ (rev c) (i,false)).trans t.symm
-  refine ⟨φ,(lower_iff c.val.2 (lengths φ)).mpr ?_⟩
-  exact (show (fun i => (lengths φ i).toNat) =
-    (fun i => (lengths ψ i).toNat) ∘ σ from funext he).symm ▸ v
-theorem complete [Fintype W] {m : ℕ} (hr : 2 ≤ r) (hm : Fintype.card D = 2*m)
-    (hn : m + 1 = Fintype.card W + r) (hd : MinTwo G) (hc : G.Connected) (hs : Simple G) :
-    ∃ c : Code r, ∃ φ : Iso (gr c) (core hd), admissible (bound c) m (lengths φ) := by
-  obtain ⟨c,⟨ψ⟩⟩ := covers hr hm hn hd hc
-  obtain ⟨φ,h⟩ := normalizedIso c ψ hs
-  exact ⟨c,φ,length_sum φ (rev c) hc (Classical.arbitrary _) hm,h⟩
-end Kemeny.Profile
-end ProfileSource
-noncomputable section RowBoundsSource
-namespace Kemeny.RowBounds
-open Four Bounds Profile Strand CoreCode Doubling
-variable {r : Row} {w : Witness}
-def B (r : Row) (i : E r) : ℤ := readAt r.b i.val
-def earlier (r : Row) (w : Witness) (i : E r) :=
-  (List.range i.val).any fun j => readAt w.tails (2*j) == readAt w.tails (2*i.val) &&
-    readAt w.tails (2*j+1) == readAt w.tails (2*i.val+1)
-abbrev tail (r : Row) (w : Witness) := (model r w).tail
-theorem spec (hw : checkMatrix r w = true) (i : E r) :
-    tail r w (i,false) ≤ tail r w (i,true) ∧
-    B r i = if tail r w (i,false) = tail r w (i,true) then 3
-      else if earlier r w i then 2 else 1 := by
-  simp only [checkMatrix,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at hw
-  obtain ⟨⟨a,b⟩,_⟩ := hw.2 _ (List.mem_range.mpr i.isLt)
-  refine ⟨a,?_⟩
-  change ((r.b[i.val]?.getD 0 : ℕ) : ℤ) =
-    if readAt w.tails (2*i.val) = readAt w.tails (2*i.val+1) then 3
-    else if earlier r w i then 2 else 1
-  rw [b]
-  simp [readAt,earlier,apply_ite (Nat.cast : ℕ → ℤ)]
-theorem pos (hw : checkMatrix r w = true) (i : E r) : 0 < B r i := by
-  rw [(spec hw i).2]
-  split_ifs <;> decide
-def members (r : Row) (w : Witness) (a : ClassOf (tail r w)) :=
-  Finset.univ.filter fun i => cls (tail r w) i = a
-theorem inhabited (a : ClassOf (tail r w)) : (members r w a).Nonempty :=
-  ⟨rep _ a,Finset.mem_filter.mpr ⟨Finset.mem_univ _,rep_spec _ _⟩⟩
-def first (r : Row) (w : Witness) (a : ClassOf (tail r w)) :=
-  (members r w a).min' (inhabited a)
-theorem first_spec (a : ClassOf (tail r w)) : cls (tail r w) (first r w a) = a :=
-  (Finset.mem_filter.mp (show first r w a ∈ members r w a from Finset.min'_mem _ _)).2
-theorem prior (hw : checkMatrix r w = true) (i : E r) :
-    earlier r w i = true ↔ i ≠ first r w (cls (tail r w) i) := by
-  let a := cls (tail r w) i
-  have e (j) (hj : cls (tail r w) j = a) : first r w a ≤ j :=
-    Finset.min'_le _ j (Finset.mem_filter.mpr ⟨Finset.mem_univ _,hj⟩)
-  simp only [earlier,List.any_eq_true,List.mem_range,Bool.and_eq_true,beq_iff_eq]
-  constructor
-  · rintro ⟨j,hj,h,k⟩ he
-    let u : E r := ⟨j,hj.trans i.isLt⟩
-    have h' : cls (tail r w) u = a := orient (tail r w) (i:=(u,false)) (j:=(i,false)) h k
-    have hi : i ≤ u := he.symm ▸ e u h'
-    exact (not_le.mpr hj) hi
-  intro ne
-  let j := first r w a
-  have lt : j < i := lt_of_le_of_ne (e i rfl) (Ne.symm ne)
-  obtain ⟨h,k⟩|⟨h,k⟩ := same_class (tail r w) (first_spec a)
-  · exact ⟨j.val,lt,h,k⟩
-  have s := (spec hw j).1
-  have t := (spec hw i).1
-  change tail r w (j,false) = tail r w (i,true) at h
-  change tail r w (j,true) = tail r w (i,false) at k
-  refine ⟨j.val,lt,?_,?_⟩
-  · change tail r w (j,false) = tail r w (i,false)
-    omega
-  · change tail r w (j,true) = tail r w (i,true)
-    omega
-theorem lower (hw : checkMatrix r w = true) (l : E r → ℤ) :
-    (∀ i, B r i ≤ l i) ↔ Orbit.normalized (cls (tail r w)) (loopClass (tail r w))
-      (first r w) (fun i => (l i).toNat) ∧ (∀ i, 0 < l i) := by
-  simp only [Orbit.normalized]
-  constructor
-  · intro h
-    have p (i) := (pos hw i).trans_le (h i)
-    refine ⟨⟨fun i => by have := p i;omega,?_,?_⟩,p⟩
-    · intro i hi
-      have t := h i
-      rw [(spec hw i).2,ite_eq_left ((loop_iff _ _).mp hi)] at t
-      omega
-    · intro i hi
-      have t := h i
-      rw [(spec hw i).2,ite_eq_left ((prior hw i).mpr hi)] at t
-      split at t <;> omega
-  rintro ⟨⟨_,h,k⟩,p⟩ i
-  rw [(spec hw i).2]
-  split
-  next he => have := h i ((loop_iff _ _).mpr he);omega
-  split
-  next he => have := k i ((prior hw i).mp he);omega
-  exact p i
-end Kemeny.RowBounds
-end RowBoundsSource
 noncomputable section SmallProofSource
 namespace Kemeny.Four
 open Bounds
@@ -4619,1560 +4364,6 @@ theorem short_max (h : check r = true) (hw : checkMatrix r w = true)
   by_cases k : tag = r.tag <;> simpa [ha,k] using iff_of_eq eq
 end Kemeny.Four
 end SmallProofSource
-noncomputable section RowListSource
-namespace Kemeny.RowList
-open Bounds Four RowBounds Offsets
-variable {r : Row} {w : Witness} {m : ℕ} {l : E r → ℤ}
-def pack (r : Row) (l : E r → ℤ) : List ℕ := List.ofFn fun i => (l i).toNat
-def unpack (r : Row) (x : List ℕ) (i : E r) : ℤ := readAt x i.val
-theorem len (l : E r → ℤ) : (pack r l).length = r.b.length := List.length_ofFn
-theorem coord (l : E r → ℤ) (i : E r) : readAt (pack r l) i.val = (l i).toNat := by
-  simp [pack,readAt,i.isLt]
-theorem total (x : List ℕ) (hx : x.length = r.b.length) :
-    ∑ i, unpack r x i = (x.sum : ℤ) := by
-  rw [list_sum hx,Nat.cast_sum]
-  rfl
-theorem recover {x : List ℕ} (h : x.length = r.b.length) : pack r (unpack r x) = x := by
-  apply List.ext_getElem ((len _).trans h.symm)
-  intro i hi hj
-  let e : E r := ⟨i,by omega⟩
-  have he := coord (unpack r x) e
-  change readAt _ i = (readAt x i : ℤ).toNat at he
-  simpa only [readAt,List.getElem?_eq_getElem hi,List.getElem?_eq_getElem hj,
-    Option.getD_some,Int.toNat_natCast] using he
-theorem pack_inv (hw : checkMatrix r w = true) (h : admissible (B r) m l) :
-    unpack r (pack r l) = l := by
-  funext i
-  rw [unpack,coord,Int.toNat_of_nonneg ((pos hw i).trans_le (h.2 i)).le]
-theorem legal_iff (x : List ℕ) (hx : x.length = r.b.length) :
-    admissible (B r) m (unpack r x) ↔ covers r.b x ∧ x.sum = m := by
-  unfold admissible
-  rw [total _ hx]
-  constructor
-  · rintro ⟨he,h⟩
-    refine ⟨⟨hx,fun i hi => ?_⟩,by exact_mod_cast he⟩
-    have a := h ⟨i,hi⟩
-    simp only [B,unpack,Int.ofNat_le] at a
-    exact a
-  rintro ⟨h,he⟩
-  exact ⟨by rw [he],fun i => Int.ofNat_le.mpr (h.2 i i.isLt)⟩
-theorem feasible (hw : checkMatrix r w = true) (h : admissible (B r) m l) :
-    covers r.b (pack r l) ∧ (pack r l).sum = m := by
-  rw [← legal_iff _ (len l),pack_inv hw h]
-  exact h
-theorem lift (x : List ℕ) : liftInt (unpack r x) = valAt r x := by
-  funext i
-  simp [liftInt,unpack,valAt]
-theorem scaled (h : check r = true) (hw : checkMatrix r w = true)
-    (hl : admissible (B r) m l) :
-    (r.denom : ℝ)*form (table r w) (liftInt l) = quad r (pack r l) := by
-  have e := eval_quad h hw (Four.connected hw) (len l)
-  rw [← lift,pack_inv hw hl] at e
-  exact e.symm
-end Kemeny.RowList
-end RowListSource
-noncomputable section FaceTheorySource
-namespace Kemeny.Face
-open Bounds Four Offsets Doubling
-variable {r : Row} {u : Witness} {q : List ℤ} {L : ℤ} {M : List (List ℕ)}
-def shift (r : Row) (q : List ℤ) (i : E r) : ℝ := (Trace.get q i.val : ℝ)/12
-def image (r : Row) (q : List ℤ) := r.h.map (fun a => idot (a.map Int.ofNat) q)
-def cost (r : Row) (u : Witness) (q : List ℤ) (i : E r) :=
-  -(r.t : ℝ)/den r - 2 * action (table r u) (shift r q) i
-def drift (r : Row) (u : Witness) (q : List ℤ) (m : ℝ) (i : E r) :=
-  m * gap (table r u) (vec r) i + cost r u q i
-def residual (r : Row) (q : List ℤ) (m : ℝ) (x : E r → ℝ) (i : E r) :=
-  x i - m * vec r i - shift r q i
-theorem signed {x y : List ℤ} {k : ℕ} (hx : x.length = k) (hy : y.length = k) :
-    idot x y = ∑ i : Fin k, Trace.get x i.val * Trace.get y i.val := by
-  let l := List.zipWith (· * ·) x y
-  have e : l.length = k := by simp [l,hx,hy]
-  rw [idot,Trace.scale_sum e]
-  apply Finset.sum_congr rfl
-  intro i _
-  have hi : i.val < k := i.isLt
-  unfold Trace.get
-  rw [List.getElem?_eq_getElem (e.symm ▸ hi),List.getElem?_eq_getElem (hx.symm ▸ hi),
-    List.getElem?_eq_getElem (hy.symm ▸ hi)]
-  simp [l]
-variable (h : check r = true) (hw : checkMatrix r u = true) (hf : face r q L M = true)
-include hf in
-theorem data : q.length = r.b.length ∧ q.sum = 0 ∧ idot (image r q) q + 12*r.denom*L = 0 := by
-  simp only [face,Bool.and_eq_true,beq_iff_eq] at hf
-  exact ⟨hf.1.1.1.1,hf.1.1.1.2,hf.1.1.2⟩
-include h hw hf
-theorem action_shift (i : E r) :
-    12 * (r.denom : ℝ) * action (table r u) (shift r q) i = Trace.get (image r q) i.val := by
-  have hi : i.val < r.h.length := (shape h).2.2.2.2.1.symm ▸ i.isLt
-  have a := (shape h).2.2.2.2.2 _ (List.getElem_mem hi)
-  rw [image,Trace.get,List.getElem?_map,List.getElem?_eq_getElem hi]
-  simp only [Option.map_some,Option.getD_some]
-  rw [signed (by rw [List.length_map,a]) (data hf).1,Int.cast_sum,action,Finset.mul_sum]
-  apply Finset.sum_congr rfl
-  intro j _
-  have eq := scaled_entry hw (Four.connected hw) i j
-  change ((readAt (r.h[i.val]?.getD []) j.val : ℕ) : ℝ) = _ at eq
-  rw [List.getElem?_eq_getElem hi,Option.getD_some] at eq
-  rw [Int.cast_mul,Trace.get,List.getElem?_map,List.getElem?_eq_getElem (a.symm ▸ j.isLt),
-    Option.map_some,Option.getD_some]
-  change _ = (((r.h[i.val][j.val]'(by rw [a]; exact j.isLt) : ℕ) : ℤ) : ℝ) * _
-  rw [Int.cast_natCast,← read_eq a,eq,shift]
-  ring
-theorem energy_shift : form (table r u) (shift r q) = -(L:ℝ)/12 := by
-  have e := (data hf).2.2
-  rw [signed (by simp [image,(shape h).2.2.2.2.1]) (data hf).1] at e
-  have ht : (∑ i : E r, (Trace.get (image r q) i.val : ℝ)*Trace.get q i.val) +
-      12*r.denom*(L:ℝ) = 0 := by exact_mod_cast e
-  have he : (∑ i : E r, (Trace.get (image r q) i.val : ℝ)*Trace.get q i.val) =
-      144*r.denom*form (table r u) (shift r q) := by
-    rw [form,Offsets.dot,Finset.mul_sum]
-    apply Finset.sum_congr rfl
-    intro i _
-    rw [← action_shift h hw hf i,shift]
-    ring
-  apply mul_left_cancel₀ (show (r.denom:ℝ) ≠ 0 by exact_mod_cast (shape h).1.ne')
-  linarith only [he,ht]
-theorem local_cost (m : ℝ) (hm : 16 ≤ m) (i : E r) :
-    if readAt r.p i.val = 0 then
-      shift r q i = valAt r r.b i ∧ 17 ≤ drift r u q m i
-    else gap (table r u) (vec r) i = 0 ∧ cost r u q i = 0 := by
-  have hd := den_pos h
-  have hc := Four.connected hw
-  have t := hf
-  simp only [face,Bool.and_eq_true,List.all_eq_true] at t
-  have f := t.2 i.val (List.mem_range.mpr i.isLt)
-  have hh : r.h.map (Bounds.dot r.p) = mulRow r r.p := by
-    apply List.map_congr_left
-    intro a ha
-    have ha' := (shape h).2.2.2.2.2 a ha
-    have hp := (shape h).2.2.2.1
-    rw [dot_nat hp ha',dot_nat ha' hp]
-    exact Finset.sum_congr rfl fun _ _ => mul_comm _ _
-  simp only [hh,beq_iff_eq] at f
-  let g := gap (table r u) (vec r) i
-  let v := cost r u q i
-  have eg : den r*g = 2*((r.c:ℝ) - valAt r (mulRow r r.p) i) := by
-    unfold g gap
-    rw [mul_left_comm,mul_sub,leading_eq h hw hc,action_vec h hw hc]
-  have ev : 12 * den r * v = -12*(r.t:ℝ) - 2*r.p.sum*(Trace.get (image r q) i.val:ℝ) := by
-    rw [← action_shift h hw hf i]
-    unfold v cost
-    field_simp
-    unfold den
-    ring
-  split
-  next a =>
-    unfold readAt at a
-    simp only [a,↓reduceIte] at f
-    simp only [Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at f
-    constructor
-    · rw [shift,Trace.get,f.1.1,Int.cast_mul,Int.cast_natCast,valAt,readAt]
-      norm_num
-    have ea : 204 * (r.p.sum:ℝ)*r.denom ≤
-        192 * (2*((r.c:ℝ) - valAt r (mulRow r r.p) i)) +
-        (-12*(r.t:ℝ) - 2*r.p.sum*(Trace.get (image r q) i.val:ℝ)) := by
-      unfold valAt readAt Trace.get image
-      have ee := (Int.cast_le (R:=ℝ)).mpr f.2
-      simp only [Int.cast_add,Int.cast_mul,Int.cast_neg,Int.cast_sub,Int.cast_ofNat,Int.cast_natCast] at ee
-      exact ee
-    rw [← eg,← ev] at ea
-    have h16 : 17 ≤ 16*g + v := by
-      apply (mul_le_mul_iff_right₀ hd).mp
-      unfold den at *
-      linarith only [ea]
-    exact h16.trans (add_le_add (mul_le_mul_of_nonneg_right hm (support_ineq h hw hc i)) le_rfl)
-  next a =>
-    unfold readAt at a
-    simp only [a,↓reduceIte] at f
-    simp only [Bool.and_eq_true,beq_iff_eq] at f
-    constructor
-    · apply mul_left_cancel₀ hd.ne'
-      rw [mul_zero,eg]
-      unfold valAt readAt
-      exact_mod_cast f.1
-    apply mul_left_cancel₀ (show 12 * den r ≠ 0 by positivity)
-    rw [mul_zero,ev]
-    unfold Trace.get image
-    have ee := congrArg (fun x : ℤ => (x : ℝ)) f.2
-    simp only [Int.cast_zero,Int.cast_mul,Int.cast_neg,Int.cast_sub,Int.cast_ofNat,Int.cast_natCast] at ee
-    exact ee
-variable {x : E r → ℝ} {m : ℝ}
-omit hw in
-theorem centered (hs : ∑ i, x i = m) : ∑ i, residual r q m x i = 0 := by
-  have ez : ∑ i : E r, Trace.get q i.val = 0 :=
-    (Trace.scale_sum (data hf).1).symm.trans (data hf).2.1
-  simp only [residual,shift,Finset.sum_sub_distrib,hs,← Finset.mul_sum,(simplex h).2,
-    ← Finset.sum_div,← Int.cast_sum,ez,Int.cast_zero,mul_one,sub_self,zero_div]
-theorem expansion (hs : ∑ i, x i = m) :
-    form (table r u) x =
-    m^2 * (r.c / den r) - m * (r.t / den r) - L/12 -
-    (∑ i, drift r u q m i * (x i - valAt r r.b i)) +
-    form (table r u) (residual r q m x) := by
-  let y := residual r q m x
-  have hy : ∑ i, y i = 0 := centered h hf hs
-  have ht : (r.t / den r : ℝ) = Offsets.dot (gap (table r u) (vec r)) (valAt r r.b) := by
-    rw [div_eq_iff (den_pos h).ne',mul_comm,linear_eq h hw (Four.connected hw)]
-  have hl : (r.c / den r : ℝ) = form (table r u) (vec r) := by
-    rw [div_eq_iff (den_pos h).ne',mul_comm,leading_eq h hw (Four.connected hw)]
-  have ez : (fun i => x i - m * vec r i) = fun i => shift r q i + 1 * y i := by
-    funext i
-    dsimp [y,residual]
-    ring
-  have hc : (∑ i, drift r u q m i * (x i - valAt r r.b i)) =
-      m * Offsets.dot (gap (table r u) (vec r)) x -
-      m * (r.t / den r) - 2 * Offsets.dot y (action (table r u) (shift r q)) := by
-    calc
-      _ = ∑ i, (m * (gap (table r u) (vec r) i * x i) -
-          m * (gap (table r u) (vec r) i * valAt r r.b i) + cost r u q i * y i) := by
-        apply Finset.sum_congr rfl
-        intro i _
-        have f := local_cost h hw hf 16 le_rfl i
-        unfold drift
-        split at f
-        next a =>
-          have hv : vec r i = 0 := by simp [vec,valAt,a]
-          have ey : y i = x i - valAt r r.b i := by simp [y,residual,hv,f.1]
-          rw [ey]
-          ring
-        next => rw [f.2]; ring
-      _ = _ := by
-        rw [ht]
-        simp only [cost,sub_mul,Finset.sum_add_distrib,Finset.sum_sub_distrib,← Finset.mul_sum,hy,
-          mul_zero,Offsets.dot,mul_assoc]
-        simp only [mul_comm (action (table r u) (shift r q) _)]
-        ring
-  rw [form_centered (H:=table r u) (symmetric _) (vec r) x _ hs,ez,
-      form_expand (H:=table r u) (symmetric _),energy_shift h hw hf,hl,hc]
-  unfold y
-  ring
-def Pinned (r : Row) (z : List ℕ) : Prop :=
-  ∀ i : E r, readAt r.p i.val = 0 → readAt z i.val = readAt r.b i.val
-theorem penalty {n : ℕ} {l : E r → ℤ} (hn : 16 ≤ n) (ha : admissible (RowBounds.B r) n l)
-    (hp : ¬ Pinned r (RowList.pack r l)) :
-    form (table r u) (liftInt l) ≤ (n:ℝ)^2 * (r.c / den r) - n * (r.t / den r) - L/12 - 17 := by
-  have hm : (16:ℝ) ≤ n := by exact_mod_cast hn
-  have hs : ∑ i, (liftInt l i : ℝ) = n := by
-    rw [show (liftInt l : E r → ℝ) = fun i => (l i : ℝ) from rfl,← Int.cast_sum,ha.1,Int.cast_natCast]
-  have hy := centered h hf hs
-  have hcurv := row_curvature hw (Four.connected hw) _ hy
-  have hn0 : 0 ≤ ∑ i, (residual r q (n:ℝ) (liftInt l) i)^2 :=
-    Finset.sum_nonneg fun _ _ => sq_nonneg _
-  let p := fun i => drift r u q n i * ((liftInt l i : ℝ) - valAt r r.b i)
-  have bounds (i : E r) : (readAt r.b i.val : ℤ) ≤ l i := ha.2 i
-  have nonneg (i : E r) : 0 ≤ p i := by
-    have f := local_cost h hw hf n hm i
-    split at f
-    · apply mul_nonneg ((by norm_num : (0:ℝ) ≤ 17).trans f.2)
-      apply sub_nonneg.mpr
-      unfold liftInt valAt
-      exact_mod_cast bounds i
-    simp [p,drift,f]
-  unfold Pinned at hp
-  push Not at hp
-  obtain ⟨i,hi,hb⟩ := hp
-  rw [RowList.coord] at hb
-  have h1 : (1:ℝ) ≤ liftInt l i - valAt r r.b i := by
-    rw [le_sub_iff_add_le]
-    unfold liftInt valAt
-    exact_mod_cast (show 1 + (readAt r.b i.val:ℤ) ≤ l i by have := bounds i; omega)
-  have h2 := local_cost h hw hf n hm i
-  simp only [hi,↓reduceIte] at h2
-  have hv : 17 ≤ ∑ j, p j := calc
-    _ = (17:ℝ)*1 := by ring
-    _ ≤ p i := mul_le_mul h2.2 h1 zero_le_one (by linarith only [h2.2])
-    _ ≤ _ := Finset.single_le_sum (fun j _ => nonneg j) (Finset.mem_univ i)
-  rw [expansion h hw hf hs]
-  unfold p at hv
-  linarith only [hv,hcurv,hn0]
-def minimaOK (r : Row) (q : List ℤ) (g54 w2 : ℤ) : Bool :=
-  let is := (List.range r.b.length).filter fun i => readAt r.p i == 0
-  let d : ℤ := (r.denom:ℤ)*r.p.sum
-  let gs := is.map fun i => 108*((r.c:ℤ) - readAt (mulRow r r.p) i)
-  let ws := is.map fun i => -12*(r.t:ℤ)-2*r.p.sum*Trace.get (image r q) i
-  gs.all (fun a => g54*d ≤ a) && gs.contains (g54*d) &&
-  ws.all (fun a => 6*w2*d ≤ a) && ws.contains (6*w2*d)
-omit h hw hf in
-theorem inactive_minima :
-    minimaOK row000 [-15,12,12,12,-15,12,12,-15,-15] 189 5 = true ∧
-    minimaOK row001 [-24,12,12,12,-24,-36,12,36] 47 8 = true ∧
-    minimaOK row003 [-54,12,-54,12,36,12,36] 27 18 = true ∧
-    minimaOK row004 [-12,12,-12,12,-12,12,-12,12] 189 4 = true := by
-  decide +kernel
-end Kemeny.Face
-end FaceTheorySource
-noncomputable section RoundingSource
-/-! Integer minimization of the four active residual forms, with inactive lengths fixed. -/
-namespace Kemeny.Rounding
-open Kemeny.Switch
-def balanced (a b : ℕ) : Prop := a ≤ b + 1 ∧ b ≤ a + 1
-def diff (a b : ℕ) : ℚ := ((a : ℚ) - b) ^ 2
-def parity (s : ℕ) : ℚ := (s % 2 : ℕ)
-variable {m a b c d s : ℕ}
-theorem balanced_diff (h : balanced a b) : diff a b = parity (a+b) := by
-  unfold balanced at h
-  unfold diff parity
-  have hr : a = b ∨ a = b + 1 ∨ b = a + 1 := by omega
-  rcases hr with rfl | rfl | rfl
-  · rw [show (a+a)%2 = 0 by omega]
-    simp
-  · rw [show (b+1+b)%2 = 1 by omega]
-    push_cast
-    ring
-  · rw [show (a+(a+1))%2 = 1 by omega]
-    push_cast
-    ring
-theorem far_diff (h : ¬ balanced a b) : 4 ≤ diff a b := by
-  unfold balanced at h
-  unfold diff
-  rcases (show a + 2 ≤ b ∨ b + 2 ≤ a by omega) with ha | hb
-  · have hh : (a : ℚ) + 2 ≤ b := by exact_mod_cast ha
-    nlinarith only [hh, sq_nonneg ((a : ℚ) + 2 - b)]
-  · have hh : (b : ℚ) + 2 ≤ a := by exact_mod_cast hb
-    nlinarith only [hh, sq_nonneg ((b : ℚ) + 2 - a)]
-theorem pair_min (a b : ℕ) :
-    parity (a+b) ≤ diff a b ∧ (diff a b = parity (a+b) ↔ balanced a b) := by
-  by_cases h : balanced a b
-  · simp [balanced_diff h, h]
-  have hp : parity (a+b) ≤ 1 := by unfold parity; exact_mod_cast (show (a+b)%2 ≤ 1 by omega)
-  have hl : parity (a+b) < diff a b := by linarith only [hp, far_diff h]
-  exact ⟨hl.le, iff_of_false hl.ne' h⟩
-def floorF (m : ℕ) : ℕ := 16 * m / 27 - 4
-def target (m : ℕ) : ℚ := 16 * (m : ℚ) / 27 - 4
-def B (m s : ℕ) : ℚ := 9 / 2 * ((s : ℚ) - target m)^2 + 5 / 6 * parity s
-theorem target_eq (hm : 16 ≤ m) :
-    target m = floorF m + ((16 * m % 27 : ℕ) : ℚ) / 27 := by
-  have h : 27 * ((floorF m : ℚ) + 4) + (16 * m % 27 : ℕ) = 16 * (m : ℚ) := by
-    exact_mod_cast (show 27 * (floorF m + 4) + 16 * m % 27 = 16 * m by unfold floorF; omega)
-  unfold target
-  linarith
-theorem two_values (hm : 16 ≤ m) :
-    lossF m = min (B m (floorF m)) (B m (floorF m + 1)) := by
-  unfold lossF localF B parity
-  rw [target_eq hm]
-  unfold floorF
-  push_cast
-  congr 1 <;> ring
-def ceilF (m : ℕ) : ℕ := (16 * m + 26) / 27 - 4
-/-- In the integral case the floor and ceiling coincide. -/
-theorem floor_ceil_min (hm : 16 ≤ m) :
-    lossF m = min (B m (floorF m)) (B m (ceilF m)) := by
-  rw [two_values hm]
-  by_cases h : 16 * m % 27 = 0
-  · have he : ceilF m = floorF m := by unfold ceilF floorF; omega
-    have ht : target m = floorF m := by simp [target_eq hm, h]
-    have hp : parity (floorF m) ≤ 1 := by
-      unfold parity
-      exact_mod_cast (show floorF m % 2 ≤ 1 by omega)
-    have hp' : 0 ≤ parity (floorF m+1) := Nat.cast_nonneg _
-    rw [he, min_self, min_eq_left_iff]
-    unfold B
-    rw [ht, Nat.cast_add, Nat.cast_one, sub_self, add_sub_cancel_left]
-    linarith only [hp, hp']
-  · rw [show ceilF m = floorF m + 1 by unfold ceilF floorF; omega]
-theorem fork_tie (hm : 16 ≤ m) :
-    B m (floorF m) = B m (floorF m + 1) ↔ m % 27 = 1 ∨ m % 27 = 26 := by
-  have h : ∀ r : Fin 27, ∀ b : Fin 2,
-      (9 / 2 * ((r.val : ℚ) / 27)^2 + 5 / 6 * b.val =
-       9 / 2 * (1 - (r.val : ℚ) / 27)^2 + 5 / 6 * ((b.val+1)%2 : ℕ)) ↔
-      (r.val = 16 ∧ b.val = 0) ∨ (r.val = 11 ∧ b.val = 1) := by decide +kernel
-  have hr := h ⟨16*m%27, by omega⟩ ⟨floorF m % 2, by omega⟩
-  simp only [Nat.mod_add_mod] at hr
-  unfold B parity
-  rw [target_eq hm, Nat.cast_add, Nat.cast_one, sub_add_cancel_left,
-      show ∀ x : ℚ, (-x)^2 = x^2 by intro x; ring,
-      show (floorF m : ℚ) + 1 - (floorF m + ((16*m%27 : ℕ) : ℚ)/27) =
-        1 - ((16*m%27 : ℕ) : ℚ)/27 by ring, hr]
-  unfold floorF
-  omega
-theorem outside (h₁ : s ≠ floorF m) (h₂ : s ≠ floorF m + 1) :
-    lossF m < B m s := by
-  have hsq : 1 ≤ ((s : ℚ) - target m)^2 := by
-    rcases (show s + 1 ≤ floorF m ∨ floorF m + 2 ≤ s by omega) with h | h
-    · have hq : 27 * ((s : ℚ) + 1 + 4) ≤ 16 * (m : ℚ) := by
-        exact_mod_cast (show 27 * (s + 1 + 4) ≤ 16*m by unfold floorF at h; omega)
-      have hu : (s : ℚ) + 1 ≤ target m := by unfold target; linarith only [hq]
-      nlinarith only [hu, sq_nonneg ((s : ℚ) + 1 - target m)]
-    · have hq : 16 * (m : ℚ) ≤ 27 * ((s : ℚ) + 3) := by
-        exact_mod_cast (show 16*m ≤ 27 * (s+3) by unfold floorF at h; omega)
-      have hu : target m + 1 ≤ (s : ℚ) := by unfold target; linarith only [hq]
-      nlinarith only [hu, sq_nonneg (target m + 1 - s)]
-  have hp : 0 ≤ parity s := Nat.cast_nonneg _
-  unfold B
-  linarith only [hsq, hp, (lossF_bounds m).2]
-def optimalSum (m s : ℕ) : Prop :=
-  (s = floorF m ∧ B m (floorF m) ≤ B m (floorF m + 1)) ∨
-  (s = floorF m + 1 ∧ B m (floorF m + 1) ≤ B m (floorF m))
-theorem B_min (hm : 16 ≤ m) (s : ℕ) :
-    lossF m ≤ B m s ∧ (B m s = lossF m ↔ optimalSum m s) := by
-  by_cases h₁ : s = floorF m
-  · subst s
-    rw [two_values hm]
-    exact ⟨min_le_left _ _, by simp [optimalSum, eq_comm]⟩
-  by_cases h₂ : s = floorF m + 1
-  · subst s
-    rw [two_values hm]
-    exact ⟨min_le_right _ _, by simp [optimalSum, eq_comm]⟩
-  have h := outside h₁ h₂
-  exact ⟨h.le, iff_of_false h.ne' (by simp [optimalSum, h₁, h₂])⟩
-def fork (m a b : ℕ) : ℚ :=
-  9 / 2 * (((a+b : ℕ) : ℚ) - target m)^2 + 5 / 6 * diff a b
-theorem fork_min (hm : 16 ≤ m) (a b : ℕ) :
-    lossF m ≤ fork m a b ∧
-    (fork m a b = lossF m ↔ balanced a b ∧ optimalSum m (a+b)) := by
-  obtain ⟨h₁,h₂⟩ := B_min hm (a+b)
-  obtain ⟨h₃,h₄⟩ := pair_min a b
-  rw [← h₂, ← h₄]
-  unfold B at *
-  unfold fork
-  exact ⟨by linarith, fun h => ⟨by linarith, by linarith⟩, fun h => by rw [h.1, h.2]⟩
-theorem fork_feasible (hm : 17 ≤ m) (hs : optimalSum m s) :
-    ∃ a b c : ℕ, 3 ≤ a ∧ 3 ≤ b ∧ 3 ≤ c ∧ a+b = s ∧ a+b+c+7 = m ∧ fork m a b = lossF m := by
-  have hb : 6 ≤ s ∧ s + 10 ≤ m := by
-    unfold optimalSum floorF at hs
-    omega
-  refine ⟨s/2, (s+1)/2, m-7-s, by omega, by omega, by omega, by omega, by omega, ?_⟩
-  apply (fork_min (by omega : 16 ≤ m) _ _).2.mpr
-  exact ⟨by unfold balanced; omega, by rwa [show s/2 + (s+1)/2 = s by omega]⟩
-theorem fork_attains (hm : 17 ≤ m) :
-    ∃ a b c : ℕ, 3 ≤ a ∧ 3 ≤ b ∧ 3 ≤ c ∧ a+b+c+7 = m ∧ fork m a b = lossF m := by
-  have h : ∃ s, optimalSum m s := by
-    rcases le_total (B m (floorF m)) (B m (floorF m+1)) with h | h
-    · exact ⟨_, Or.inl ⟨rfl, h⟩⟩
-    · exact ⟨_, Or.inr ⟨rfl, h⟩⟩
-  obtain ⟨s, hs⟩ := h
-  obtain ⟨a,b,c,ha,hb,hc,_,ht,he⟩ := fork_feasible hm hs
-  exact ⟨a,b,c,ha,hb,hc,ht,he⟩
-theorem fork_two_sums (hm : 16 ≤ m) :
-    (∃ s t, optimalSum m s ∧ optimalSum m t ∧ s ≠ t) ↔ m % 27 = 1 ∨ m % 27 = 26 := by
-  rw [← fork_tie hm]
-  constructor
-  · rintro ⟨s,t,hs,ht,hne⟩
-    rcases hs with ⟨hs, h⟩ | ⟨hs, h⟩ <;> rcases ht with ⟨ht,k⟩ | ⟨ht,k⟩
-    · exact (hne (hs.trans ht.symm)).elim
-    · exact le_antisymm h k
-    · exact le_antisymm k h
-    · exact (hne (hs.trans ht.symm)).elim
-  · intro h
-    exact ⟨_, _, Or.inl ⟨rfl,h.le⟩, Or.inr ⟨rfl,h.ge⟩, by omega⟩
-def doubleTree (a b c d : ℕ) : ℚ :=
-  3 / 4 * diff (a+b) (c+d) + 5 / 6 * (diff a b + diff c d)
-theorem tree_parity (hs : a + b + 5 = m) (h : balanced a b) :
-    lossT m = 3 / 4 * diff a b + 5 / 6 * (parity a + parity b) := by
-  rw [balanced_diff h]
-  unfold balanced at h
-  unfold lossT parity
-  rcases (show a = b ∨ a = b+1 ∨ b = a+1 by omega) with he|he|he <;>
-    rcases (show a%2 = 0 ∨ a%2 = 1 by omega) with ha|ha
-  · rw [ha, show b%2=0 by omega, show (a+b)%2=0 by omega, show m%4=1 by omega]
-    decide +kernel
-  · rw [ha, show b%2=1 by omega, show (a+b)%2=0 by omega, show m%4=3 by omega]
-    decide +kernel
-  · rw [ha, show b%2=1 by omega, show (a+b)%2=1 by omega, show m%4=0 by omega]
-    decide +kernel
-  · rw [ha, show b%2=0 by omega, show (a+b)%2=1 by omega, show m%4=2 by omega]
-    decide +kernel
-  · rw [ha, show b%2=1 by omega, show (a+b)%2=1 by omega, show m%4=2 by omega]
-    decide +kernel
-  · rw [ha, show b%2=0 by omega, show (a+b)%2=1 by omega, show m%4=0 by omega]
-    decide +kernel
-theorem tree_min (hs : a+b+(c+d)+5 = m) :
-    lossT m ≤ doubleTree a b c d ∧
-    (doubleTree a b c d = lossT m ↔ balanced (a+b) (c+d) ∧ balanced a b ∧ balanced c d) := by
-  by_cases h : balanced (a+b) (c+d)
-  · obtain ⟨h₁,h₂⟩ := pair_min a b
-    obtain ⟨h₃,h₄⟩ := pair_min c d
-    rw [tree_parity hs h, ← h₂, ← h₄]
-    unfold doubleTree
-    exact ⟨by linarith, fun he => ⟨h,by linarith,by linarith⟩, fun he => by rw [he.2.1,he.2.2]⟩
-  have h₁ : 0 ≤ diff a b := sq_nonneg _
-  have h₂ : 0 ≤ diff c d := sq_nonneg _
-  have hlt : lossT m < doubleTree a b c d := by
-    unfold doubleTree
-    linarith only [far_diff h, (lossT_bounds m).2, h₁, h₂]
-  exact ⟨hlt.le, iff_of_false hlt.ne' (fun he => h he.1)⟩
-theorem tree_attains (hm : 17 ≤ m) :
-    ∃ a b c d : ℕ, 3 ≤ a ∧ 3 ≤ b ∧ 3 ≤ c ∧ 3 ≤ d ∧ a+b+(c+d)+5 = m ∧
-      doubleTree a b c d = lossT m := by
-  let x := (m-5)/2
-  let y := (m-4)/2
-  have ht : x/2 + (x+1)/2 + (y/2+(y+1)/2) + 5 = m := by unfold x y; omega
-  refine ⟨x/2,(x+1)/2,y/2,(y+1)/2,?_,?_,?_,?_,ht,(tree_min ht).2.mpr ?_⟩
-  all_goals try unfold balanced
-  all_goals simp only [x,y]; omega
-def path (a b : ℕ) : ℚ := 3 / 2 * diff a b
-theorem path_min (hs : a+b+9 = m) :
-    lossP m ≤ path a b ∧ (path a b = lossP m ↔ balanced a b) := by
-  obtain ⟨hl,he⟩ := pair_min a b
-  rw [← he]
-  unfold lossP path
-  rw [show m - 9 = a+b by omega]
-  unfold parity at *
-  exact ⟨by linarith, fun h => by linarith, fun h => by rw [h]⟩
-theorem path_attains (hm : 16 ≤ m) :
-    ∃ a b : ℕ, 3 ≤ a ∧ 3 ≤ b ∧ a+b+9 = m ∧ path a b = lossP m := by
-  have ht : (m-9)/2 + (m-8)/2 + 9 = m := by omega
-  exact ⟨_,_,by omega,by omega,ht,(path_min ht).2.mpr (by unfold balanced; omega)⟩
-def excess (q x : ℕ) : ℚ := ((x : ℚ)-q) * ((x : ℚ)-q-1)
-theorem excess_min (q x : ℕ) :
-    0 ≤ excess q x ∧ (excess q x = 0 ↔ q ≤ x ∧ x ≤ q+1) := by
-  unfold excess
-  constructor
-  · rcases (show x ≤ q ∨ q+1 ≤ x by omega) with h|h
-    · have hq : (x : ℚ) ≤ q := by exact_mod_cast h
-      exact mul_nonneg_of_nonpos_of_nonpos (by linarith) (by linarith)
-    · have hq : (q : ℚ)+1 ≤ x := by exact_mod_cast h
-      exact mul_nonneg (by linarith) (by linarith)
-  · rw [mul_eq_zero]
-    have h₀ : (x : ℚ) - q = 0 ↔ x = q := by rw [sub_eq_zero]; exact_mod_cast Iff.rfl
-    have h₁ : (x : ℚ) - q - 1 = 0 ↔ x = q+1 := by
-      rw [sub_eq_zero, sub_eq_iff_eq_add']
-      exact_mod_cast Iff.rfl
-    rw [h₀,h₁]
-    omega
-def star (m a b c d : ℕ) : ℚ :=
-  let t := ((m : ℚ)-4)/4
-  2 * (((a : ℚ)-t)^2 + ((b : ℚ)-t)^2 + ((c : ℚ)-t)^2 + ((d : ℚ)-t)^2)
-theorem star_min (hs : a+b+c+d+4 = m) :
-    let q := (m-4)/4
-    lossS m ≤ star m a b c d ∧
-    (star m a b c d = lossS m ↔
-      (q ≤ a ∧ a ≤ q+1) ∧ (q ≤ b ∧ b ≤ q+1) ∧ (q ≤ c ∧ c ≤ q+1) ∧ (q ≤ d ∧ d ≤ q+1)) := by
-  intro q
-  have hsum : (a : ℚ)+b+c+d+4 = m := by exact_mod_cast hs
-  have hr : ((m%4 : ℕ) : ℚ) = (m : ℚ) - 4 - 4*q := by
-    rw [eq_sub_iff_add_eq, eq_sub_iff_add_eq]
-    exact_mod_cast (show m%4 + 4*q + 4 = m by unfold q; omega)
-  have hid : star m a b c d = lossS m +
-      2 * (excess q a + excess q b + excess q c + excess q d) := by
-    unfold star lossS excess
-    dsimp
-    rw [hr, ← hsum]
-    ring
-  obtain ⟨ha,ea⟩ := excess_min q a
-  obtain ⟨hb,eb⟩ := excess_min q b
-  obtain ⟨hc,ec⟩ := excess_min q c
-  obtain ⟨hd,ed⟩ := excess_min q d
-  rw [← ea, ← eb, ← ec, ← ed]
-  refine ⟨by linarith, fun h => ⟨by linarith, by linarith, by linarith, by linarith⟩, ?_⟩
-  rintro ⟨h₁,h₂,h₃,h₄⟩
-  linarith
-theorem star_attains (hm : 16 ≤ m) :
-    ∃ a b c d : ℕ, 3 ≤ a ∧ 3 ≤ b ∧ 3 ≤ c ∧ 3 ≤ d ∧ a+b+c+d+4 = m ∧
-      star m a b c d = lossS m := by
-  have ht : (m-4)/4 + (m-3)/4 + (m-2)/4 + (m-1)/4 + 4 = m := by omega
-  exact ⟨_,_,_,_,by omega,by omega,by omega,by omega,ht,(star_min ht).2.mpr (by omega)⟩
-end Kemeny.Rounding
-end RoundingSource
-noncomputable section FourFormsSource
-namespace Kemeny.FourOpt
-open Four Bounds Face RowList Offsets RowBounds Switch Rounding
-set_option maxHeartbeats 2000000
-set_option maxRecDepth 4096
-variable {u : Witness} {m : ℕ} {x : List ℕ}
-def goodS (m : ℕ) (x : List ℕ) : Prop :=
-  let q := (m-4)/4
-  ∃ a b c d : ℕ, x = [a,1,b,1,c,1,d,1] ∧ a+b+c+d+4 = m ∧ (q ≤ a ∧ a ≤ q+1) ∧ (q ≤ b ∧ b ≤ q+1) ∧ (q ≤ c ∧ c ≤ q+1) ∧ (q ≤ d ∧ d ≤ q+1)
-theorem breakS (h : covers row004.b x) (hs : x.sum = m) (hp : Pinned row004 x) :
-    ∃ a b c d : ℕ, x = [a,1,b,1,c,1,d,1] ∧ a+b+c+d+4 = m := by
-  have hn : x.length = 8 := h.1
-  obtain _|⟨a,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x1,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨b,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x3,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨c,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x5,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨d,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x7,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨z,x⟩ := x <;> [skip; simp at hn]
-  have h1 : x1 = 1 := hp ⟨1,by decide⟩ rfl
-  have h3 : x3 = 1 := hp ⟨3,by decide⟩ rfl
-  have h5 : x5 = 1 := hp ⟨5,by decide⟩ rfl
-  have h7 : x7 = 1 := hp ⟨7,by decide⟩ rfl
-  subst x1 x3 x5 x7
-  refine ⟨a,b,c,d,rfl,?_⟩
-  simp only [List.sum_cons,List.sum_nil] at hs
-  omega
-theorem evalS {l : E row004 → ℤ} (hw : checkMatrix row004 u = true)
-    (hl : admissible (RowBounds.B row004) m l) {a b c d : ℕ}
-    (hx : pack row004 l = [a,1,b,1,c,1,d,1]) (hs : a+b+c+d+4 = m) :
-    form (table row004 u) (liftInt l) =
-      ((S m + lossS m - star m a b c d : ℚ) : ℝ) := by
-  have he := RowList.scaled row004_ok hw hl
-  rw [hx] at he
-  apply mul_left_cancel₀ (show (row004.denom:ℝ) ≠ 0 by norm_num [row004])
-  rw [he,← hs]
-  simp only [S,sub_add_cancel,Rounding.star,row004,quad,mulRow,Bounds.dot,
-    List.map_cons,List.map_nil,List.zipWith_cons_cons,List.zipWith_nil_left,List.sum_cons,List.sum_nil]
-  push_cast
-  ring
-theorem legalS {a b c d : ℕ} (ha : 3 ≤ a) (hb : 3 ≤ b) (hc : 3 ≤ c) (hd : 3 ≤ d)
-    (hs : a+b+c+d+4 = m) :
-    admissible (RowBounds.B row004) m (unpack row004 [a,1,b,1,c,1,d,1]) := by
-  rw [legal_iff (r:=row004) [a,1,b,1,c,1,d,1] rfl]
-  simp only [row004,covers_cons,List.sum_cons,List.sum_nil]
-  have he : covers [] [] := by simp [covers]
-  simp only [he,and_true]
-  omega
-def goodP (m : ℕ) (x : List ℕ) : Prop :=
-  ∃ a b : ℕ, x = [a,1,b,1,3,1,3] ∧ a+b+9 = m ∧ balanced a b
-theorem breakP (h : covers row003.b x) (hs : x.sum = m) (hp : Pinned row003 x) :
-    ∃ a b : ℕ, x = [a,1,b,1,3,1,3] ∧ a+b+9 = m := by
-  have hn : x.length = 7 := h.1
-  obtain _|⟨a,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x1,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨b,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x3,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x4,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x5,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x6,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨z,x⟩ := x <;> [skip; simp at hn]
-  have h1 : x1 = 1 := hp ⟨1,by decide⟩ rfl
-  have h3 : x3 = 1 := hp ⟨3,by decide⟩ rfl
-  have h4 : x4 = 3 := hp ⟨4,by decide⟩ rfl
-  have h5 : x5 = 1 := hp ⟨5,by decide⟩ rfl
-  have h6 : x6 = 3 := hp ⟨6,by decide⟩ rfl
-  subst x1 x3 x4 x5 x6
-  refine ⟨a,b,rfl,?_⟩
-  simp only [List.sum_cons,List.sum_nil] at hs
-  omega
-theorem evalP {l : E row003 → ℤ} (hw : checkMatrix row003 u = true)
-    (hl : admissible (RowBounds.B row003) m l) {a b : ℕ}
-    (hx : pack row003 l = [a,1,b,1,3,1,3]) (hs : a+b+9 = m) :
-    form (table row003 u) (liftInt l) =
-      ((P m + lossP m - path a b : ℚ) : ℝ) := by
-  have he := RowList.scaled row003_ok hw hl
-  rw [hx] at he
-  apply mul_left_cancel₀ (show (row003.denom:ℝ) ≠ 0 by norm_num [row003])
-  rw [he,← hs]
-  simp only [P,sub_add_cancel,path,diff,row003,quad,mulRow,Bounds.dot,
-    List.map_cons,List.map_nil,List.zipWith_cons_cons,List.zipWith_nil_left,List.sum_cons,List.sum_nil]
-  push_cast
-  ring
-theorem legalP {a b : ℕ} (ha : 3 ≤ a) (hb : 3 ≤ b)
-    (hs : a+b+9 = m) :
-    admissible (RowBounds.B row003) m (unpack row003 [a,1,b,1,3,1,3]) := by
-  rw [legal_iff (r:=row003) [a,1,b,1,3,1,3] rfl]
-  simp only [row003,covers_cons,List.sum_cons,List.sum_nil]
-  have he : covers [] [] := by simp [covers]
-  simp only [he,and_true]
-  omega
-def goodF (m : ℕ) (x : List ℕ) : Prop :=
-  ∃ a b c : ℕ, x = [a,1,1,1,b,c,1,3] ∧ a+b+c+7 = m ∧ balanced a b ∧ optimalSum m (a+b)
-theorem breakF (h : covers row001.b x) (hs : x.sum = m) (hp : Pinned row001 x) :
-    ∃ a b c : ℕ, x = [a,1,1,1,b,c,1,3] ∧ a+b+c+7 = m := by
-  have hn : x.length = 8 := h.1
-  obtain _|⟨a,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x1,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x2,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x3,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨b,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨c,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x6,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x7,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨z,x⟩ := x <;> [skip; simp at hn]
-  have h1 : x1 = 1 := hp ⟨1,by decide⟩ rfl
-  have h2 : x2 = 1 := hp ⟨2,by decide⟩ rfl
-  have h3 : x3 = 1 := hp ⟨3,by decide⟩ rfl
-  have h6 : x6 = 1 := hp ⟨6,by decide⟩ rfl
-  have h7 : x7 = 3 := hp ⟨7,by decide⟩ rfl
-  subst x1 x2 x3 x6 x7
-  refine ⟨a,b,c,rfl,?_⟩
-  simp only [List.sum_cons,List.sum_nil] at hs
-  omega
-theorem evalF {l : E row001 → ℤ} (hw : checkMatrix row001 u = true)
-    (hl : admissible (RowBounds.B row001) m l) {a b c : ℕ}
-    (hx : pack row001 l = [a,1,1,1,b,c,1,3]) (hs : a+b+c+7 = m) :
-    form (table row001 u) (liftInt l) =
-      ((F m + lossF m - fork m a b : ℚ) : ℝ) := by
-  have he := RowList.scaled row001_ok hw hl
-  rw [hx] at he
-  apply mul_left_cancel₀ (show (row001.denom:ℝ) ≠ 0 by norm_num [row001])
-  rw [he,← hs]
-  simp only [F,sub_add_cancel,fork,target,diff,row001,quad,mulRow,Bounds.dot,
-    List.map_cons,List.map_nil,List.zipWith_cons_cons,List.zipWith_nil_left,List.sum_cons,List.sum_nil]
-  push_cast
-  ring
-theorem legalF {a b c : ℕ} (ha : 3 ≤ a) (hb : 3 ≤ b) (hc : 3 ≤ c)
-    (hs : a+b+c+7 = m) :
-    admissible (RowBounds.B row001) m (unpack row001 [a,1,1,1,b,c,1,3]) := by
-  rw [legal_iff (r:=row001) [a,1,1,1,b,c,1,3] rfl]
-  simp only [row001,covers_cons,List.sum_cons,List.sum_nil]
-  have he : covers [] [] := by simp [covers]
-  simp only [he,and_true]
-  omega
-def goodT (m : ℕ) (x : List ℕ) : Prop :=
-  ∃ a b c d : ℕ, x = [a,1,1,1,b,1,1,c,d] ∧ a+b+(c+d)+5 = m ∧ balanced (a+b) (c+d) ∧ balanced a b ∧ balanced c d
-theorem breakT (h : covers row000.b x) (hs : x.sum = m) (hp : Pinned row000 x) :
-    ∃ a b c d : ℕ, x = [a,1,1,1,b,1,1,c,d] ∧ a+b+(c+d)+5 = m := by
-  have hn : x.length = 9 := h.1
-  obtain _|⟨a,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x1,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x2,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x3,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨b,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x5,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨x6,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨c,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨d,x⟩ := x <;> [simp at hn; skip]
-  obtain _|⟨z,x⟩ := x <;> [skip; simp at hn]
-  have h1 : x1 = 1 := hp ⟨1,by decide⟩ rfl
-  have h2 : x2 = 1 := hp ⟨2,by decide⟩ rfl
-  have h3 : x3 = 1 := hp ⟨3,by decide⟩ rfl
-  have h5 : x5 = 1 := hp ⟨5,by decide⟩ rfl
-  have h6 : x6 = 1 := hp ⟨6,by decide⟩ rfl
-  subst x1 x2 x3 x5 x6
-  refine ⟨a,b,c,d,rfl,?_⟩
-  simp only [List.sum_cons,List.sum_nil] at hs
-  omega
-theorem evalT {l : E row000 → ℤ} (hw : checkMatrix row000 u = true)
-    (hl : admissible (RowBounds.B row000) m l) {a b c d : ℕ}
-    (hx : pack row000 l = [a,1,1,1,b,1,1,c,d]) (hs : a+b+(c+d)+5 = m) :
-    form (table row000 u) (liftInt l) =
-      ((T m + lossT m - doubleTree a b c d : ℚ) : ℝ) := by
-  have he := RowList.scaled row000_ok hw hl
-  rw [hx] at he
-  apply mul_left_cancel₀ (show (row000.denom:ℝ) ≠ 0 by norm_num [row000])
-  rw [he,← hs]
-  simp only [T,sub_add_cancel,doubleTree,diff,row000,quad,mulRow,Bounds.dot,
-    List.map_cons,List.map_nil,List.zipWith_cons_cons,List.zipWith_nil_left,List.sum_cons,List.sum_nil]
-  push_cast
-  ring
-theorem legalT {a b c d : ℕ} (ha : 3 ≤ a) (hb : 3 ≤ b) (hc : 3 ≤ c) (hd : 3 ≤ d)
-    (hs : a+b+(c+d)+5 = m) :
-    admissible (RowBounds.B row000) m (unpack row000 [a,1,1,1,b,1,1,c,d]) := by
-  rw [legal_iff (r:=row000) [a,1,1,1,b,1,1,c,d] rfl]
-  simp only [row000,covers_cons,List.sum_cons,List.sum_nil]
-  have he : covers [] [] := by simp [covers]
-  simp only [he,and_true]
-  omega
-end Kemeny.FourOpt
-end FourFormsSource
-noncomputable section FourOptSource
-namespace Kemeny.FourOpt
-open Four Bounds Face RowList Offsets RowBounds Switch Rounding
-set_option maxHeartbeats 2000000
-set_option maxRecDepth 4096
-variable {u : Witness} {m : ℕ} {x : List ℕ}
-theorem boundS (hw : checkMatrix row004 u = true) {l : E row004 → ℤ}
-    (hl : admissible (RowBounds.B row004) m l) (hm : 16 ≤ m) :
-    form (table row004 u) (liftInt l) ≤ (S m : ℝ) ∧
-    (form (table row004 u) (liftInt l) = (S m : ℝ) ↔ goodS m (pack row004 l)) := by
-  have eq : goodS m (pack row004 l) → form (table row004 u) (liftInt l) = (S m : ℝ) := by
-    rintro ⟨a,b,c,d,hx,hs,hb⟩
-    rw [evalS hw hl hx hs,(star_min hs).2.mpr hb,add_sub_cancel_right]
-  by_cases hp : Pinned row004 (pack row004 l)
-  · obtain ⟨ht,hy⟩ := RowList.feasible hw hl
-    obtain ⟨a,b,c,d,hx,hs⟩ := breakS ht hy hp
-    obtain ⟨hn,he⟩ := star_min hs
-    refine ⟨?_,?_,eq⟩
-    · rw [evalS hw hl hx hs]
-      exact_mod_cast (show S m + lossS m - star m a b c d ≤ S m by linarith only [hn])
-    intro ht
-    rw [evalS hw hl hx hs,Rat.cast_inj] at ht
-    exact ⟨a,b,c,d,hx,hs,he.mp (by linarith only [ht])⟩
-  have lt : form (table row004 u) (liftInt l) < (S m : ℝ) := by
-    apply lt_of_le_of_lt (penalty row004_ok hw stationary_faces.2.2.2 hm hl hp)
-    have hu : (lossS m : ℝ) ≤ 2 := by exact_mod_cast (lossS_bounds m).2
-    unfold S
-    push_cast
-    norm_num [den,row004]
-    linarith only [hu]
-  exact ⟨lt.le,fun he => (lt.ne he).elim,eq⟩
-theorem attainS (hm : 16 ≤ m) :
-    ∃ l, admissible (RowBounds.B row004) m l ∧ goodS m (pack row004 l) := by
-  obtain ⟨a,b,c,d,ha,hb,hc,hd,hs,he⟩ := star_attains hm
-  refine ⟨_,legalS ha hb hc hd hs,?_⟩
-  rw [RowList.recover (r:=row004) (x:=[a,1,b,1,c,1,d,1]) rfl]
-  exact ⟨a,b,c,d,rfl,hs,(star_min hs).2.mp he⟩
-theorem boundP (hw : checkMatrix row003 u = true) {l : E row003 → ℤ}
-    (hl : admissible (RowBounds.B row003) m l) (hm : 16 ≤ m) :
-    form (table row003 u) (liftInt l) ≤ (P m : ℝ) ∧
-    (form (table row003 u) (liftInt l) = (P m : ℝ) ↔ goodP m (pack row003 l)) := by
-  have eq : goodP m (pack row003 l) → form (table row003 u) (liftInt l) = (P m : ℝ) := by
-    rintro ⟨a,b,hx,hs,hb⟩
-    rw [evalP hw hl hx hs,(path_min hs).2.mpr hb,add_sub_cancel_right]
-  by_cases hp : Pinned row003 (pack row003 l)
-  · obtain ⟨ht,hy⟩ := RowList.feasible hw hl
-    obtain ⟨a,b,hx,hs⟩ := breakP ht hy hp
-    obtain ⟨hn,he⟩ := path_min hs
-    refine ⟨?_,?_,eq⟩
-    · rw [evalP hw hl hx hs]
-      exact_mod_cast (show P m + lossP m - path a b ≤ P m by linarith only [hn])
-    intro ht
-    rw [evalP hw hl hx hs,Rat.cast_inj] at ht
-    exact ⟨a,b,hx,hs,he.mp (by linarith only [ht])⟩
-  have lt : form (table row003 u) (liftInt l) < (P m : ℝ) := by
-    apply lt_of_le_of_lt (penalty row003_ok hw stationary_faces.2.2.1 hm hl hp)
-    have hu : (lossP m : ℝ) ≤ 3/2 := by
-      have t := (Rat.cast_le (K:=ℝ)).mpr (lossP_bounds m).2
-      push_cast at t
-      exact t
-    unfold P
-    push_cast
-    norm_num [den,row003]
-    linarith only [hu]
-  exact ⟨lt.le,fun he => (lt.ne he).elim,eq⟩
-theorem attainP (hm : 16 ≤ m) :
-    ∃ l, admissible (RowBounds.B row003) m l ∧ goodP m (pack row003 l) := by
-  obtain ⟨a,b,ha,hb,hs,he⟩ := path_attains hm
-  refine ⟨_,legalP ha hb hs,?_⟩
-  rw [RowList.recover (r:=row003) (x:=[a,1,b,1,3,1,3]) rfl]
-  exact ⟨a,b,rfl,hs,(path_min hs).2.mp he⟩
-theorem boundF (hw : checkMatrix row001 u = true) {l : E row001 → ℤ}
-    (hl : admissible (RowBounds.B row001) m l) (hm : 16 ≤ m) :
-    form (table row001 u) (liftInt l) ≤ (F m : ℝ) ∧
-    (form (table row001 u) (liftInt l) = (F m : ℝ) ↔ goodF m (pack row001 l)) := by
-  have eq : goodF m (pack row001 l) → form (table row001 u) (liftInt l) = (F m : ℝ) := by
-    rintro ⟨a,b,c,hx,hs,hb⟩
-    rw [evalF hw hl hx hs,(fork_min hm a b).2.mpr hb,add_sub_cancel_right]
-  by_cases hp : Pinned row001 (pack row001 l)
-  · obtain ⟨ht,hy⟩ := RowList.feasible hw hl
-    obtain ⟨a,b,c,hx,hs⟩ := breakF ht hy hp
-    obtain ⟨hn,he⟩ := fork_min hm a b
-    refine ⟨?_,?_,eq⟩
-    · rw [evalF hw hl hx hs]
-      exact_mod_cast (show F m + lossF m - fork m a b ≤ F m by linarith only [hn])
-    intro ht
-    rw [evalF hw hl hx hs,Rat.cast_inj] at ht
-    exact ⟨a,b,c,hx,hs,he.mp (by linarith only [ht])⟩
-  have lt : form (table row001 u) (liftInt l) < (F m : ℝ) := by
-    apply lt_of_le_of_lt (penalty row001_ok hw stationary_faces.2.1 hm hl hp)
-    have hu : (lossF m : ℝ) ≤ 128/81 := by
-      have t := (Rat.cast_le (K:=ℝ)).mpr (lossF_bounds m).2
-      push_cast at t
-      exact t
-    unfold F
-    push_cast
-    norm_num [den,row001]
-    linarith only [hu]
-  exact ⟨lt.le,fun he => (lt.ne he).elim,eq⟩
-theorem attainF (hm : 17 ≤ m) {s : ℕ} (ho : optimalSum m s) :
-    ∃ l, admissible (RowBounds.B row001) m l ∧ goodF m (pack row001 l) ∧ readAt (pack row001 l) 5 + s + 7 = m := by
-  obtain ⟨a,b,c,ha,hb,hc,ht,hs,he⟩ := fork_feasible hm ho
-  refine ⟨_,legalF ha hb hc hs,?_⟩
-  rw [RowList.recover (r:=row001) (x:=[a,1,1,1,b,c,1,3]) rfl]
-  have hz : 16 ≤ m := by omega
-  refine ⟨?_,show c+s+7=m by omega⟩
-  exact ⟨a,b,c,rfl,hs,(fork_min hz a b).2.mp he⟩
-theorem boundT (hw : checkMatrix row000 u = true) {l : E row000 → ℤ}
-    (hl : admissible (RowBounds.B row000) m l) (hm : 16 ≤ m) :
-    form (table row000 u) (liftInt l) ≤ (T m : ℝ) ∧
-    (form (table row000 u) (liftInt l) = (T m : ℝ) ↔ goodT m (pack row000 l)) := by
-  have eq : goodT m (pack row000 l) → form (table row000 u) (liftInt l) = (T m : ℝ) := by
-    rintro ⟨a,b,c,d,hx,hs,hb⟩
-    rw [evalT hw hl hx hs,(tree_min hs).2.mpr hb,add_sub_cancel_right]
-  by_cases hp : Pinned row000 (pack row000 l)
-  · obtain ⟨ht,hy⟩ := RowList.feasible hw hl
-    obtain ⟨a,b,c,d,hx,hs⟩ := breakT ht hy hp
-    obtain ⟨hn,he⟩ := tree_min hs
-    refine ⟨?_,?_,eq⟩
-    · rw [evalT hw hl hx hs]
-      exact_mod_cast (show T m + lossT m - doubleTree a b c d ≤ T m by linarith only [hn])
-    intro ht
-    rw [evalT hw hl hx hs,Rat.cast_inj] at ht
-    exact ⟨a,b,c,d,hx,hs,he.mp (by linarith only [ht])⟩
-  have lt : form (table row000 u) (liftInt l) < (T m : ℝ) := by
-    apply lt_of_le_of_lt (penalty row000_ok hw stationary_faces.1 hm hl hp)
-    have hu : (lossT m : ℝ) ≤ 5/3 := by
-      have t := (Rat.cast_le (K:=ℝ)).mpr (lossT_bounds m).2
-      push_cast at t
-      exact t
-    unfold T
-    push_cast
-    norm_num [den,row000]
-    linarith only [hu]
-  exact ⟨lt.le,fun he => (lt.ne he).elim,eq⟩
-theorem attainT (hm : 17 ≤ m) :
-    ∃ l, admissible (RowBounds.B row000) m l ∧ goodT m (pack row000 l) := by
-  obtain ⟨a,b,c,d,ha,hb,hc,hd,hs,he⟩ := tree_attains hm
-  refine ⟨_,legalT ha hb hc hd hs,?_⟩
-  rw [RowList.recover (r:=row000) (x:=[a,1,1,1,b,1,1,c,d]) rfl]
-  exact ⟨a,b,c,d,rfl,hs,(tree_min hs).2.mp he⟩
-end Kemeny.FourOpt
-end FourOptSource
-noncomputable section FourRivalsSource
-namespace Kemeny.FourOpt
-open Four Bounds RowList Offsets RowBounds Switch
-set_option maxHeartbeats 2000000
-set_option maxRecDepth 4096
-variable {u : Witness} {m : ℕ} {x : List ℕ}
-variable {r : Row} {l : E r → ℤ}
-theorem ceilings (h : check r = true) (hw : checkMatrix r u = true)
-    (hl : admissible (B r) m l) :
-    form (table r u) (liftInt l) ≤
-      (((r.c : ℚ)/(r.denom*r.p.sum)*(m:ℚ)^2 - r.t/(r.denom*r.p.sum)*m : ℚ) : ℝ) := by
-  have hs : ∑ i, (liftInt l i:ℝ) = m := by
-    unfold liftInt
-    rw [← Int.cast_sum,hl.1,Int.cast_natCast]
-  have ge : ∀ i, valAt r r.b i ≤ (liftInt l i:ℝ) := by
-    intro i
-    unfold valAt liftInt
-    exact_mod_cast (show (readAt r.b i.val:ℤ) ≤ l i from hl.2 i)
-  have ht := bounded h hw (Four.connected hw) hs ge
-  apply (mul_le_mul_iff_right₀ (den_pos h)).mp
-  apply ht.trans_eq
-  simp only [Rat.cast_sub,Rat.cast_mul,Rat.cast_div,Rat.cast_pow,Rat.cast_natCast]
-  have hd : (r.denom:ℝ) * r.p.sum ≠ 0 := (den_pos h).ne'
-  unfold den
-  rw [mul_sub,← mul_assoc,← mul_assoc _ (_ / _) (m:ℝ),
-      mul_div_cancel₀ _ hd,mul_div_cancel₀ _ hd]
-  ring
-theorem exclude (h : check r = true) (hw : checkMatrix r u = true)
-    (hl : admissible (B r) m l) (hm : 16 ≤ m)
-    (nt : r.tag ≠ row000.tag) (nf : r.tag ≠ row001.tag)
-    (np : r.tag ≠ row003.tag) (ns : r.tag ≠ row004.tag) :
-    form (table r u) (liftInt l) < (best m : ℝ) := by
-  have hk := ceilings h hw hl
-  have hd : 0 < (r.denom:ℚ)*r.p.sum :=
-    mul_pos (by exact_mod_cast (shape h).1) (by exact_mod_cast (shape h).2.1)
-  simp only [check,Bool.and_eq_true] at h
-  have cap := h.1.2
-  simp only [row000,row001,row003,row004] at nt nf np ns
-  simp only [top,beq_iff_eq,nt,nf,np,ns,↓reduceIte] at cap
-  apply lt_of_le_of_lt hk
-  rw [Rat.cast_lt]
-  split at cap
-  · simp only [Bool.and_eq_true,beq_iff_eq] at cap
-    have hc : (r.c:ℚ)/(r.denom*r.p.sum) = 533/81 := by
-      rw [div_eq_iff hd.ne']
-      have eq : 81*(r.c:ℚ) = 533*(r.denom*r.p.sum) := by exact_mod_cast cap.1
-      linarith only [eq]
-    have ht : (r.t:ℚ)/(r.denom*r.p.sum) = 56/3 := by
-      rw [div_eq_iff hd.ne']
-      have eq : 3*(r.t:ℚ) = 56*(r.denom*r.p.sum) := by exact_mod_cast cap.2
-      linarith only [eq]
-    rw [hc,ht]
-    apply lt_of_eq_of_lt _ ((discardE hm).trans_le (show max (S m) (F m) ≤ best m from
-      max_le_max (le_max_left _ _) (le_max_left _ _)))
-    ring
-  simp only [Bool.and_eq_true,decide_eq_true_eq] at cap
-  apply lt_of_lt_of_le _ (show S m ≤ best m from (le_max_left _ (P m)).trans (le_max_left _ _))
-  apply discard106 hm
-  · rw [div_le_iff₀ hd]
-    have lt : 2*(r.c:ℚ) ≤ 13*(r.denom*r.p.sum) := by exact_mod_cast cap.1
-    linarith only [lt]
-  rw [← mul_div_assoc,← sub_div,div_le_iff₀ hd]
-  have lt : 32*(r.c:ℚ) ≤ 179*(r.denom*r.p.sum) + 2*r.t := by exact_mod_cast cap.2
-  linarith only [lt]
-def U (m : ℕ) : ℚ := 13*(m:ℚ)^2/162-25*m/6+44
-def V (m : ℕ) : ℚ := (m:ℚ)*(m-540)/324+95/4
-theorem differences (m : ℕ) :
-    P m - S m = 2*(m:ℚ)-141/2 + lossS m - lossP m ∧
-    F m - P m = U m + lossP m - lossF m ∧
-    T m - F m = V m + lossF m - lossT m := by
-  unfold S P F T U V
-  constructor
-  · ring
-  constructor <;> ring
-theorem reversal_table :
-    U 16 = -172/81 ∧ U 36 = -2 ∧ U 37 = -25/81 ∧ lossP 37 = 0 ∧
-    U 38 = 125/81 ∧ lossP 38 = 3/2 ∧ U 39 = 32/9 ∧
-    V 16 = -689/324 ∧ V 524 = -689/324 ∧ V 525 = -5/9 ∧ V 526 = 331/324 ∧
-    lossF 525 = 8/9 ∧ lossF 526 = 32/81 ∧ lossT 525 = 0 ∧ lossT 526 = 19/12 ∧
-    V 527 = 211/81 := by decide +kernel
-theorem windows (hm : 16 ≤ m) :
-    (m ≤ 36 → U m ≤ -2) ∧ (39 ≤ m → 32/9 ≤ U m ∧ U m < U (m+1)) ∧
-    (m ≤ 524 → V m ≤ -689/324) ∧ (527 ≤ m → 211/81 ≤ V m ∧ V m < V (m+1)) := by
-  have h : (16:ℚ) ≤ m := by exact_mod_cast hm
-  unfold U V
-  push_cast
-  refine ⟨fun h1 => ?_,fun h2 => ?_,fun h3 => ?_,fun h4 => ?_⟩
-  · have g : (m:ℚ) ≤ 36 := by exact_mod_cast h1
-    nlinarith only [h,g,mul_nonneg (sub_nonneg.mpr h) (sub_nonneg.mpr g)]
-  · have g : (39:ℚ) ≤ m := by exact_mod_cast h2
-    constructor <;> nlinarith only [g,sq_nonneg ((m:ℚ)-39)]
-  · have g : (m:ℚ) ≤ 524 := by exact_mod_cast h3
-    nlinarith only [mul_nonneg (sub_nonneg.mpr h) (sub_nonneg.mpr g)]
-  have g : (527:ℚ) ≤ m := by exact_mod_cast h4
-  constructor <;> nlinarith only [g,sq_nonneg ((m:ℚ)-527)]
-end Kemeny.FourOpt
-end FourRivalsSource
-noncomputable section RowIsoSource
-namespace Kemeny.RowIso
-open Four Bounds CoreCode Strand GraphK Doubling
-variable {r s : Row} {u v : Witness}
-def Same (r : Row) (u : Witness) (s : Row) (v : Witness) (x : E r → ℤ) (y : E s → ℤ) :=
-  ∃ φ : Iso (model r u) (model s v), ∀ a, x a.1 = y (φ.toDart a).1
-theorem classes {D V F W : Type} [Fintype D] [Fintype F] [DecidableEq V] [DecidableEq W]
-    {G : DartGraph D V} {H : DartGraph F W} {hd : MinTwo G} {he : MinTwo H}
-    (p : Iso (model r u) (core hd)) (q : Iso (model s v) (core he))
-    (hg : G.Connected) (hh : H.Connected) (e : E r) :
-    Nonempty (Iso G H) ↔ Same r u s v (lengths p) (lengths q) := by
-  rw [classify (hd:=hd) (he:=he) hg hh (p.toDart (e,false))]
-  constructor
-  · rintro ⟨ψ,hψ⟩
-    let θ := join (join p ψ) (invert q)
-    refine ⟨θ,fun i => ?_⟩
-    have h := dart_length q (fun _ => rfl) (θ.toDart i)
-    have eq : q.toDart (θ.toDart i) = ψ.toDart (p.toDart i) := q.toDart.apply_symm_apply _
-    rw [eq,hψ] at h
-    have hp := dart_length p (fun _ => rfl) i
-    have := length_pos p i.1
-    have := length_pos q (θ.toDart i).1
-    omega
-  rintro ⟨θ,hθ⟩
-  refine ⟨join (join (invert p) θ) q,?_⟩
-  intro a
-  obtain ⟨x,rfl⟩ := p.toDart.surjective a
-  change depth he (q.toDart (θ.toDart (p.toDart.symm (p.toDart x)))) = _
-  rw [Equiv.symm_apply_apply]
-  have ht := dart_length q (fun _ => rfl) (θ.toDart x)
-  have hs := dart_length p (fun _ => rfl) x
-  rw [hθ x] at hs
-  exact Nat.add_right_cancel (ht.symm.trans hs)
-end Kemeny.RowIso
-end RowIsoSource
-noncomputable section DartPermSource
-namespace Kemeny.DartPerm
-open Bounds Four RowIso RowList Doubling Strand
-variable {r s : Row} {u v : Witness}
-def valid (t p : List ℕ) : Bool :=
-  p.length == t.length && decide p.Nodup &&
-    (List.range t.length).all fun i =>
-      readAt p i < t.length &&
-      readAt p (Bounds.rev i) == Bounds.rev (readAt p i) &&
-      (List.range t.length).all fun j =>
-        (readAt t i == readAt t j) == (readAt t (readAt p i) == readAt t (readAt p j))
-def preserves (t p x y : List ℕ) : Bool :=
-  (List.range t.length).all fun i => readAt x (i/2) == readAt y (readAt p i/2)
-theorem half (i : Dart (E r)) : flat i / 2 = i.1.val := by
-  rcases i with ⟨a,b⟩
-  cases b <;> simp [flat]; omega
-theorem lift_perm (hu : checkMatrix r u = true) (hv : checkMatrix s v = true)
-    (ht : u.tails = v.tails) {p : List ℕ} (h : valid u.tails p = true) :
-    ∃ φ : Iso (model r u) (model s v), ∀ a, flat (φ.toDart a) = readAt p (flat a) := by
-  simp only [valid,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq,List.all_eq_true,
-    List.mem_range] at h
-  have f := (sizes hu).2.1
-  have g := (sizes hv).2.1
-  have e : q u = q v := congrArg List.length ht
-  have lt (a : Dart (E r)) : flat a < u.tails.length := flat_lt f a
-  have ex (a : Dart (E r)) : ∃ b : Dart (E s), flat b = readAt p (flat a) :=
-    flat_onto g _ (by rw [← e];exact (h.2 _ (lt a)).1.1)
-  choose τ hτ using ex
-  have bij : Function.Bijective τ := by
-    rw [Fintype.bijective_iff_injective_and_card]
-    refine ⟨?_,(dimension hu).trans (e.trans (dimension hv).symm)⟩
-    intro a b hab
-    have he := (hτ a).symm.trans (by rw [hab,hτ])
-    have il : ∀ i : Dart (E r), flat i < p.length := fun i => h.1.1.symm ▸ lt i
-    rw [readAt,readAt,List.getElem?_eq_getElem (il a),List.getElem?_eq_getElem (il b),
-      Option.getD_some,Option.getD_some] at he
-    exact flat_inj (h.1.2.getElem_inj_iff.mp he)
-  refine ⟨⟨Equiv.ofBijective τ bij,?_,?_⟩,hτ⟩
-  · intro i
-    change τ _ = (model s v).rev (τ i)
-    apply flat_inj
-    rw [hτ,Four.flip,Four.flip,hτ]
-    exact (h.2 _ (lt i)).1.2
-  · intro i j
-    change readAt u.tails (flat i) = readAt u.tails (flat j) ↔
-      readAt v.tails (flat (τ i)) = readAt v.tails (flat (τ j))
-    rw [← ht,hτ,hτ]
-    have z := (h.2 _ (lt i)).2 _ (lt j)
-    exact (beq_iff_eq.symm.trans ((iff_of_eq (congrArg (· = true) z)).trans beq_iff_eq))
-theorem identifies (hu : checkMatrix r u = true) (hv : checkMatrix s v = true)
-    (ht : u.tails = v.tails) {p x y : List ℕ} (h : valid u.tails p = true)
-    (he : preserves u.tails p x y = true) :
-    Same r u s v (unpack r x) (unpack s y) := by
-  obtain ⟨φ,hφ⟩ := lift_perm hu hv ht h
-  refine ⟨φ,fun i => ?_⟩
-  have a := List.all_eq_true.mp he (flat i) (List.mem_range.mpr (flat_lt (sizes hu).2.1 i))
-  rw [← hφ,half,half,beq_iff_eq] at a
-  exact congrArg Nat.cast a
-end Kemeny.DartPerm
-end DartPermSource
-noncomputable section FourPermSource
-namespace Kemeny.FourOpt
-open Four Bounds RowList Rounding DartPerm RowIso
-variable {u v : Witness} {m : ℕ} {x y : List ℕ}
-set_option maxHeartbeats 2000000
-set_option maxRecDepth 4096
-def tailsS : List ℕ := [0,0,0,4,1,1,1,4,2,2,2,4,3,3,3,4]
-private theorem permS_0 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [a,1,b,1,c,1,d,1]) := by
-  apply identifies (p:=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_18 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [b,1,c,1,d,1,a,1]) := by
-  apply identifies (p:=[12,13,14,15,0,1,2,3,4,5,6,7,8,9,10,11]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_4 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [a,1,c,1,d,1,b,1]) := by
-  apply identifies (p:=[0,1,2,3,12,13,14,15,4,5,6,7,8,9,10,11]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_16 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [c,1,d,1,a,1,b,1]) := by
-  apply identifies (p:=[8,9,10,11,12,13,14,15,0,1,2,3,4,5,6,7]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_1 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [a,1,b,1,d,1,c,1]) := by
-  apply identifies (p:=[0,1,2,3,4,5,6,7,12,13,14,15,8,9,10,11]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_13 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [b,1,d,1,a,1,c,1]) := by
-  apply identifies (p:=[8,9,10,11,0,1,2,3,12,13,14,15,4,5,6,7]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_3 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [a,1,d,1,b,1,c,1]) := by
-  apply identifies (p:=[0,1,2,3,8,9,10,11,12,13,14,15,4,5,6,7]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_9 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [d,1,a,1,b,1,c,1]) := by
-  apply identifies (p:=[4,5,6,7,8,9,10,11,12,13,14,15,0,1,2,3]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_12 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [b,1,c,1,a,1,d,1]) := by
-  apply identifies (p:=[8,9,10,11,0,1,2,3,4,5,6,7,12,13,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_2 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [a,1,c,1,b,1,d,1]) := by
-  apply identifies (p:=[0,1,2,3,8,9,10,11,4,5,6,7,12,13,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_8 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [c,1,a,1,b,1,d,1]) := by
-  apply identifies (p:=[4,5,6,7,8,9,10,11,0,1,2,3,12,13,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permS_6 (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS) (a b c d : ℕ) :
-    Same row004 u row004 u (unpack row004 [a,1,b,1,c,1,d,1]) (unpack row004 [b,1,a,1,c,1,d,1]) := by
-  apply identifies (p:=[4,5,6,7,0,1,2,3,8,9,10,11,12,13,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsS,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-def tailsP : List ℕ := [0,0,0,2,1,1,1,3,2,2,2,3,3,3]
-private theorem permP_0 (hu : checkMatrix row003 u = true) (ht : u.tails = tailsP) (a b : ℕ) :
-    Same row003 u row003 u (unpack row003 [a,1,b,1,3,1,3]) (unpack row003 [a,1,b,1,3,1,3]) := by
-  apply identifies (p:=[0,1,2,3,4,5,6,7,8,9,10,11,12,13]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsP,show List.range 14 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permP_1 (hu : checkMatrix row003 u = true) (ht : u.tails = tailsP) (a b : ℕ) :
-    Same row003 u row003 u (unpack row003 [a,1,b,1,3,1,3]) (unpack row003 [b,1,a,1,3,1,3]) := by
-  apply identifies (p:=[4,5,6,7,0,1,2,3,12,13,11,10,8,9]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsP,show List.range 14 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-def tailsF : List ℕ := [0,0,0,1,1,2,1,4,2,2,3,3,3,4,4,4]
-private theorem permF_0 (hu : checkMatrix row001 u = true) (ht : u.tails = tailsF) (a b c : ℕ) :
-    Same row001 u row001 u (unpack row001 [a,1,1,1,b,c,1,3]) (unpack row001 [a,1,1,1,b,c,1,3]) := by
-  apply identifies (p:=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsF,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permF_1 (hu : checkMatrix row001 u = true) (ht : u.tails = tailsF) (a b c : ℕ) :
-    Same row001 u row001 u (unpack row001 [a,1,1,1,b,c,1,3]) (unpack row001 [b,1,1,1,a,c,1,3]) := by
-  apply identifies (p:=[8,9,5,4,3,2,6,7,0,1,10,11,12,13,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsF,show List.range 16 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-def tailsT : List ℕ := [0,0,0,1,1,2,1,3,2,2,3,4,3,5,4,4,5,5]
-private theorem permT_0 (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT) (a b c d : ℕ) :
-    Same row000 u row000 u (unpack row000 [a,1,1,1,b,1,1,c,d]) (unpack row000 [a,1,1,1,b,1,1,c,d]) := by
-  apply identifies (p:=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsT,show List.range 18 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permT_1 (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT) (a b c d : ℕ) :
-    Same row000 u row000 u (unpack row000 [a,1,1,1,b,1,1,c,d]) (unpack row000 [a,1,1,1,b,1,1,d,c]) := by
-  apply identifies (p:=[0,1,2,3,4,5,6,7,8,9,12,13,10,11,16,17,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsT,show List.range 18 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permT_2 (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT) (a b c d : ℕ) :
-    Same row000 u row000 u (unpack row000 [a,1,1,1,b,1,1,c,d]) (unpack row000 [b,1,1,1,a,1,1,c,d]) := by
-  apply identifies (p:=[8,9,5,4,3,2,6,7,0,1,10,11,12,13,14,15,16,17]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsT,show List.range 18 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permT_3 (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT) (a b c d : ℕ) :
-    Same row000 u row000 u (unpack row000 [a,1,1,1,b,1,1,c,d]) (unpack row000 [b,1,1,1,a,1,1,d,c]) := by
-  apply identifies (p:=[8,9,5,4,3,2,6,7,0,1,12,13,10,11,16,17,14,15]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsT,show List.range 18 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permT_4 (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT) (a b c d : ℕ) :
-    Same row000 u row000 u (unpack row000 [a,1,1,1,b,1,1,c,d]) (unpack row000 [c,1,1,1,d,1,1,a,b]) := by
-  apply identifies (p:=[14,15,11,10,12,13,7,6,16,17,3,2,4,5,0,1,8,9]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsT,show List.range 18 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permT_5 (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT) (a b c d : ℕ) :
-    Same row000 u row000 u (unpack row000 [a,1,1,1,b,1,1,c,d]) (unpack row000 [d,1,1,1,c,1,1,a,b]) := by
-  apply identifies (p:=[14,15,11,10,12,13,7,6,16,17,4,5,3,2,8,9,0,1]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsT,show List.range 18 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permT_6 (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT) (a b c d : ℕ) :
-    Same row000 u row000 u (unpack row000 [a,1,1,1,b,1,1,c,d]) (unpack row000 [c,1,1,1,d,1,1,b,a]) := by
-  apply identifies (p:=[16,17,13,12,10,11,7,6,14,15,3,2,4,5,0,1,8,9]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsT,show List.range 18 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-private theorem permT_7 (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT) (a b c d : ℕ) :
-    Same row000 u row000 u (unpack row000 [a,1,1,1,b,1,1,c,d]) (unpack row000 [d,1,1,1,c,1,1,b,a]) := by
-  apply identifies (p:=[16,17,13,12,10,11,7,6,14,15,4,5,3,2,8,9,0,1]) hu hu rfl
-  · rw [ht]; decide +kernel
-  rw [ht]
-  simp only [preserves,tailsT,show List.range 18 = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17] from rfl,List.length_cons,List.length_nil]
-  norm_num [readAt]
-def normS (m : ℕ) : List ℕ := [(m-4)/4,1,(m-3)/4,1,(m-2)/4,1,(m-1)/4,1]
-theorem normalizeS (hu : checkMatrix row004 u = true) (ht : u.tails = tailsS)
-    (hx : goodS m x) :
-    Same row004 u row004 u (unpack row004 x) (unpack row004 (normS m)) := by
-  obtain ⟨a,b,c,d,rfl,hs,hb⟩ := hx
-  let q := (m-4)/4
-  rcases hb with ⟨h1,h2,h3,h4⟩
-  have ha : a = q ∨ a = q+1 := by unfold q; omega
-  have hb : b = q ∨ b = q+1 := by unfold q; omega
-  have hc : c = q ∨ c = q+1 := by unfold q; omega
-  have hd : d = q ∨ d = q+1 := by unfold q; omega
-  rcases hd with e0|e0 <;>
-    rcases hc with e1|e1 <;>
-      rcases hb with e2|e2 <;>
-        rcases ha with e3|e3
-  · have ey : normS m = [a,1,b,1,c,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_0 hu ht a b c d
-  · have ey : normS m = [b,1,c,1,d,1,a,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_18 hu ht a b c d
-  · have ey : normS m = [a,1,c,1,d,1,b,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_4 hu ht a b c d
-  · have ey : normS m = [c,1,d,1,a,1,b,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_16 hu ht a b c d
-  · have ey : normS m = [a,1,b,1,d,1,c,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_1 hu ht a b c d
-  · have ey : normS m = [b,1,d,1,a,1,c,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_13 hu ht a b c d
-  · have ey : normS m = [a,1,d,1,b,1,c,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_3 hu ht a b c d
-  · have ey : normS m = [d,1,a,1,b,1,c,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_9 hu ht a b c d
-  · have ey : normS m = [a,1,b,1,c,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_0 hu ht a b c d
-  · have ey : normS m = [b,1,c,1,a,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_12 hu ht a b c d
-  · have ey : normS m = [a,1,c,1,b,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_2 hu ht a b c d
-  · have ey : normS m = [c,1,a,1,b,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_8 hu ht a b c d
-  · have ey : normS m = [a,1,b,1,c,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_0 hu ht a b c d
-  · have ey : normS m = [b,1,a,1,c,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_6 hu ht a b c d
-  · have ey : normS m = [a,1,b,1,c,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_0 hu ht a b c d
-  · have ey : normS m = [a,1,b,1,c,1,d,1] := by
-      simp [normS]
-      omega
-    rw [ey]
-    exact permS_0 hu ht a b c d
-def normP (m : ℕ) : List ℕ := [(m-9)/2,1,(m-8)/2,1,3,1,3]
-theorem normalizeP (hu : checkMatrix row003 u = true) (ht : u.tails = tailsP)
-    (hx : goodP m x) :
-    Same row003 u row003 u (unpack row003 x) (unpack row003 (normP m)) := by
-  obtain ⟨a,b,rfl,hs,hb⟩ := hx
-  unfold balanced at hb
-  rcases le_total a b with e0|e0
-  · have ey : normP m = [a,1,b,1,3,1,3] := by
-      simp [normP]
-      omega
-    rw [ey]
-    exact permP_0 hu ht a b
-  · have ey : normP m = [b,1,a,1,3,1,3] := by
-      simp [normP]
-      omega
-    rw [ey]
-    exact permP_1 hu ht a b
-def normF (m s : ℕ) : List ℕ := [(m-7-s)/2,1,1,1,(m-6-s)/2,s,1,3]
-theorem normalizeF (hu : checkMatrix row001 u = true) (ht : u.tails = tailsF)
-    (hx : goodF m x) {s : ℕ} (es : readAt x 5 = s) :
-    Same row001 u row001 u (unpack row001 x) (unpack row001 (normF m s)) := by
-  obtain ⟨a,b,c,rfl,hs,hb⟩ := hx
-  change c = s at es
-  unfold balanced at hb
-  rcases le_total a b with e0|e0
-  · have ey : normF m s = [a,1,1,1,b,c,1,3] := by
-      simp [normF]
-      omega
-    rw [ey]
-    exact permF_0 hu ht a b c
-  · have ey : normF m s = [b,1,1,1,a,c,1,3] := by
-      simp [normF]
-      omega
-    rw [ey]
-    exact permF_1 hu ht a b c
-def normT (m : ℕ) : List ℕ := [((m-5)/2)/2,1,1,1,((m-5)/2+1)/2,1,1,((m-4)/2)/2,((m-4)/2+1)/2]
-theorem normalizeT (hu : checkMatrix row000 u = true) (ht : u.tails = tailsT)
-    (hx : goodT m x) :
-    Same row000 u row000 u (unpack row000 x) (unpack row000 (normT m)) := by
-  obtain ⟨a,b,c,d,rfl,hs,hb⟩ := hx
-  unfold balanced at hb
-  rcases le_total (a+b) (c+d) with e0|e0 <;>
-    rcases le_total a b with e1|e1 <;>
-      rcases le_total c d with e2|e2
-  · have ey : normT m = [a,1,1,1,b,1,1,c,d] := by
-      simp [normT]
-      omega
-    rw [ey]
-    exact permT_0 hu ht a b c d
-  · have ey : normT m = [a,1,1,1,b,1,1,d,c] := by
-      simp [normT]
-      omega
-    rw [ey]
-    exact permT_1 hu ht a b c d
-  · have ey : normT m = [b,1,1,1,a,1,1,c,d] := by
-      simp [normT]
-      omega
-    rw [ey]
-    exact permT_2 hu ht a b c d
-  · have ey : normT m = [b,1,1,1,a,1,1,d,c] := by
-      simp [normT]
-      omega
-    rw [ey]
-    exact permT_3 hu ht a b c d
-  · have ey : normT m = [c,1,1,1,d,1,1,a,b] := by
-      simp [normT]
-      omega
-    rw [ey]
-    exact permT_4 hu ht a b c d
-  · have ey : normT m = [d,1,1,1,c,1,1,a,b] := by
-      simp [normT]
-      omega
-    rw [ey]
-    exact permT_5 hu ht a b c d
-  · have ey : normT m = [c,1,1,1,d,1,1,b,a] := by
-      simp [normT]
-      omega
-    rw [ey]
-    exact permT_6 hu ht a b c d
-  · have ey : normT m = [d,1,1,1,c,1,1,b,a] := by
-      simp [normT]
-      omega
-    rw [ey]
-    exact permT_7 hu ht a b c d
-end Kemeny.FourOpt
-end FourPermSource
-noncomputable section FourClassSource
-namespace Kemeny.FourOpt
-open Four Bounds RowList Rounding DartPerm RowIso
-variable {u v : Witness} {m : ℕ} {x y : List ℕ}
-set_option maxHeartbeats 2000000
-set_option maxRecDepth 4096
-open CoreCode Strand Doubling
-theorem through {r : Row} {z : List ℕ} (et : u.tails = v.tails)
-    (ha : Same r u r u (unpack r x) (unpack r z))
-    (hb : Same r v r v (unpack r y) (unpack r z)) :
-    Same r u r v (unpack r x) (unpack r y) := by
-  obtain ⟨φ,f⟩ := ha
-  obtain ⟨ψ,g⟩ := hb
-  let θ : Iso (model r u) (model r v) :=
-    ⟨Equiv.refl _,fun _ => rfl,by
-      intro i j
-      change readAt u.tails (flat i) = readAt u.tails (flat j) ↔
-          readAt v.tails (flat i) = readAt v.tails (flat j)
-      rw [et]⟩
-  refine ⟨join (join φ θ) (invert ψ),fun i => ?_⟩
-  change unpack r x i.1 = unpack r y (ψ.toDart.symm (φ.toDart i)).1
-  rw [f,g,Equiv.apply_symm_apply]
-theorem classS (hu : checkMatrix row004 u = true) (hv : checkMatrix row004 v = true)
-    (ht : u.tails = tailsS) (hk : v.tails = tailsS)
-    (hx : goodS m x) (hy : goodS m y) :
-    Same row004 u row004 v (unpack row004 x) (unpack row004 y) :=
-  through (ht.trans hk.symm) (normalizeS hu ht hx) (normalizeS hv hk hy)
-theorem classP (hu : checkMatrix row003 u = true) (hv : checkMatrix row003 v = true)
-    (ht : u.tails = tailsP) (hk : v.tails = tailsP)
-    (hx : goodP m x) (hy : goodP m y) :
-    Same row003 u row003 v (unpack row003 x) (unpack row003 y) :=
-  through (ht.trans hk.symm) (normalizeP hu ht hx) (normalizeP hv hk hy)
-theorem classF (hu : checkMatrix row001 u = true) (hv : checkMatrix row001 v = true)
-    (ht : u.tails = tailsF) (hk : v.tails = tailsF)
-    (hx : goodF m x) (hy : goodF m y) (h : readAt x 5 = readAt y 5) :
-    Same row001 u row001 v (unpack row001 x) (unpack row001 y) :=
-  through (ht.trans hk.symm) (normalizeF hu ht hx h) (normalizeF hv hk hy rfl)
-theorem classT (hu : checkMatrix row000 u = true) (hv : checkMatrix row000 v = true)
-    (ht : u.tails = tailsT) (hk : v.tails = tailsT)
-    (hx : goodT m x) (hy : goodT m y) :
-    Same row000 u row000 v (unpack row000 x) (unpack row000 y) :=
-  through (ht.trans hk.symm) (normalizeT hu ht hx) (normalizeT hv hk hy)
-theorem largest (hm : 26 ≤ m) (hx : goodF m x) (i : E row001) :
-    readAt x i.val ≤ readAt x 5 := by
-  obtain ⟨a,b,c,rfl,hs,hb,ho⟩ := hx
-  unfold balanced at hb
-  have hh : a+b ≤ 16*m/27-4+1 := by unfold optimalSum floorF at ho; omega
-  have h : a ≤ c ∧ b ≤ c ∧ 3 ≤ c := by omega
-  have hi : i.val < 8 := i.isLt
-  change readAt _ i.val ≤ c
-  generalize i.val = j at *
-  rcases (show j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 by omega)
-    with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [readAt] <;> omega
-theorem distinguish (hm : 16 ≤ m) (hx : goodF m x) (hy : goodF m y)
-    (h : Same row001 u row001 v (unpack row001 x) (unpack row001 y)) :
-    readAt x 5 = readAt y 5 := by
-  by_contra hne
-  have h26 : 26 ≤ m := by
-    obtain ⟨a,b,c,rfl,hs,_,ho⟩ := hx
-    obtain ⟨d,e,f,rfl,ht,_,hp⟩ := hy
-    change c ≠ f at hne
-    have := (fork_two_sums hm).mp ⟨_,_,ho,hp,by omega⟩
-    omega
-  obtain ⟨φ,hφ⟩ := h
-  let j : Dart (E row001) := (⟨5,by decide⟩,false)
-  apply hne
-  apply le_antisymm
-  · have e := Int.ofNat_inj.mp (hφ j)
-    exact e.le.trans (largest h26 hy _)
-  obtain ⟨i,hi⟩ := φ.toDart.surjective j
-  have e := hφ i
-  rw [hi] at e
-  exact (Int.ofNat_inj.mp e).ge.trans (largest h26 hx _)
-end Kemeny.FourOpt
-end FourClassSource
-noncomputable section RowNamesSource
-namespace Kemeny.Roster
-open Bounds
-set_option maxRecDepth 4096
-set_option maxHeartbeats 4000000
-abbrev Label := Nat × List Nat × List Nat
-def labels : List Label := [
-  (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 1, 3, 1, 1, 3, 3]), (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4], [3, 1, 1, 1, 3, 3, 1, 3]), (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 2, 1, 1, 1, 3, 3]),
-  (100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 3, 1, 3, 1, 3]), (10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], [3, 1, 3, 1, 3, 1, 3, 1]), (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4], [3, 1, 1, 2, 1, 3, 1, 3]),
-  (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5], [3, 1, 1, 2, 1, 1, 2, 1, 3]), (100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 3, 1, 3, 1, 3]), (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], [3, 1, 1, 2, 3, 1, 3, 1]),
-  (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5], [3, 1, 1, 1, 1, 1, 1, 3, 3]), (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4], [3, 1, 1, 2, 3, 1, 1, 2]), (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 1, 2, 3, 1, 3]),
-  (1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2], [3, 1, 3, 1, 3, 3]), (100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 3, 1, 1, 2, 2]), (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5], [3, 1, 1, 1, 1, 1, 1, 1, 3]),
-  (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4], [3, 1, 1, 1, 1, 2, 3, 1]), (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 3, 1, 1, 2, 2]), (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4], [3, 1, 1, 1, 1, 1, 3, 3]),
-  (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5], [3, 1, 1, 1, 1, 2, 1, 1, 3]), (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4], [3, 1, 1, 1, 3, 1, 2, 3]), (100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3], [3, 1, 3, 1, 1, 2, 3]),
-  (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [3, 1, 3, 1, 1, 2, 1, 1]), (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3], [3, 1, 1, 1, 3, 3, 3]), (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 1, 3, 1, 1, 1, 2]),
-  (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4], [3, 1, 1, 1, 3, 1, 2, 2]), (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3], [3, 1, 1, 1, 2, 3, 3]), (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], [3, 1, 1, 2, 1, 1, 2, 3]),
-  (1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2], [3, 1, 3, 1, 3, 3]), (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4], [3, 1, 1, 2, 1, 1, 1, 3]), (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3], [3, 1, 1, 2, 1, 3, 3]),
-  (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 2, 1, 1, 1, 1, 2]), (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3], [3, 1, 1, 2, 2, 3, 1]), (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], [3, 1, 1, 2, 1, 1, 2, 2]),
-  (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 2, 3]), (1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2], [3, 1, 3, 1, 2, 3]), (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3], [3, 1, 1, 1, 3, 1, 3]),
-  (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], [3, 1, 1, 1, 1, 1, 1, 3]), (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 1, 3]), (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [3, 1, 1, 2, 1, 2, 1, 1]),
-  (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], [3, 1, 1, 1, 1, 2, 1, 3]), (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], [3, 1, 1, 2, 1, 1, 3]), (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], [3, 1, 1, 1, 1, 1, 1, 1, 2]),
-  (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4], [3, 1, 1, 2, 1, 1, 1, 2]), (1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2], [3, 1, 1, 2, 2, 3]), (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3], [3, 1, 1, 1, 1, 2, 3]),
-  (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2], [3, 1, 1, 2, 3, 3]), (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], [3, 1, 1, 1, 1, 2, 1, 2, 1]), (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 1, 2, 1, 2, 2]),
-  (10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1], [3, 1, 3, 3, 3]), (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], [3, 1, 1, 1, 1, 1, 1, 2]), (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], [3, 1, 1, 1, 2, 1, 2]),
-  (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2], [3, 1, 1, 2, 2, 3]), (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3], [3, 1, 1, 1, 1, 2, 2]), (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], [3, 1, 1, 1, 1, 1, 1, 1, 1]),
-  (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], [3, 1, 1, 1, 1, 1, 1, 1]), (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], [3, 1, 1, 1, 1, 2, 1, 2]), (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], [3, 1, 1, 1, 2, 1, 2]),
-  (1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2], [3, 1, 1, 2, 2, 2]), (101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3], [1, 1, 2, 1, 2, 3, 3]), (1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2], [1, 2, 1, 3, 3, 3]),
-  (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], [1, 2, 1, 1, 1, 1, 2, 3]), (1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2], [3, 1, 1, 3, 1, 3]), (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3], [1, 2, 2, 1, 1, 2, 3]),
-  (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2], [3, 1, 2, 1, 2, 3]), (10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], [3, 3, 1, 3, 3]), (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3], [1, 2, 1, 1, 1, 3, 3]),
-  (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 2]), (101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3], [1, 1, 1, 1, 1, 3, 3]), (101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3], [1, 2, 1, 1, 3, 1, 3]),
-  (1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2], [1, 2, 2, 1, 3, 3]), (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 1, 2, 2]), (101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3], [1, 2, 1, 1, 1, 2, 3]),
-  (102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3], [1, 2, 2, 1, 2, 2, 1]), (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], [1, 2, 1, 1, 1, 1, 1, 3]), (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], [1, 2, 1, 1, 1, 2, 1, 3]),
-  (10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1], [3, 1, 2, 3, 3]), (1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2], [1, 1, 2, 3, 1, 3]), (10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], [1, 2, 1, 1, 1, 2, 1, 1]),
-  (1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2], [1, 2, 2, 3, 1, 2]), (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3], [1, 1, 2, 1, 1, 1, 3]), (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 2]),
-  (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2], [3, 1, 1, 1, 2, 2]), (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4], [1, 1, 1, 1, 1, 1, 1, 3]), (102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3], [1, 2, 1, 1, 2, 1, 3]),
-  (1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], [1, 2, 1, 1, 1, 2, 1, 2, 1]), (1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2], [1, 2, 1, 1, 3, 3]), (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3], [1, 2, 1, 1, 1, 2, 3]),
-  (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3], [1, 2, 1, 1, 1, 2, 2]), (10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1], [3, 1, 2, 2, 3]), (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 1, 1, 2]),
-  (101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3], [1, 2, 1, 1, 1, 2, 2]), (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], [1, 2, 1, 1, 1, 1, 1, 1, 1]), (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], [1, 2, 1, 1, 1, 2, 1, 2]),
-  (1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2], [1, 2, 1, 1, 2, 3]), (101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3], [1, 1, 1, 1, 1, 1, 3]), (102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3], [1, 2, 1, 1, 1, 2, 1]),
-  (101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3], [1, 1, 2, 1, 2, 1, 2]), (100000000, [0, 0, 0, 0, 0, 0, 0, 0], [3, 3, 3, 3]), (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4], [1, 1, 1, 1, 1, 1, 1, 2]),
-  (10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1], [1, 2, 2, 3, 3]), (1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2], [1, 1, 2, 1, 2, 3]), (10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1], [1, 2, 2, 2, 3]),
-  (1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], [1, 2, 2, 1, 2, 2]), (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5], [1, 1, 1, 1, 1, 1, 1, 1, 1]), (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3], [1, 1, 1, 1, 2, 1, 2]),
-  (1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], [1, 1, 2, 1, 2, 2]), (10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1], [1, 2, 2, 2, 2]), (1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2], [1, 2, 1, 2, 1, 2]),
-  (101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3], [1, 1, 1, 1, 1, 1, 2]), (10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], [1, 1, 1, 1, 1, 1, 1, 1]), (1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5], [1, 1, 1, 1, 1, 1, 1, 1, 1])
-]
-def project (d : Label) := (d.1,d.2.1)
-def pin (r : Row) :=
-  if r.tag == row000.tag then row000 else
-  if r.tag == row001.tag then row001 else
-  if r.tag == row003.tag then row003 else
-  if r.tag == row004.tag then row004 else
-  r
-def Included (r : Row) (w : Witness) : Prop :=
-  (r.tag,w.tails,r.b) ∈ labels ∧ pin r = r ∧ check r = true ∧
-    checkMatrix r w = true ∧ shortMax r = true ∧ shortMin r = true
-end Kemeny.Roster
-end RowNamesSource
 noncomputable section MinRowSource
 namespace Kemeny.Four
 open Bounds Doubling
@@ -7105,422 +5296,6 @@ theorem checked : ∀ d ∈ ids, Verified d := by
   simp
 end Kemeny.Four
 end CheckedRowsSource
-noncomputable section RosterSource
-namespace Kemeny.Roster
-open Four Bounds
-set_option maxRecDepth 4096
-set_option maxHeartbeats 4000000
-theorem projects : labels.map project = ids := by rfl
-theorem uniqueTags : (labels.map Prod.fst).Nodup := by decide +kernel
-def Occurs (d : Label) := ∃ (r : Row) (w : Witness), (r.tag,w.tails,r.b) = d ∧
-  pin r = r ∧ check r = true ∧ checkMatrix r w = true ∧
-  (shortMax r && shortMin r) = true
-private theorem prepend {a : Label} {t : List Label} (p : Occurs a)
-    (q : ∀ d ∈ t, Occurs d) : ∀ d ∈ a::t, Occurs d := by
-  intro x hx
-  rcases List.mem_cons.mp hx with rfl|h
-  · exact p
-  exact q x h
-theorem occurs : ∀ d ∈ labels, Occurs d := by
-  unfold labels
-  refine prepend ⟨row000,row000_w,rfl,rfl,row000_ok,row000_inv,row000_small⟩ ?_
-  refine prepend ⟨row001,row001_w,rfl,rfl,row001_ok,row001_inv,row001_small⟩ ?_
-  refine prepend ⟨row002,row002_w,rfl,rfl,row002_ok,row002_inv,row002_small⟩ ?_
-  refine prepend ⟨row003,row003_w,rfl,rfl,row003_ok,row003_inv,row003_small⟩ ?_
-  refine prepend ⟨row004,row004_w,rfl,rfl,row004_ok,row004_inv,row004_small⟩ ?_
-  refine prepend ⟨row005,row005_w,rfl,rfl,row005_ok,row005_inv,row005_small⟩ ?_
-  refine prepend ⟨row006,row006_w,rfl,rfl,row006_ok,row006_inv,row006_small⟩ ?_
-  refine prepend ⟨row007,row007_w,rfl,rfl,row007_ok,row007_inv,row007_small⟩ ?_
-  refine prepend ⟨row008,row008_w,rfl,rfl,row008_ok,row008_inv,row008_small⟩ ?_
-  refine prepend ⟨row009,row009_w,rfl,rfl,row009_ok,row009_inv,row009_small⟩ ?_
-  refine prepend ⟨row010,row010_w,rfl,rfl,row010_ok,row010_inv,row010_small⟩ ?_
-  refine prepend ⟨row011,row011_w,rfl,rfl,row011_ok,row011_inv,row011_small⟩ ?_
-  refine prepend ⟨row012,row012_w,rfl,rfl,row012_ok,row012_inv,row012_small⟩ ?_
-  refine prepend ⟨row013,row013_w,rfl,rfl,row013_ok,row013_inv,row013_small⟩ ?_
-  refine prepend ⟨row014,row014_w,rfl,rfl,row014_ok,row014_inv,row014_small⟩ ?_
-  refine prepend ⟨row015,row015_w,rfl,rfl,row015_ok,row015_inv,row015_small⟩ ?_
-  refine prepend ⟨row016,row016_w,rfl,rfl,row016_ok,row016_inv,row016_small⟩ ?_
-  refine prepend ⟨row017,row017_w,rfl,rfl,row017_ok,row017_inv,row017_small⟩ ?_
-  refine prepend ⟨row018,row018_w,rfl,rfl,row018_ok,row018_inv,row018_small⟩ ?_
-  refine prepend ⟨row019,row019_w,rfl,rfl,row019_ok,row019_inv,row019_small⟩ ?_
-  refine prepend ⟨row020,row020_w,rfl,rfl,row020_ok,row020_inv,row020_small⟩ ?_
-  refine prepend ⟨row021,row021_w,rfl,rfl,row021_ok,row021_inv,row021_small⟩ ?_
-  refine prepend ⟨row022,row022_w,rfl,rfl,row022_ok,row022_inv,row022_small⟩ ?_
-  refine prepend ⟨row023,row023_w,rfl,rfl,row023_ok,row023_inv,row023_small⟩ ?_
-  refine prepend ⟨row024,row024_w,rfl,rfl,row024_ok,row024_inv,row024_small⟩ ?_
-  refine prepend ⟨row025,row025_w,rfl,rfl,row025_ok,row025_inv,row025_small⟩ ?_
-  refine prepend ⟨row026,row026_w,rfl,rfl,row026_ok,row026_inv,row026_small⟩ ?_
-  refine prepend ⟨row027,row027_w,rfl,rfl,row027_ok,row027_inv,row027_small⟩ ?_
-  refine prepend ⟨row028,row028_w,rfl,rfl,row028_ok,row028_inv,row028_small⟩ ?_
-  refine prepend ⟨row029,row029_w,rfl,rfl,row029_ok,row029_inv,row029_small⟩ ?_
-  refine prepend ⟨row030,row030_w,rfl,rfl,row030_ok,row030_inv,row030_small⟩ ?_
-  refine prepend ⟨row031,row031_w,rfl,rfl,row031_ok,row031_inv,row031_small⟩ ?_
-  refine prepend ⟨row032,row032_w,rfl,rfl,row032_ok,row032_inv,row032_small⟩ ?_
-  refine prepend ⟨row033,row033_w,rfl,rfl,row033_ok,row033_inv,row033_small⟩ ?_
-  refine prepend ⟨row034,row034_w,rfl,rfl,row034_ok,row034_inv,row034_small⟩ ?_
-  refine prepend ⟨row035,row035_w,rfl,rfl,row035_ok,row035_inv,row035_small⟩ ?_
-  refine prepend ⟨row036,row036_w,rfl,rfl,row036_ok,row036_inv,row036_small⟩ ?_
-  refine prepend ⟨row037,row037_w,rfl,rfl,row037_ok,row037_inv,row037_small⟩ ?_
-  refine prepend ⟨row038,row038_w,rfl,rfl,row038_ok,row038_inv,row038_small⟩ ?_
-  refine prepend ⟨row039,row039_w,rfl,rfl,row039_ok,row039_inv,row039_small⟩ ?_
-  refine prepend ⟨row040,row040_w,rfl,rfl,row040_ok,row040_inv,row040_small⟩ ?_
-  refine prepend ⟨row041,row041_w,rfl,rfl,row041_ok,row041_inv,row041_small⟩ ?_
-  refine prepend ⟨row042,row042_w,rfl,rfl,row042_ok,row042_inv,row042_small⟩ ?_
-  refine prepend ⟨row043,row043_w,rfl,rfl,row043_ok,row043_inv,row043_small⟩ ?_
-  refine prepend ⟨row044,row044_w,rfl,rfl,row044_ok,row044_inv,row044_small⟩ ?_
-  refine prepend ⟨row045,row045_w,rfl,rfl,row045_ok,row045_inv,row045_small⟩ ?_
-  refine prepend ⟨row046,row046_w,rfl,rfl,row046_ok,row046_inv,row046_small⟩ ?_
-  refine prepend ⟨row047,row047_w,rfl,rfl,row047_ok,row047_inv,row047_small⟩ ?_
-  refine prepend ⟨row048,row048_w,rfl,rfl,row048_ok,row048_inv,row048_small⟩ ?_
-  refine prepend ⟨row049,row049_w,rfl,rfl,row049_ok,row049_inv,row049_small⟩ ?_
-  refine prepend ⟨row050,row050_w,rfl,rfl,row050_ok,row050_inv,row050_small⟩ ?_
-  refine prepend ⟨row051,row051_w,rfl,rfl,row051_ok,row051_inv,row051_small⟩ ?_
-  refine prepend ⟨row052,row052_w,rfl,rfl,row052_ok,row052_inv,row052_small⟩ ?_
-  refine prepend ⟨row053,row053_w,rfl,rfl,row053_ok,row053_inv,row053_small⟩ ?_
-  refine prepend ⟨row054,row054_w,rfl,rfl,row054_ok,row054_inv,row054_small⟩ ?_
-  refine prepend ⟨row055,row055_w,rfl,rfl,row055_ok,row055_inv,row055_small⟩ ?_
-  refine prepend ⟨row056,row056_w,rfl,rfl,row056_ok,row056_inv,row056_small⟩ ?_
-  refine prepend ⟨row057,row057_w,rfl,rfl,row057_ok,row057_inv,row057_small⟩ ?_
-  refine prepend ⟨row058,row058_w,rfl,rfl,row058_ok,row058_inv,row058_small⟩ ?_
-  refine prepend ⟨row059,row059_w,rfl,rfl,row059_ok,row059_inv,row059_small⟩ ?_
-  refine prepend ⟨row060,row060_w,rfl,rfl,row060_ok,row060_inv,row060_small⟩ ?_
-  refine prepend ⟨row061,row061_w,rfl,rfl,row061_ok,row061_inv,row061_small⟩ ?_
-  refine prepend ⟨row062,row062_w,rfl,rfl,row062_ok,row062_inv,row062_small⟩ ?_
-  refine prepend ⟨row063,row063_w,rfl,rfl,row063_ok,row063_inv,row063_small⟩ ?_
-  refine prepend ⟨row064,row064_w,rfl,rfl,row064_ok,row064_inv,row064_small⟩ ?_
-  refine prepend ⟨row065,row065_w,rfl,rfl,row065_ok,row065_inv,row065_small⟩ ?_
-  refine prepend ⟨row066,row066_w,rfl,rfl,row066_ok,row066_inv,row066_small⟩ ?_
-  refine prepend ⟨row067,row067_w,rfl,rfl,row067_ok,row067_inv,row067_small⟩ ?_
-  refine prepend ⟨row068,row068_w,rfl,rfl,row068_ok,row068_inv,row068_small⟩ ?_
-  refine prepend ⟨row069,row069_w,rfl,rfl,row069_ok,row069_inv,row069_small⟩ ?_
-  refine prepend ⟨row070,row070_w,rfl,rfl,row070_ok,row070_inv,row070_small⟩ ?_
-  refine prepend ⟨row071,row071_w,rfl,rfl,row071_ok,row071_inv,row071_small⟩ ?_
-  refine prepend ⟨row072,row072_w,rfl,rfl,row072_ok,row072_inv,row072_small⟩ ?_
-  refine prepend ⟨row073,row073_w,rfl,rfl,row073_ok,row073_inv,row073_small⟩ ?_
-  refine prepend ⟨row074,row074_w,rfl,rfl,row074_ok,row074_inv,row074_small⟩ ?_
-  refine prepend ⟨row075,row075_w,rfl,rfl,row075_ok,row075_inv,row075_small⟩ ?_
-  refine prepend ⟨row076,row076_w,rfl,rfl,row076_ok,row076_inv,row076_small⟩ ?_
-  refine prepend ⟨row077,row077_w,rfl,rfl,row077_ok,row077_inv,row077_small⟩ ?_
-  refine prepend ⟨row078,row078_w,rfl,rfl,row078_ok,row078_inv,row078_small⟩ ?_
-  refine prepend ⟨row079,row079_w,rfl,rfl,row079_ok,row079_inv,row079_small⟩ ?_
-  refine prepend ⟨row080,row080_w,rfl,rfl,row080_ok,row080_inv,row080_small⟩ ?_
-  refine prepend ⟨row081,row081_w,rfl,rfl,row081_ok,row081_inv,row081_small⟩ ?_
-  refine prepend ⟨row082,row082_w,rfl,rfl,row082_ok,row082_inv,row082_small⟩ ?_
-  refine prepend ⟨row083,row083_w,rfl,rfl,row083_ok,row083_inv,row083_small⟩ ?_
-  refine prepend ⟨row084,row084_w,rfl,rfl,row084_ok,row084_inv,row084_small⟩ ?_
-  refine prepend ⟨row085,row085_w,rfl,rfl,row085_ok,row085_inv,row085_small⟩ ?_
-  refine prepend ⟨row086,row086_w,rfl,rfl,row086_ok,row086_inv,row086_small⟩ ?_
-  refine prepend ⟨row087,row087_w,rfl,rfl,row087_ok,row087_inv,row087_small⟩ ?_
-  refine prepend ⟨row088,row088_w,rfl,rfl,row088_ok,row088_inv,row088_small⟩ ?_
-  refine prepend ⟨row089,row089_w,rfl,rfl,row089_ok,row089_inv,row089_small⟩ ?_
-  refine prepend ⟨row090,row090_w,rfl,rfl,row090_ok,row090_inv,row090_small⟩ ?_
-  refine prepend ⟨row091,row091_w,rfl,rfl,row091_ok,row091_inv,row091_small⟩ ?_
-  refine prepend ⟨row092,row092_w,rfl,rfl,row092_ok,row092_inv,row092_small⟩ ?_
-  refine prepend ⟨row093,row093_w,rfl,rfl,row093_ok,row093_inv,row093_small⟩ ?_
-  refine prepend ⟨row094,row094_w,rfl,rfl,row094_ok,row094_inv,row094_small⟩ ?_
-  refine prepend ⟨row095,row095_w,rfl,rfl,row095_ok,row095_inv,row095_small⟩ ?_
-  refine prepend ⟨row096,row096_w,rfl,rfl,row096_ok,row096_inv,row096_small⟩ ?_
-  refine prepend ⟨row097,row097_w,rfl,rfl,row097_ok,row097_inv,row097_small⟩ ?_
-  refine prepend ⟨row098,row098_w,rfl,rfl,row098_ok,row098_inv,row098_small⟩ ?_
-  refine prepend ⟨row099,row099_w,rfl,rfl,row099_ok,row099_inv,row099_small⟩ ?_
-  refine prepend ⟨row100,row100_w,rfl,rfl,row100_ok,row100_inv,row100_small⟩ ?_
-  refine prepend ⟨row101,row101_w,rfl,rfl,row101_ok,row101_inv,row101_small⟩ ?_
-  refine prepend ⟨row102,row102_w,rfl,rfl,row102_ok,row102_inv,row102_small⟩ ?_
-  refine prepend ⟨row103,row103_w,rfl,rfl,row103_ok,row103_inv,row103_small⟩ ?_
-  refine prepend ⟨row104,row104_w,rfl,rfl,row104_ok,row104_inv,row104_small⟩ ?_
-  refine prepend ⟨row105,row105_w,rfl,rfl,row105_ok,row105_inv,row105_small⟩ ?_
-  refine prepend ⟨row106,row106_w,rfl,rfl,row106_ok,row106_inv,row106_small⟩ ?_
-  refine prepend ⟨row107,row107_w,rfl,rfl,row107_ok,row107_inv,row107_small⟩ ?_
-  refine prepend ⟨row108,row108_w,rfl,rfl,row108_ok,row108_inv,row108_small⟩ ?_
-  refine prepend ⟨row109,row109_w,rfl,rfl,row109_ok,row109_inv,row109_small⟩ ?_
-  refine prepend ⟨row110,row110_w,rfl,rfl,row110_ok,row110_inv,row110_small⟩ ?_
-  simp
-theorem select (d : Label) (hd : d ∈ labels) :
-    ∃ r w, Included r w ∧ (r.tag,w.tails,r.b) = d := by
-  obtain ⟨r,w,rfl,e,h,hw,t⟩ := occurs _ hd
-  exact ⟨r,w,⟨hd,e,h,hw,Bool.and_eq_true _ _ |>.mp t⟩,rfl⟩
-theorem same {r s : Row} {u v : Witness} (hu : Included r u) (hv : Included s v)
-    (e : r.tag = s.tag) : u.tails = v.tails ∧ r.b = s.b := by
-  have eq := List.inj_on_of_nodup_map uniqueTags hu.1 hv.1 e
-  exact Prod.mk.inj (Prod.mk.inj eq).2
-end Kemeny.Roster
-end RosterSource
-noncomputable section RowOrderSource
-namespace Kemeny.Census
-variable {V : Type}
-abbrev Color := ℕ × List ℕ
-abbrev Matrix := List (List ℕ)
-def Ordered (c : V → Color) (f : V → ℕ) (l : List V) :=
-  ∀ (p : List V) (a b : V) (s : List V), l = p ++ a::b::s → c a = c b → f b ≤ f a
-theorem ordered (c : V → Color) (f : V → ℕ) (l : List V) :
-    ∃ w, List.Perm w l ∧ w.map c = l.map c ∧ Ordered c f w := by
-  classical
-  let S := l.permutations.toFinset.filter (fun t => t.map c = l.map c)
-  have spec (t) : t ∈ S ↔ List.Perm t l ∧ t.map c = l.map c := by
-    simp only [S,Finset.mem_filter,List.mem_toFinset,List.mem_permutations]
-  obtain ⟨w,hw,hm⟩ := Finset.exists_max_image S (List.map f)
-    ⟨l,(spec _).mpr ⟨List.Perm.refl _,rfl⟩⟩
-  obtain ⟨hp,he⟩ := (spec _).mp hw
-  refine ⟨w,hp,he,?_⟩
-  intro p a b s eq hc
-  subst w
-  have h := hm (p ++ b::a::s) ((spec _).mpr ⟨
-    ((List.Perm.swap a b s).append_left p).trans hp,by
-      rw [← he];simp only [List.map_append,List.map_cons,hc]⟩)
-  by_contra! hn
-  simp only [List.map_append,List.map_cons] at h
-  exact not_lt_of_ge h (List.Lex.append_left (· < ·) (.rel hn) _)
-def update (c : Color) (x : ℕ) : Color := (c.1-x,x::c.2)
-def prev (c : Color) : Color := (c.1 + c.2.headD 0,c.2.tail)
-def value (c : Color) := c.2.headD 0
-def compatibleNext (c : Color) (ds : List Color) (x : ℕ) (ys : List ℕ) : Bool :=
-  match ds, ys with
-  | d::_,y::_ => c != d || y ≤ x
-  | _,_ => true
-def options : List Color → ℕ → List (ℕ × List ℕ × List Color)
-  | [], d => if d % 2 == 0 then [(d,[],[])] else []
-  | a::t, d => (List.range (min a.1 d + 1)).flatMap fun x =>
-    ((options t (d-x)).filter (fun o => compatibleNext a t x o.2.1)).map fun o =>
-      (o.1,x::o.2.1,update a x::o.2.2)
-theorem allowed (l : List V) (c : V → Color) (f : V → ℕ) (loop : ℕ)
-    (he : loop % 2 = 0) (hc : ∀ v ∈ l, f v ≤ (c v).1) (hs : Ordered c f l) :
-    (loop,l.map f,l.map (fun v => update (c v) (f v))) ∈
-      options (l.map c) (loop+(l.map f).sum) := by
-  induction l with
-  | nil => simp [options,he]
-  | cons a l ih =>
-    have ht : Ordered c f l := fun p u v s h => hs (a::p) u v s (by simp [h])
-    have h0 := ih (fun v h => hc v (List.mem_cons_of_mem _ h)) ht
-    simp only [List.map_cons,List.sum_cons,options,List.mem_flatMap]
-    refine ⟨f a,List.mem_range.mpr (Nat.lt_succ_of_le (le_min
-      (hc _ List.mem_cons_self) (by omega))),?_⟩
-    rw [show loop+(f a+(l.map f).sum)-f a=loop+(l.map f).sum by omega]
-    refine List.mem_map.mpr ⟨_,List.mem_filter.mpr ⟨h0,?_⟩,rfl⟩
-    cases l with
-    | nil => rfl
-    | cons b t =>
-      simp only [List.map_cons,compatibleNext,Bool.or_eq_true,bne_iff_ne,decide_eq_true_eq]
-      exact or_iff_not_imp_left.mpr fun h => hs [] a b t rfl (not_not.mp h)
-end Kemeny.Census
-end RowOrderSource
-noncomputable section RowGrowthSource
-namespace Kemeny.Census
-variable {V : Type}
-def grid (M : V → V → ℕ) (l : List V) := l.map fun v => l.map (M v)
-def extend (d : ℕ) (xs : List ℕ) (m : Matrix) : Matrix :=
-  (d::xs) :: List.zipWith List.cons xs m
-def grow : ℕ → List Color → List Matrix
-  | 0, [] => [[]]
-  | n+1, a::ds => (options ds a.1).flatMap fun p =>
-    (grow n p.2.2).map (extend p.1 p.2.1)
-  | _,_ => []
-theorem grid_cons {M : V → V → ℕ} (hs : ∀ x y, M x y = M y x) (a : V) (l : List V) :
-    grid M (a::l) = extend (M a a) (l.map (M a)) (grid M l) := by
-  have aux (t : List V) : t.map (fun v => M v a :: l.map (M v)) =
-      List.zipWith List.cons (t.map (M a)) (t.map (fun v => l.map (M v))) := by
-    induction t with
-    | nil => rfl
-    | cons v t ih => simp only [List.map_cons,List.zipWith_cons_cons,hs v a,ih]
-  simp only [grid,List.map_cons,extend,aux,List.zipWith_cons_cons]
-theorem undo {c : V → Color} {f : V → ℕ} {u w : List V}
-    (hw : w.Perm u) (hf : ∀ v ∈ u, f v ≤ (c v).1)
-    (he : w.map (fun v => update (c v) (f v)) = u.map (fun v => update (c v) (f v))) :
-    w.map c = u.map c ∧ w.map f = u.map f := by
-  have back (l : List V) (hl : l.Perm u) :
-      (l.map (fun v => update (c v) (f v))).map prev = l.map c := by
-    rw [List.map_map]
-    apply List.map_congr_left
-    intro v hv
-    simp [prev,update,Nat.sub_add_cancel (hf v (hl.mem_iff.mp hv))]
-  constructor
-  · rw [← back w hw,he,back u (List.Perm.refl _)]
-  · simpa [List.map_map,Function.comp_def,value,update] using congrArg (List.map value) he
-theorem generate {M : V → V → ℕ} (hs : ∀ x y, M x y = M y x)
-    (he : ∀ x, M x x % 2 = 0) (n : ℕ) (l : List V) (c : V → Color)
-    (hl : l.length = n) (hc : ∀ x ∈ l, (c x).1 = (l.map (M x)).sum) :
-    ∃ w, w.Perm l ∧ w.map c = l.map c ∧ grid M w ∈ grow n (l.map c) := by
-  induction n generalizing l c with
-  | zero =>
-    simp only [List.length_eq_zero_iff] at hl
-    subst l
-    exact ⟨[],.nil,rfl,List.mem_cons_self⟩
-  | succ n ih =>
-    cases l with
-    | nil => simp at hl
-    | cons a t =>
-      obtain ⟨u,hu,eu,ou⟩ := ordered c (M a) t
-      have hcu (x) (hx : x ∈ a::u) : (c x).1 = M a x + (u.map (M x)).sum := by
-        rw [hc x (((hu.cons a).mem_iff).mp hx),List.map_cons,List.sum_cons,hs x a,
-            (hu.map (M x)).sum_eq]
-      have bound (x) (hx : x ∈ u) : M a x ≤ (c x).1 := by
-        rw [hcu x (List.mem_cons_of_mem _ hx)]
-        omega
-      let d := fun v => update (c v) (M a v)
-      have hcd (x) (hx : x ∈ u) : (d x).1 = (u.map (M x)).sum := by
-        simp [d,update,hcu x (List.mem_cons_of_mem _ hx)]
-      obtain ⟨w,hw,ew,gw⟩ := ih u d (by rw [hu.length_eq];simpa using hl) hcd
-      obtain ⟨ec,ef⟩ := undo hw bound ew
-      refine ⟨a::w,(hw.trans hu).cons _,by simp [ec,eu],?_⟩
-      rw [grid_cons hs,ef,List.map_cons,grow,← eu,hcu a List.mem_cons_self]
-      exact List.mem_flatMap.mpr ⟨_,allowed u c (M a) (M a a) (he a) bound ou,
-        List.mem_map.mpr ⟨_,gw,rfl⟩⟩
-end Kemeny.Census
-end RowGrowthSource
-noncomputable section Degrees4Source
-namespace Kemeny.Census
-def split : ℕ → ℕ → ℕ → List (List ℕ)
-  | 0, t, _ => if t == 0 then [[]] else []
-  | n+1, t, p => ((List.range (t+1)).filter (fun a => p ≤ a+2)).flatMap fun a =>
-      (split n (t-a) (a+2)).map (List.cons (a+2))
-def profiles := (List.range 6).flatMap fun i => split (i+1) 6 3
-def arrays (d : List ℕ) := grow d.length (d.map (fun k => (k,[])))
-theorem split_mem (l : List ℕ) {t p : ℕ} (hp : 3 ≤ p)
-    (hl : ∀ x ∈ l, p ≤ x) (hs : l.Pairwise (· ≤ ·)) (ht : l.sum = t + 2*l.length) :
-    l ∈ split l.length t p := by
-  induction l generalizing t p with
-  | nil =>
-    simp at ht
-    subst t
-    simp [split]
-  | cons a l ih =>
-    have h := hl a List.mem_cons_self
-    have he : 2*l.length ≤ l.sum := by
-      have aux : ∀ xs : List ℕ, (∀ x ∈ xs, p ≤ x) → 2*xs.length ≤ xs.sum := by
-        intro xs
-        induction xs with
-        | nil => simp
-        | cons x xs i =>
-          intro e
-          have := e x List.mem_cons_self
-          have := i (fun w hw => e w (List.mem_cons_of_mem _ hw))
-          simp only [List.sum_cons,List.length_cons]
-          omega
-      exact aux _ fun x hx => hl x (List.mem_cons_of_mem _ hx)
-    simp only [List.sum_cons,List.length_cons] at ht
-    rw [List.length_cons,split]
-    refine List.mem_flatMap.mpr ⟨a-2,List.mem_filter.mpr
-      ⟨List.mem_range.mpr (by omega),decide_eq_true (by omega)⟩,?_⟩
-    rw [Nat.sub_add_cancel (show 2 ≤ a by omega)]
-    obtain ⟨hq,ho⟩ := List.pairwise_cons.mp hs
-    exact List.mem_map.mpr ⟨l,ih (by omega) hq ho (by omega),rfl⟩
-theorem profiles_mem {l : List ℕ} (hl : ∀ x ∈ l, 3 ≤ x)
-    (hs : l.Pairwise (· ≤ ·)) (ht : l.sum = 6+2*l.length) : l ∈ profiles := by
-  have h : 3*l.length ≤ l.sum := by
-    calc
-      _ = (l.map (fun _ => 3)).sum := by simp [mul_comm]
-      _ ≤ _ := by
-        have aux : ∀ xs : List ℕ, (∀ x ∈ xs, 3 ≤ x) → (xs.map (fun _ => 3)).sum ≤ xs.sum := by
-          intro xs
-          induction xs with
-          | nil => simp
-          | cons x xs ih =>
-            intro e
-            simp only [List.map_cons,List.sum_cons]
-            exact Nat.add_le_add (e _ List.mem_cons_self)
-              (ih (fun w hw => e w (List.mem_cons_of_mem _ hw)))
-        exact aux _ hl
-  have pos : 0 < l.length := by
-    cases l with
-    | nil => simp at ht
-    | cons => simp
-  refine List.mem_flatMap.mpr ⟨l.length-1,List.mem_range.mpr (by omega),?_⟩
-  rw [Nat.sub_add_cancel pos]
-  exact split_mem l le_rfl hl hs ht
-theorem classified {V : Type} (l : List V) (M : V → V → ℕ) (f : V → ℕ)
-    (hm : ∀ x y, M x y = M y x) (he : ∀ x, M x x % 2 = 0)
-    (hf : ∀ x ∈ l, f x = (l.map (M x)).sum) (hd : ∀ x ∈ l, 3 ≤ f x)
-    (ht : (l.map f).sum = 6+2*l.length) :
-    ∃ d ∈ profiles, ∃ w, w.Perm l ∧ grid M w ∈ arrays d := by
-  let le := fun x y => decide (f x ≤ f y)
-  let u := l.mergeSort le
-  have hu : u.Perm l := List.mergeSort_perm _ _
-  have hs : (u.map f).Pairwise (· ≤ ·) := by
-    rw [List.pairwise_map]
-    have ho := List.pairwise_mergeSort (le:=le)
-      (fun x y z h k => decide_eq_true (le_trans (of_decide_eq_true h) (of_decide_eq_true k)))
-      (fun x y => by simp [le,le_total]) l
-    simpa only [le,decide_eq_true_eq] using ho
-  have hp : u.map f ∈ profiles := by
-    apply profiles_mem _ hs
-    · rw [(hu.map f).sum_eq,ht,List.length_map,hu.length_eq]
-    intro x hx
-    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp hx
-    exact hd v (hu.mem_iff.mp hv)
-  obtain ⟨w,hw,_,gw⟩ := generate hm he u.length u (fun x => (f x,[])) rfl (fun x hx =>
-    (hf x (hu.mem_iff.mp hx)).trans (hu.map (M x)).sum_eq.symm)
-  exact ⟨u.map f,hp,w,hw.trans hu,by simpa [arrays,Function.comp_def] using gw⟩
-theorem list_profiles : profiles =
-    [[8],[3,7],[4,6],[5,5],[3,3,6],[3,4,5],[4,4,4],[3,3,3,5],[3,3,4,4],
-     [3,3,3,3,4],[3,3,3,3,3,3]] := by decide +kernel
-end Kemeny.Census
-end Degrees4Source
-noncomputable section GraphMatrixSource
-namespace Kemeny.Census
-open CoreCode Strand DartGraph Doubling
-variable {D V : Type} [Fintype D] [DecidableEq V]
-def mult (G : DartGraph D V) (x y : V) :=
-  ∑ i, if G.tail i = x ∧ G.tail (G.rev i) = y then 1 else 0
-theorem mult_symm (G : DartGraph D V) (x y : V) : mult G x y = mult G y x := by
-  apply Fintype.sum_equiv G.rev
-  intro i
-  rw [G.invol]
-  simp only [and_comm]
-theorem loops {I : Type} [Fintype I] (f : Dart I → V) (x : V) :
-    mult (pairedCore f) x x % 2 = 0 := by
-  unfold mult
-  rw [Fintype.sum_prod_type]
-  have eq (i : I) :
-      (∑ b : Bool, if (pairedCore f).tail (i,b) = x ∧
-         (pairedCore f).tail ((pairedCore f).rev (i,b)) = x then 1 else 0) =
-      2 * (if f (i,false) = x ∧ f (i,true) = x then 1 else 0 : ℕ) := by
-    rw [Fintype.sum_bool]
-    change (if f (i,true) = x ∧ f (i,false) = x then 1 else 0) +
-       (if f (i,false) = x ∧ f (i,true) = x then 1 else 0) = _
-    simp only [and_comm (a:=f (i,true) = x),two_mul]
-  simp_rw [eq]
-  rw [← Finset.mul_sum]
-  omega
-theorem pos_of_dart (G : DartGraph D V) (i : D) :
-    0 < mult G (G.tail i) (G.tail (G.rev i)) := by
-  rw [mult,← Finset.sum_filter,Finset.sum_const,smul_eq_mul,mul_one]
-  exact Finset.card_pos.mpr ⟨i,by simp⟩
-theorem mass (G : DartGraph D V) (l : List V) (hl : l.Nodup)
-    (hc : ∀ i, G.tail i ∈ l) (x : V) : G.degree x = (l.map (mult G x)).sum := by
-  rw [← List.sum_toFinset _ hl]
-  unfold mult
-  rw [Finset.sum_comm]
-  have eq (i : D) : (∑ y ∈ l.toFinset, if G.tail i = x ∧ G.tail (G.rev i) = y then 1 else 0) =
-      if G.tail i = x then (1:ℕ) else 0 := by
-    by_cases h : G.tail i = x <;> simp [h,hc]
-  simp_rw [eq]
-  simp [degree,outgoing]
-theorem degrees_sum (G : DartGraph D V) (l : List V) (hl : l.Nodup)
-    (hc : ∀ i, G.tail i ∈ l) : (l.map G.degree).sum = Fintype.card D := by
-  rw [← List.sum_toFinset _ hl]
-  have eq (x) : G.degree x = ∑ i, if G.tail i = x then 1 else 0 := by
-    simp [degree,outgoing]
-  simp_rw [eq]
-  rw [Finset.sum_comm]
-  simp [hc]
-theorem generated (c : Code 4) : ∃ d ∈ profiles, ∃ l, l.Nodup ∧
-    (∀ v, v ∈ l ↔ v ∈ vertices (gr c)) ∧ grid (mult (gr c)) l ∈ arrays d := by
-  let G := gr c
-  let l := (vertices G).toList
-  have hv (v) : v ∈ l ↔ v ∈ vertices G := Finset.mem_toList
-  have hl : l.Nodup := Finset.nodup_toList _
-  have hc (i) : G.tail i ∈ l := (hv _).mpr
-    (Finset.mem_filter.mpr ⟨Finset.mem_univ _,c.prop.2.1 i⟩)
-  have hd (v) (h : v ∈ l) : 3 ≤ G.degree v := (Finset.mem_filter.mp ((hv _).mp h)).2
-  have ht : (l.map G.degree).sum = 6+2*l.length := by
-    have hr : (vertices G).card + 4 = c.val.1.val+1 := c.prop.2.2.2
-    rw [degrees_sum G l hl hc,Fintype.card_prod,Fintype.card_bool,Fintype.card_fin,
-      Finset.length_toList]
-    omega
-  obtain ⟨d,h,w,hw,g⟩ := classified l (mult G) G.degree (mult_symm G) (loops c.val.2)
-    (fun x _ => mass G l hl hc x) hd ht
-  exact ⟨d,h,w,hw.nodup_iff.mpr hl,fun v => hw.mem_iff.trans (hv v),g⟩
-end Kemeny.Census
-end GraphMatrixSource
 noncomputable section SealsSource
 namespace Kemeny.Census
 open Four Bounds
@@ -8572,6 +6347,61 @@ theorem all_keys : ids.map (fun p => key p.2) = keys := by
   rfl
 end Kemeny.ReturnCode
 end ReturnTableSource
+noncomputable section RowConnectedSource
+namespace Kemeny.Four
+open Bounds Doubling FirstHit DartGraph
+variable {r : Row} {w : Witness}
+theorem invariant (hw : checkMatrix r w = true) (f : Dart (E r) → ℝ)
+    (hi : ∀ i j, (model r w).kernel i j ≠ 0 → f i = f j) (b : Dart (E r)) :
+    f b = ∑ a, f a * (1 / Fintype.card (Dart (E r)) : ℝ) := by
+  let G := model r w
+  have pe : ∑ a, f a * act G.kernel (fun i => inverse r w i b) a =
+      ∑ a, f a * inverse r w a b := by
+    simp only [act,Finset.mul_sum]
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro j _
+    calc
+      _ = ∑ i, G.kernel i j * (f j * inverse r w j b) := by
+        apply Finset.sum_congr rfl
+        intro i _
+        by_cases h : G.kernel i j = 0
+        · simp [h]
+        rw [hi _ _ h]
+        ring
+      _ = _ := by rw [← Finset.sum_mul,G.kernel_col (min_three hw),one_mul]
+  have t (a : Dart (E r)) := congrArg (f a * ·) (inverse_column hw a b)
+  have e := Finset.sum_congr (s₁:=Finset.univ) rfl (fun i _ => t i)
+  simp only [mul_add,mul_sub,mul_ite,mul_one,mul_zero,unit_col hw,Finset.sum_add_distrib,
+    Finset.sum_sub_distrib,Finset.sum_ite_eq',Finset.mem_univ,↓reduceIte] at e
+  unfold G at pe
+  rw [pe,sub_self,zero_add] at e
+  exact e.symm
+theorem connected (hw : checkMatrix r w = true) : (model r w).Connected := by
+  classical
+  let G := model r w
+  intro a b
+  let R := fun v u => ∃ k, G.tail k = v ∧ G.tail (G.rev k) = u
+  let reach := fun i => Relation.ReflTransGen R (G.tail a) (G.tail i)
+  let f := fun i => if reach i then (1:ℝ) else 0
+  have hi (i j) (h : G.kernel i j ≠ 0) : f i = f j := by
+    have e : G.tail j = G.tail (G.rev i) := by
+      unfold kernel at h
+      split at h
+      · rename_i hh
+        exact (Finset.mem_filter.mp (Finset.mem_erase.mp hh).2).2
+      exact (h rfl).elim
+    have x : reach i ↔ reach j :=
+      ⟨fun ht => ht.tail ⟨i,rfl,e.symm⟩,
+       fun ht => ht.tail ⟨G.rev i,e.symm,congrArg G.tail (G.invol i)⟩⟩
+    simp only [f,x]
+  have same := (invariant hw f hi a).trans (invariant hw f hi b).symm
+  have h0 : reach a := .refl
+  by_contra hn
+  have h1 : ¬reach b := hn
+  simp [f,h0,h1] at same
+end Kemeny.Four
+end RowConnectedSource
 noncomputable section DistinctRowsSource
 namespace Kemeny.ReturnCode
 open Bounds Four Strand
@@ -8772,944 +6602,531 @@ theorem census : ∃ f : Index → Code 4, Fintype.card Index = 111 ∧
   exact ⟨join (invert ψ) (join φ ξ)⟩
 end Kemeny.Census
 end ExhaustSource
-noncomputable section TotalRowsSource
-namespace Kemeny.Roster
+noncomputable section PeriodCheckSource
+namespace Kemeny.Period
 open Four Bounds CoreCode Strand
-theorem from_code (c : Code 4) :
-    ∃ r w, Included r w ∧ Nonempty (Iso (model r w) (gr c)) := by
-  obtain ⟨d,hd,hc⟩ := Census.cover c
-  rw [← projects] at hd
-  obtain ⟨a,ha,rfl⟩ := List.mem_map.mp hd
-  obtain ⟨r,w,h,rfl⟩ := select a ha
-  obtain ⟨φ⟩ := hc r w h.2.2.2.1 rfl
-  exact ⟨r,w,h,⟨invert φ⟩⟩
-theorem to_code {r : Row} {w : Witness} (h : Included r w) :
-    ∃ c : Code 4, Nonempty (Iso (model r w) (gr c)) := by
-  have hm : (r.tag,w.tails) ∈ ids := by
-    rw [← projects]
-    exact List.mem_map.mpr ⟨_,h.1,rfl⟩
-  exact ReturnCode.toCode h.2.2.2.1 hm rfl
-theorem different {r s : Row} {u v : Witness} (hu : Included r u) (hv : Included s v)
-    (φ : Iso (model r u) (model s v)) : r.tag = s.tag := by
-  have hm : (r.tag,u.tails) ∈ ids := by
-    rw [← projects]
-    exact List.mem_map.mpr ⟨_,hu.1,rfl⟩
-  have hn : (s.tag,v.tails) ∈ ids := by
-    rw [← projects]
-    exact List.mem_map.mpr ⟨_,hv.1,rfl⟩
-  exact congrArg Prod.fst (ReturnCode.separate hm hn hu.2.2.2.1 hv.2.2.2.1 rfl rfl φ)
-end Kemeny.Roster
-end TotalRowsSource
-noncomputable section BridgeSource
-/-!
-# Diagonal entries and bridges
-The signed unit source on the two darts of one edge has zero sum. Its
-Poisson potential yields a nonnegative norm loss exactly twice the excess
-of the corresponding diagonal entry over two. The zero-loss potentials
-are constant on outgoing fibers and produce a cut across the chosen edge.
--/
-namespace Kemeny.Doubling
-open FirstHit
-variable {ι V : Type*} (G : DartGraph (Dart ι) V)
-/-- A cut whose only crossing edge is e, oriented from false to true. -/
-def Bridge (e : ι) : Prop :=
-  ∃ S : Set V, G.tail (e, false) ∈ S ∧ G.tail (e, true) ∉ S ∧
-    ∀ d, d.1 ≠ e → (G.tail d ∈ S ↔ G.tail (G.rev d) ∈ S)
-/-- A walk between the endpoints after deleting both darts of e.
-For a loop the length-zero walk is allowed. -/
-def Bypass (e : ι) : Prop :=
-  Relation.ReflTransGen
-    (fun v w => ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w)
-    (G.tail (e, false)) (G.tail (e, true))
-theorem bridge_iff_no_bypass (hr : ∀ d, (G.rev d).1 = d.1) (e : ι) :
-    Bridge G e ↔ ¬ Bypass G e := by
-  let R : V → V → Prop := fun v w =>
-    ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w
-  constructor
-  · rintro ⟨S, ha, hb, hs⟩ hp
-    have hstep (v w : V) (h : R v w) : v ∈ S → w ∈ S := by
-      obtain ⟨d, hd, rfl, rfl⟩ := h
-      exact (hs d hd).mp
-    have hw (w : V) (h : Relation.ReflTransGen R (G.tail (e, false)) w) : w ∈ S := by
-      induction h with
-      | refl => exact ha
-      | tail _ h ih => exact hstep _ _ h ih
-    exact hb (hw _ hp)
-  · intro hp
-    refine ⟨{v | Relation.ReflTransGen R (G.tail (e, false)) v}, .refl, hp, ?_⟩
-    intro d hd
-    constructor
-    · intro h
-      exact Relation.ReflTransGen.tail h ⟨d, hd, rfl, rfl⟩
-    · intro h
-      exact Relation.ReflTransGen.tail h ⟨G.rev d, by rw [hr]; exact hd, rfl, by rw [G.invol]⟩
-variable [Fintype ι] [DecidableEq ι] [DecidableEq V]
-def edgeCharge (e : ι) (d : Dart ι) : ℝ :=
-  (if d = (e, false) then 1 else 0) - (if d = (e, true) then 1 else 0)
-omit [DecidableEq V] in
-theorem edgeCharge_sum (e : ι) : ∑ d, edgeCharge e d = 0 := by
-  simp [edgeCharge, Finset.sum_sub_distrib]
-omit [DecidableEq V] in
-theorem edgeCharge_sq (e : ι) : ∑ d, edgeCharge e d ^ 2 = 2 := by
-  have he (d : Dart ι) : edgeCharge e d ^ 2 =
-      (if d = (e, false) then 1 else 0) + (if d = (e, true) then 1 else 0) := by
-    by_cases h : d = (e, false)
-    · simp [h, edgeCharge]
-    by_cases h' : d = (e, true)
-    · simp [h', edgeCharge]
-    simp [edgeCharge, h, h']
-  simp [he, Finset.sum_add_distrib, one_add_one_eq_two]
-omit [Fintype ι] [DecidableEq V] in
-theorem edgeCharge_zero {e : ι} (d : Dart ι) (hd : d.1 ≠ e) : edgeCharge e d = 0 := by
-  have h (b : Bool) : d ≠ (e, b) := fun he => hd (congrArg Prod.fst he)
-  simp [edgeCharge, h]
-omit [DecidableEq V] in
-theorem diag_potential (F : Dart ι → Dart ι → ℝ) (e : ι) :
-    H F e e = 1 + act F (edgeCharge e) (e, false) - act F (edgeCharge e) (e, true) := by
-  simp [H, raw, diagonal, block, act, edgeCharge,
-    mul_sub, Finset.sum_sub_distrib, mul_ite]
-  ring
-variable (hd : G.MinThree) (hc : G.Connected)
-def potential (e : ι) : Dart ι → ℝ := act (G.fundamental hd hc) (edgeCharge e)
-/-- Exact diagonal excess in terms of the local norm losses. -/
-theorem diag_loss (e : ι) :
-    2 * (H (G.fundamental hd hc) e e - 2) =
-      ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 := by
-  let u := potential G hd hc e
-  have hz (d) : edgeCharge e d = u d - G.transition u d :=
-    G.poisson hd hc (edgeCharge_sum e) d
-  have he : (∑ d, u d ^ 2) - (∑ d, G.transition u d ^ 2) =
-      2 * (∑ d, edgeCharge e d * u d) - (∑ d, edgeCharge e d ^ 2) := by
-    rw [Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun d _ => ?_
-    rw [hz]
-    ring
-  have ha : (∑ d, edgeCharge e d * u d) = u (e, false) - u (e, true) := by
-    simp [edgeCharge, sub_mul, Finset.sum_sub_distrib, ite_mul]
-  rw [← G.norm_loss hd, he, ha, edgeCharge_sq, diag_potential]
-  unfold u potential
-  ring
-theorem diag_ge_two (e : ι) : 2 ≤ H (G.fundamental hd hc) e e := by
-  have hn : 0 ≤ ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 :=
-    Finset.sum_nonneg fun d _ => mul_nonneg (by linarith [G.weight_ge hd d]) (sq_nonneg _)
-  linarith only [hn, diag_loss G hd hc e]
-theorem bridge_of_diag_eq_two (e : ι) (he : H (G.fundamental hd hc) e e = 2) :
-    Bridge G e := by
-  let u := potential G hd hc e
-  have hw (d : Dart ι) : 0 < G.weight d := by linarith [G.weight_ge hd d]
-  have hzero : ∑ d, G.weight d * G.jump u d ^ 2 = 0 := by
-    rw [← diag_loss G hd hc e, he, sub_self, mul_zero]
-  have hj (d) : G.jump u d = 0 := by
-    have h := (Finset.sum_eq_zero_iff_of_nonneg
-      (fun k _ => mul_nonneg (hw k).le (sq_nonneg _))).mp hzero d (Finset.mem_univ d)
-    exact sq_eq_zero_iff.mp ((mul_eq_zero.mp h).resolve_left (hw d).ne')
-  have hm (d) : G.mean u (G.tail d) = u d := by
-    have hdeg := G.degree_ge hd d
-    have hp : 0 < (G.degree (G.tail d) : ℝ) / ((G.degree (G.tail d) : ℝ) - 1) :=
-      div_pos (by linarith) (by linarith)
-    have h := hj d
-    rw [DartGraph.jump] at h
-    exact (sub_eq_zero.mp ((mul_eq_zero.mp h).resolve_left hp.ne')).symm
-  have hdiff : 1 + u (e, false) - u (e, true) = 2 :=
-    (diag_potential _ e).symm.trans he
-  refine ⟨{v | G.mean u v = u (e, false)}, hm _, ?_, ?_⟩
-  · change G.mean u (G.tail (e, true)) ≠ u (e, false)
-    rw [hm]
-    linarith only [hdiff]
-  · intro d hne
-    have hr : G.transition u d = u (G.rev d) := by
-      have h := G.transition_rev hd u (G.rev d)
-      rw [G.invol, hj, sub_zero] at h
-      exact h
-    have hz : edgeCharge e d = u d - G.transition u d :=
-      G.poisson hd hc (edgeCharge_sum e) d
-    rw [edgeCharge_zero d hne, hr] at hz
-    change G.mean u (G.tail d) = _ ↔ G.mean u (G.tail (G.rev d)) = _
-    rw [hm, hm, sub_eq_zero.mp hz.symm]
-include hd in
-private theorem transition_tail (f : V → ℝ) (d : Dart ι) :
-    G.transition (fun k => f (G.tail k)) d = f (G.tail (G.rev d)) := by
-  rw [← G.kernel_act]
-  calc
-    _ = ∑ k, G.kernel d k * f (G.tail (G.rev d)) := by
-      refine Finset.sum_congr rfl fun k _ => ?_
-      unfold DartGraph.kernel
-      split
-      · rename_i hk
-        dsimp only
-        rw [(Finset.mem_filter.mp (Finset.mem_of_mem_erase hk)).2]
-      · rw [zero_mul, zero_mul]
-    _ = _ := by rw [← Finset.sum_mul, G.kernel_row hd, one_mul]
-include hd hc in
-/-- On unpaired directed lengths every nonconstant tail potential supplies a
-nontrivial zero-sum perturbation of zero loss. -/
-theorem unpaired_null (f : V → ℝ)
-    (hne : ∃ i j, f (G.tail i) ≠ f (G.tail j)) :
-    let u := fun d => f (G.tail d)
-    let z := fun d => u d - G.transition u d
-    z ≠ 0 ∧ (∑ d, z d) = 0 ∧
-      (∑ d, z d * act (G.fundamental hd hc) z d) - (1 / 2) * (∑ d, z d ^ 2) = 0 := by
-  intro u z
-  have hn : z ≠ 0 := by
-    intro he
-    have h (i) : G.transition u i = u i := by
-      have h0 : u i - G.transition u i = 0 := congrFun he i
-      exact (sub_eq_zero.mp h0).symm
-    obtain ⟨i,j,hij⟩ := hne
-    exact hij (G.harmonic_constant hd hc u h i j)
-  have hv (d) : G.transition u d = u (G.rev d) := transition_tail G hd f d
-  have hz : ∑ d, z d = 0 := by
-    simp only [z, hv, Finset.sum_sub_distrib, Equiv.sum_comp, sub_self]
-  refine ⟨hn,hz,?_⟩
-  let a := act (G.fundamental hd hc) z
-  have ha (i) : G.transition (fun k => a k - u k) i = a i - u i := by
-    have hp : u i - G.transition u i = a i - G.transition a i := G.poisson hd hc hz i
-    have he : G.transition (fun k => a k - u k) i = G.transition a i - G.transition u i := by
-      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
-    rw [he]
-    linarith only [hp]
-  obtain ⟨i,_,_⟩ := hne
-  let c := a i - u i
-  have he (j) : act (G.fundamental hd hc) z j = u j + c := by
-    have h : a j - u j = c := G.harmonic_constant hd hc _ ha j i
-    change a j = _
-    linarith only [h]
-  have hp (j) : z j * act (G.fundamental hd hc) z j - (1 / 2) * z j ^ 2 =
-      (1 / 2) * (u j ^ 2 - u (G.rev j) ^ 2) + z j * c := by
-    rw [he]
-    simp only [z, hv]
-    ring
-  rw [Finset.mul_sum, ← Finset.sum_sub_distrib, Finset.sum_congr rfl (fun j _ => hp j),
-    Finset.sum_add_distrib, ← Finset.sum_mul, hz, ← Finset.mul_sum, Finset.sum_sub_distrib,
-    Equiv.sum_comp G.rev (fun j => u j ^ 2)]
-  ring
-variable (hr : ∀ d, (G.rev d).1 = d.1)
-include hr
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
-private theorem rev_false (e : ι) : G.rev (e, false) = (e, true) := by
-  have h := hr (e, false)
-  have hn := G.fixedFree (e, false)
-  generalize G.rev (e, false) = r at h hn ⊢
-  obtain ⟨i, b⟩ := r
-  cases b <;> simp_all
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
-private theorem rev_true (e : ι) : G.rev (e, true) = (e, false) := by
-  rw [← rev_false G hr e, G.invol]
-theorem diag_eq_two_of_bridge (e : ι) (hb : Bridge G e) :
-    H (G.fundamental hd hc) e e = 2 := by
-  classical
-  obtain ⟨S, ha, hb, hs⟩ := hb
-  let f : V → ℝ := fun v => if v ∈ S then 1 else 0
-  let g : Dart ι → ℝ := fun d => f (G.tail d)
-  let u := potential G hd hc e
-  have hg (d) : edgeCharge e d = g d - G.transition g d := by
-    unfold g
-    rw [transition_tail G hd]
-    by_cases h : d.1 = e
-    · obtain ⟨i, b⟩ := d
-      change i = e at h
-      subst i
-      cases b <;> simp [edgeCharge, rev_false G hr, rev_true G hr, f, ha, hb]
-    · rw [edgeCharge_zero d h]
-      simp [f, hs d h]
-  have hdiff (d) : G.transition (fun k => u k - g k) d = u d - g d := by
-    have hz : edgeCharge e d = u d - G.transition u d :=
-      G.poisson hd hc (edgeCharge_sum e) d
-    have he : G.transition (fun k => u k - g k) d = G.transition u d - G.transition g d := by
-      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
-    rw [he]
-    linarith only [hz, hg d]
-  have hu := G.harmonic_constant hd hc _ hdiff (e, false) (e, true)
-  change u (e, false) - g (e, false) = u (e, true) - g (e, true) at hu
-  simp only [g, f, ite_eq_left ha, ite_eq_right hb] at hu
-  rw [diag_potential]
-  change 1 + u (e, false) - u (e, true) = 2
-  linarith only [hu]
-/-- The minimum possible diagonal occurs exactly on bridges. -/
-theorem diag_eq_two_iff (e : ι) :
-    H (G.fundamental hd hc) e e = 2 ↔ Bridge G e :=
-  ⟨bridge_of_diag_eq_two G hd hc e, diag_eq_two_of_bridge G hd hc hr e⟩
-theorem diag_eq_two_iff_no_bypass (e : ι) :
-    H (G.fundamental hd hc) e e = 2 ↔ ¬ Bypass G e :=
-  (diag_eq_two_iff G hd hc hr e).trans (bridge_iff_no_bypass G hr e)
-theorem diag_gt_two_iff (e : ι) :
-    2 < H (G.fundamental hd hc) e e ↔ Bypass G e := by
-  have h := diag_eq_two_iff_no_bypass G hd hc hr e
-  constructor
-  · intro hgt
-    by_contra hn
-    exact hgt.ne' (h.mpr hn)
-  · exact fun hp => lt_of_le_of_ne (diag_ge_two G hd hc e) (fun he => h.mp he.symm hp)
-theorem diag_gt_two_loop (e : ι) (hloop : G.tail (e, false) = G.tail (e, true)) :
-    2 < H (G.fundamental hd hc) e e := by
-  apply (diag_gt_two_iff G hd hc hr e).mpr
-  unfold Bypass
-  rw [hloop]
-/-- A parallel edge in either orientation is already a bypass. -/
-theorem diag_gt_two_parallel (e : ι) (d : Dart ι) (hne : d.1 ≠ e)
-    (ha : G.tail d = G.tail (e, false)) (hb : G.tail (G.rev d) = G.tail (e, true)) :
-    2 < H (G.fundamental hd hc) e e :=
-  (diag_gt_two_iff G hd hc hr e).mpr (.single ⟨d, hne, ha, hb⟩)
-end Kemeny.Doubling
-end BridgeSource
-noncomputable section BridgeWitnessSource
-namespace Kemeny.CoreCode
-open Strand Doubling DartGraph
-variable {r : ℕ}
-/-- Two vertices, r loops and a single bridge. -/
-def dumb (r : ℕ) : DartGraph (Dart (Option (Fin r))) Bool :=
-  pairedCore (fun d => match d.1 with
-    | none => d.2
-    | some i => decide (i.val ≠ 0))
-theorem dumb_degree (hr : 2 ≤ r) (v : Bool) : 3 ≤ (dumb r).degree v := by
-  let i : Fin r := ⟨v.toNat,by cases v <;> simp <;> omega⟩
-  let s : Finset (Dart (Option (Fin r))) := {(none,v),(some i,false),(some i,true)}
-  have c : s.card = 3 := by simp [s]
-  rw [← c]
-  apply Finset.card_le_card
-  intro d h
-  simp only [s,Finset.mem_insert,Finset.mem_singleton] at h
-  apply Finset.mem_filter.mpr
-  refine ⟨Finset.mem_univ _,?_⟩
-  rcases h with rfl|rfl|rfl <;> cases v <;> rfl
-theorem dumb_conn (r : ℕ) : (dumb r).Connected := by
-  intro i j
-  generalize (dumb r).tail i = x
-  generalize (dumb r).tail j = y
-  cases x <;> cases y
-  · exact .refl
-  · exact .single ⟨(none,false),rfl,rfl⟩
-  · exact .single ⟨(none,true),rfl,rfl⟩
-  · exact .refl
-theorem dumb_bridge (r : ℕ) : Bridge (dumb r) none := by
-  refine ⟨{false},rfl,Bool.false_ne_true.symm,?_⟩
-  rintro ⟨i,b⟩ h
-  cases i
-  · exact (h rfl).elim
-  · exact Iff.rfl
-theorem bridge_map {I J V W : Type} {C : DartGraph (Dart I) V}
-    {B : DartGraph (Dart J) W} (σ : I ≃ J) (φ : Iso C B)
-    (h : ∀ d, φ.toDart d = (σ d.1,d.2)) {i : I} (hi : Bridge C i) :
-    Bridge B (σ i) := by
-  obtain ⟨s,x,y,z⟩ := hi
-  let t : Set W := {v | ∃ d, C.tail d ∈ s ∧ B.tail (φ.toDart d) = v}
-  have e (d) : B.tail (φ.toDart d) ∈ t ↔ C.tail d ∈ s := by
-    constructor
-    · rintro ⟨a,ha,he⟩
-      rwa [← (φ.tails _ _).mpr he]
-    · intro hd
-      exact ⟨d,hd,rfl⟩
-  have u := e (i,false)
-  have v := e (i,true)
-  rw [h] at u v
-  refine ⟨t,u.mpr x,fun k => y (v.mp k),?_⟩
-  intro j hj
-  obtain ⟨d,rfl⟩ := φ.toDart.surjective j
-  rw [← φ.rev,e,e]
-  apply z d
-  rw [h] at hj
-  exact fun a => hj (congrArg σ a)
-theorem witness (hr : 2 ≤ r) : ∃ c : Code r, ∃ e : Ed c, Bridge (gr c) e := by
-  have he : vertices (dumb r) = Finset.univ := by
-    ext v
-    exact Finset.mem_filter.trans (and_iff_left (dumb_degree hr v))
-  have hv : (vertices (dumb r)).card + r = Fintype.card (Option (Fin r)) + 1 := by
-    rw [he,Finset.card_univ,Fintype.card_bool,Fintype.card_option,Fintype.card_fin]
+abbrev Rows := List (Row × Witness)
+def marks (a : Rows) := a.map fun x => (x.1.tag,x.2.tails)
+def shapeOK (r : Row) :=
+  let n := r.b.length
+  let hp := mulRow r r.p
+  0 < r.denom && 0 < r.p.sum && r.p.length == n && r.h.length == n &&
+    r.h.all (fun y => y.length == n) && hp.all (fun v => v ≤ r.c) &&
+    Bounds.dot hp r.p == r.c*r.p.sum &&
+    r.t+2*Bounds.dot hp r.b == 2*r.c*r.b.sum
+def prefixOK (r : Row) (L U W J : ℕ) :=
+  let D := r.denom * L
+  let z := (List.range L).map fun i =>
+    let y := r.b.modify 0 (· + i)
+    let m := r.b.sum + i
+    (r.c*m*m, r.t*m + L * quad r y)
+  0 < L && 0 < W && L == r.p.sum && readAt r.p 0 == 1 &&
+    r.p.all (· ≤ 1) && 3*U < W*J^2 && W*(J-1)^2 ≤ 3*U &&
+    z.all (fun t => t.2 ≤ t.1 && (t.1-t.2)*W ≤ U*D) &&
+    z.any (fun t => (t.1-t.2)*W == U*D)
+def activeOK (r : Row) (M U W J : ℕ) :=
+  let L := r.p.sum
+  r.b.sum ≤ M && (List.range r.b.length).all fun i =>
+    let g := 2*(r.c - readAt (mulRow r r.p) i)
+    (g == 0 || U*r.denom*L < W*M*g) &&
+    (readAt r.p i == 0 || (readAt r.b i + J)*L ≤ M*readAt r.p i)
+def clears (r s : Row) (M U W : ℕ) :=
+  let D := r.denom * r.p.sum
+  let E := s.denom * s.p.sum
+  let a := r.c*E - s.c*D
+  s.c*D ≤ r.c*E && r.t*E < 2*a*M+s.t*D &&
+    U*D*E + W*r.t*E*M < W*(a*M+s.t*D)*M
+def test (r : Row) (xs : Rows) (M U W J : ℕ) :=
+  activeOK r M U W J && xs.all (fun e => clears r e.1 M U W)
+def verified (k : ℕ) (xs : Rows) :=
+  ∀ e ∈ xs, checkMatrix e.1 e.2 = true ∧ shapeOK e.1 = true ∧
+    e.2.tails.toFinset.card + k = e.1.b.length+1 ∧ e.1.b.length ≤ 3*k-3
+def full (k : ℕ) (xs : Rows) :=
+  ∀ c : Code k, ∃ e ∈ xs, Nonempty (Iso (gr c) (model e.1 e.2))
+def result (k L M U W J : ℕ) :=
+  ∃ (r : Row) (w : Witness) (xs : Rows),
+    verified k ((r,w)::xs) ∧ full k ((r,w)::xs) ∧
+      prefixOK r L U W J = true ∧ test r xs M U W J = true ∧
+      test r xs (M-1) U W J = false
+theorem represents {k : ℕ} {r : Row} {w : Witness}
+    (hw : checkMatrix r w = true)
+    (hv : w.tails.toFinset.card + k = r.b.length+1) (hm : r.b.length ≤ 3*k-3) :
+    ∃ c : Code k, Nonempty (Iso (model r w) (gr c)) := by
+  obtain ⟨_,he,hp⟩ := sizes hw
+  unfold q at he hp
+  let σ := Equiv.refl (E r)
+  let a : Raw k := ⟨⟨r.b.length,by omega⟩,labels (model r w) σ⟩
+  let φ : Iso (model r w) (base a) := encodeIso _ σ (fun _ => rfl)
+  have deg := iso_min φ (min_three hw)
+  have ok : valid a := by
+    refine ⟨show 0 < r.b.length by omega,deg,iso_connected φ (Four.connected hw),?_⟩
+    rw [ReturnCode.vertex_image deg,← ReturnCode.sizes_of_iso φ,ReturnCode.vertices_eq hw]
+    exact hv
+  exact ⟨⟨a,ok⟩,⟨φ⟩⟩
+theorem rising {r s : Row} {M m U W : ℕ} (h : clears r s M U W = true)
+    (hm : M ≤ m) : clears r s m U W = true := by
+  simp only [clears,Bool.and_eq_true,decide_eq_true_eq] at *
+  obtain ⟨⟨hc,hd⟩,he⟩ := h
+  generalize r.c * (s.denom*s.p.sum) - s.c * (r.denom*r.p.sum) = a at *
+  rw [mul_assoc W r.t (s.denom*s.p.sum)] at he ⊢
+  generalize r.t * (s.denom*s.p.sum) = b at *
+  generalize s.t * (r.denom*r.p.sum) = c at *
+  refine ⟨⟨hc,hd.trans_le (Nat.add_le_add_right (Nat.mul_le_mul_left _ hm) _)⟩,?_⟩
+  have ha : b ≤ a*(m+M)+c := by nlinarith only [hd,Nat.mul_le_mul_left a hm]
+  obtain ⟨i,rfl⟩ := Nat.exists_eq_add_of_le hm
+  have hh := Nat.mul_le_mul_left W (Nat.mul_le_mul_right i ha)
+  nlinarith only [he,hh]
+end Kemeny.Period
+end PeriodCheckSource
+noncomputable section PeriodCoverSource
+namespace Kemeny.Period
+open Census Four Bounds Strand Doubling CoreCode ReturnCode DartGraph
+variable {k : ℕ}
+def profilesOf (k : ℕ) := (List.range (2*(k-1))).flatMap fun i => Census.split (i+1) (2*(k-1)) 3
+theorem in_list (hk : 2 ≤ k) {l : List ℕ} (hl : ∀ x ∈ l, 3 ≤ x)
+    (hs : l.Pairwise (· ≤ ·)) (ht : l.sum = 2*(k-1)+2*l.length) : l ∈ profilesOf k := by
+  have h : 3*l.length ≤ l.sum := by
+    calc
+      _ = (l.map (fun _ => 3)).sum := by simp [mul_comm]
+      _ ≤ _ := by
+        have aux : ∀ xs : List ℕ, (∀ x ∈ xs, 3 ≤ x) → (xs.map (fun _ => 3)).sum ≤ xs.sum := by
+          intro xs
+          induction xs with
+          | nil => simp
+          | cons x xs ih =>
+            intro e
+            simp only [List.map_cons,List.sum_cons]
+            exact Nat.add_le_add (e _ List.mem_cons_self)
+              (ih (fun w hw => e w (List.mem_cons_of_mem _ hw)))
+        exact aux _ hl
+  have pos : 0 < l.length := by
+    cases l with
+    | nil => simp at ht; omega
+    | cons => simp
+  refine List.mem_flatMap.mpr ⟨l.length-1,List.mem_range.mpr (by omega),?_⟩
+  rw [Nat.sub_add_cancel pos]
+  exact split_mem l le_rfl hl hs ht
+theorem orderRows (hk : 2 ≤ k) {V : Type} (l : List V) (M : V → V → ℕ) (f : V → ℕ)
+    (hm : ∀ x y, M x y = M y x) (he : ∀ x, M x x % 2 = 0)
+    (hf : ∀ x ∈ l, f x = (l.map (M x)).sum) (hd : ∀ x ∈ l, 3 ≤ f x)
+    (ht : (l.map f).sum = 2*(k-1)+2*l.length) :
+    ∃ d ∈ profilesOf k, ∃ w, w.Perm l ∧ grid M w ∈ arrays d := by
+  let le := fun x y => decide (f x ≤ f y)
+  let u := l.mergeSort le
+  have hu : u.Perm l := List.mergeSort_perm _ _
+  have hs : (u.map f).Pairwise (· ≤ ·) := by
+    rw [List.pairwise_map]
+    have ho := List.pairwise_mergeSort (le:=le)
+      (fun x y z h k => decide_eq_true (le_trans (of_decide_eq_true h) (of_decide_eq_true k)))
+      (fun x y => by simp [le,le_total]) l
+    simpa only [le,decide_eq_true_eq] using ho
+  have hp : u.map f ∈ profilesOf k := by
+    apply in_list hk _ hs
+    · rw [(hu.map f).sum_eq,ht,List.length_map,hu.length_eq]
+    intro x hx
+    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp hx
+    exact hd v (hu.mem_iff.mp hv)
+  obtain ⟨w,hw,_,gw⟩ := generate hm he u.length u (fun x => (f x,[])) rfl (fun x hx =>
+    (hf x (hu.mem_iff.mp hx)).trans (hu.map (M x)).sum_eq.symm)
+  exact ⟨u.map f,hp,w,hw.trans hu,by simpa [arrays,Function.comp_def] using gw⟩
+theorem produce (hk : 2 ≤ k) (c : Code k) : ∃ d ∈ profilesOf k, ∃ l, l.Nodup ∧
+    (∀ v, v ∈ l ↔ v ∈ vertices (gr c)) ∧ grid (mult (gr c)) l ∈ arrays d := by
+  let G := gr c
+  let l := (vertices G).toList
+  have hv (v) : v ∈ l ↔ v ∈ vertices G := Finset.mem_toList
+  have hl : l.Nodup := Finset.nodup_toList _
+  have hc (i) : G.tail i ∈ l := (hv _).mpr
+    (Finset.mem_filter.mpr ⟨Finset.mem_univ _,c.prop.2.1 i⟩)
+  have hd (v) (h : v ∈ l) : 3 ≤ G.degree v := (Finset.mem_filter.mp ((hv _).mp h)).2
+  have ht : (l.map G.degree).sum = 2*(k-1)+2*l.length := by
+    have hr : (vertices G).card + k = c.val.1.val+1 := c.prop.2.2.2
+    rw [degrees_sum G l hl hc,Fintype.card_prod,Fintype.card_bool,Fintype.card_fin,
+      Finset.length_toList]
     omega
-  obtain ⟨c,σ,φ,h⟩ := encode (dumb r) (fun _ => rfl) (fun _ => dumb_degree hr _)
-    (dumb_conn r) (by simp) (by simp; omega) hv
-  exact ⟨c,σ none,bridge_map σ φ h (dumb_bridge r)⟩
-end Kemeny.CoreCode
-end BridgeWitnessSource
-noncomputable section CatalogSource
-/- The finite rank catalogue describes exactly all graph scores. -/
-namespace Kemeny.Catalog
-open Strand CoreCode GraphK Doubling Offsets Subdivide Profile FirstHit
-variable {r m : ℕ} (c : Code r)
-theorem mindeg : (gr c).MinThree := c.prop.2.1
-theorem conn : (gr c).Connected := c.prop.2.2.1
-def fund := (gr c).fundamental (mindeg c) (conn c)
-def mat := H (fund c)
-def rat := (H_rational (gr c) (mindeg c) (conn c)).choose
-def score (l : Ed c → ℤ) := form (rat c) (liftInt l)
-theorem mat_rat (i j : Ed c) : mat c i j = (rat c i j : ℝ) :=
-  (H_rational (gr c) (mindeg c) (conn c)).choose_spec i j
-theorem symm (i j : Ed c) : rat c i j = rat c j i := by
-  have he : mat c i j = mat c j i := symmetric _ _ _
-  rw [mat_rat, mat_rat] at he
-  exact_mod_cast he
-theorem score_eq (l : Ed c → ℤ) : (score c l : ℝ) = form (mat c) (liftInt l) := by
-  simp [score,form,dot,action,liftInt,mat_rat]
-theorem curvature (u : Ed c → ℝ) (hu : ∑ i, u i = 0) :
-    ∑ i, u i ^ 2 ≤ 3 * (-form (mat c) u) := by
-  have hP := ((gr c).isFundamental (mindeg c) (conn c)
-      (fun _ => 1) (fun _ => Nat.one_pos)).poisson
-  exact (compatible (gr c) (mindeg c) (rev c)).curvature hP u hu
-theorem diagonal (i : Ed c) : 2 ≤ rat c i i ∧ (rat c i i = 2 ↔ Bridge (gr c) i) := by
-  have he : 2 ≤ mat c i i := diag_ge_two (gr c) (mindeg c) (conn c) i
-  have hi : mat c i i = 2 ↔ Bridge (gr c) i := diag_eq_two_iff (gr c) (mindeg c) (conn c) (rev c) i
-  rw [mat_rat] at he hi
-  exact ⟨by exact_mod_cast he,by exact_mod_cast hi⟩
-variable {D V : Type} [Fintype D] [DecidableEq D] [DecidableEq V] {G : DartGraph D V}
-def num (G : DartGraph D V) (m : ℕ) (s : D) : ℝ := 2 * m * (value G s + 1/2)
-theorem compute (hd : MinTwo G) (hc : G.Connected)
-    (ψ : Iso (gr c) (core hd)) (h : admissible (bound c) m (lengths ψ)) (s : D) :
-    num G m s = score c (lengths ψ) := by
-  let E := unitExpansion (gr c) (mindeg c)
-  have hp : E.Poisson (fund c) :=
-    ((gr c).isFundamental (mindeg c) (conn c) _ (fun _ => Nat.one_pos)).poisson
-  obtain ⟨f,hf⟩ := realizes (stretch E (positive c) h) ψ
-    (dart_length ψ (rev c)) (fun _ _ => rfl) hc (Classical.arbitrary _)
-  obtain ⟨i,rfl⟩ := f.surjective s
-  rw [num,hf,score_eq]
-  exact stretch_value (positive c) hp h i
-set_option synthInstance.maxSize 512 in
-theorem expand (l : Ed c → ℤ) (h : admissible (bound c) m l) :
-    ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_w : DecidableEq V)
-      (G : DartGraph D V) (hd : MinTwo G) (ψ : Iso (gr c) (core hd)),
-      G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧ m+1 = Fintype.card V + r ∧
-      lengths ψ = l ∧ (∀ i, num G m i = score c l) := by
-  let hw := dep_symm (rev c) l
-  let T := graph hw
-  let : Fintype (Set.range (label hw)) :=
-    Fintype.ofSurjective T.tail (by rintro ⟨_,s,rfl⟩; exact ⟨s,rfl⟩)
-  let hd := min_two hw (mindeg c)
-  let ψ := recoverIso hw (mindeg c)
-  have hc : T.Connected := connected hw (conn c)
-  have hs : Simple T := (roundtrip hw (mindeg c) (conn c) (Classical.arbitrary _)).mpr
-    (legal_of_lower c.val.2 l h.2)
-  have eh (i : Ed c) : 0 < l i := (positive c i).trans_le (h.2 i)
-  have el : lengths ψ = l := by
-    funext i
-    have a : depth hd (ψ.toDart (i,false)) = (l i).toNat - 1 :=
-      (recover hw (mindeg c) (i,false)).2
-    rw [lengths,a]
-    have := eh i
-    omega
-  have em : Fintype.card (Site (dep l)) = 2*m := by
-    rw [total,Fintype.sum_prod_type]
-    have en : ∑ i, (l i).toNat = m := by
-      have ht : ((∑ i, (l i).toNat : ℕ) : ℤ) = m := by
-        rw [Nat.cast_sum,← h.1]
-        exact Finset.sum_congr rfl (fun i _ => Int.toNat_of_nonneg (eh i).le)
-      exact_mod_cast ht
-    have ex (i : Ed c) : (l i).toNat - 1 + 1 = (l i).toNat := by have := eh i; omega
-    simp [dep,ex,Finset.sum_add_distrib,en,two_mul]
-  have hn := expanded_count hw (mindeg c)
-  have ec : Fintype.card (Dart (Ed c)) = 2*c.val.1.val := by
-    simp [Dart,Ed,Nat.mul_comm]
-  rw [ec,em] at hn
-  refine ⟨_,_,inferInstance,inferInstance,inferInstance,inferInstance,T,hd,ψ,hc,hs,em,?_,el,?_⟩
-  · have hq : (vertices (gr c)).card + r = c.val.1.val+1 := c.prop.2.2.2
-    omega
-  · intro i
-    exact (compute c hd hc ψ (by rwa [el]) i).trans (congrArg (fun x => (score c x : ℝ)) el)
-end Kemeny.Catalog
-end CatalogSource
-noncomputable section RowGraphSource
-namespace Kemeny.RowGraph
-open Bounds Four CoreCode RowBounds Strand GraphK Doubling Offsets Profile FirstHit Subdivide
-variable {r : Row} {w : Witness} {m : ℕ}
-variable {D V : Type} [Fintype D] [DecidableEq D] [DecidableEq V] {G : DartGraph D V}
-  {hd : MinTwo G} (hw : checkMatrix r w = true)
-def value (r : Row) (w : Witness) (l : E r → ℤ) : ℝ := form (table r w) (liftInt l)
-include hw
-theorem nonempty : Nonempty (E r) := by
-  obtain ⟨_,a,b⟩ := sizes hw
-  exact ⟨⟨0,by omega⟩⟩
-omit [DecidableEq D] in
-theorem normalize (ψ : Iso (model r w) (core hd)) (hs : Simple G)
-    (hc : G.Connected) (hm : Fintype.card D = 2*m) :
-    ∃ φ : Iso (model r w) (core hd), admissible (B r) m (lengths φ) := by
-  have h := (legal (tail r w) (lengths ψ) (length_pos ψ)).mp
-    (original_legal ψ (fun _ => rfl) hs)
-  obtain ⟨σ,u,v⟩ := Orbit.normalize _ _ (first r w) first_spec _ h
-  obtain ⟨ρ,k⟩ := permutes (tail r w) σ u
-  let φ : Iso (model r w) (core hd) := join ρ ψ
-  have e (i : E r) : (lengths φ i).toNat = (lengths ψ (σ i)).toNat := by
-    have t := dart_length ψ (fun _ => rfl) (ρ.toDart (i,false))
-    rw [k] at t
-    exact (dart_length φ (fun _ => rfl) (i,false)).trans t.symm
-  let _ := nonempty hw
-  refine ⟨φ,length_sum φ (fun _ => rfl) hc (Classical.arbitrary _) hm,
-    (RowBounds.lower hw _).mpr ⟨?_,length_pos φ⟩⟩
-  exact (show (fun i => (lengths φ i).toNat) =
-    (fun i => (lengths ψ i).toNat) ∘ σ from funext e).symm ▸ v
-theorem compute (hc : G.Connected) (φ : Iso (model r w) (core hd))
-    (h : admissible (B r) m (lengths φ)) (s : D) :
-    Catalog.num G m s = value r w (lengths φ) := by
-  let _ := nonempty hw
-  let X := unitExpansion (model r w) (min_three hw)
-  have hp : X.Poisson (inverse r w) := by
-    rw [← Four.fundamental hw (Four.connected hw)]
-    exact ((model r w).isFundamental (min_three hw) (Four.connected hw) _ (fun _ => Nat.one_pos)).poisson
-  obtain ⟨f,hf⟩ := realizes (stretch X (pos hw) h) φ
-    (dart_length φ (fun _ => rfl)) (fun _ _ => rfl) hc (Classical.arbitrary _)
-  obtain ⟨i,rfl⟩ := f.surjective s
-  rw [Catalog.num,hf]
-  exact stretch_value (pos hw) hp h i
-set_option synthInstance.maxSize 512 in
-theorem expand {c : Code 4} (ρ : Iso (model r w) (gr c))
-    (l : E r → ℤ) (h : admissible (B r) m l) :
-    ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_u : DecidableEq V)
-      (G : DartGraph D V) (hd : MinTwo G) (ψ : Iso (model r w) (core hd)),
-      G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧ m+1 = Fintype.card V + 4 ∧
-      lengths ψ = l ∧ (∀ i, Catalog.num G m i = value r w l) := by
-  let _ := nonempty hw
-  let hh := dep_symm (C:=model r w) (fun _ => rfl) l
-  let T := graph hh
-  let : Fintype (Set.range (Subdivide.label hh)) :=
-    Fintype.ofSurjective T.tail (by rintro ⟨_,s,rfl⟩; exact ⟨s,rfl⟩)
-  let hd := min_two hh (min_three hw)
-  let ψ := recoverIso hh (min_three hw)
-  have hc : T.Connected := Subdivide.connected hh (Four.connected hw)
-  obtain ⟨hn,eh⟩ := (RowBounds.lower hw l).mp h.2
-  have hs : Simple T := (roundtrip hh (min_three hw) (Four.connected hw) (Classical.arbitrary _)).mpr
-    ((legal (tail r w) l eh).mpr (Orbit.normalized_legal _ _ _ _ hn))
-  have el : lengths ψ = l := by
-    funext i
-    have a : depth hd (ψ.toDart (i,false)) = (l i).toNat - 1 :=
-      (recover hh (min_three hw) (i,false)).2
-    rw [lengths,a]
-    have := eh i
-    omega
-  have em : Fintype.card (Site (dep l)) = 2*m := by
-    rw [total,Fintype.sum_prod_type]
-    have en : ∑ i, (l i).toNat = m := by
-      have ht : ((∑ i, (l i).toNat : ℕ) : ℤ) = m := by
-        rw [Nat.cast_sum,← h.1]
-        exact Finset.sum_congr rfl (fun i _ => Int.toNat_of_nonneg (eh i).le)
-      exact_mod_cast ht
-    have ex (i : E r) : (l i).toNat - 1 + 1 = (l i).toNat := by have := eh i; omega
-    simp [dep,ex,Finset.sum_add_distrib,en,two_mul]
-  let δ := join (invert ρ) ψ
-  have hv := δ.count
-  rw [vertex_core] at hv
-  have ec : Fintype.card (Dart (Ed c)) = 2*c.val.1.val := by simp [Dart,Ed,Nat.mul_comm]
-  have rank := card_balance hd
-  rw [← hv,← Fintype.card_congr δ.toDart,ec,em] at rank
-  refine ⟨_,_,inferInstance,inferInstance,inferInstance,inferInstance,T,hd,ψ,hc,hs,em,?_,el,?_⟩
-  · have hq : (vertices (gr c)).card + 4 = c.val.1.val+1 := c.prop.2.2.2
-    omega
-  · intro i
-    exact (compute hw hc ψ (by rwa [el]) i).trans (congrArg (value r w) el)
-end Kemeny.RowGraph
-end RowGraphSource
-noncomputable section RowTransferSource
-namespace Kemeny.Roster
-open Four Bounds Strand GraphK CoreCode RowBounds Offsets
-variable {m : ℕ} {D V : Type} [Fintype D] [DecidableEq D] [DecidableEq V]
-  {G : DartGraph D V}
-theorem represent [Fintype V] (hd : MinTwo G) (hc : G.Connected) (hs : Simple G)
-    (hm : Fintype.card D = 2*m) (hn : m+1 = Fintype.card V+4) :
-    ∃ r w, Included r w ∧ ∃ φ : Iso (model r w) (core hd),
-      admissible (B r) m (lengths φ) ∧
-      ∀ i, Catalog.num G m i = RowGraph.value r w (lengths φ) := by
-  obtain ⟨c,⟨ψ⟩⟩ := CoreCode.covers (r:=4) (by decide) hm hn hd hc
-  obtain ⟨r,w,h,⟨ρ⟩⟩ := from_code c
-  have hw := h.2.2.2.1
-  obtain ⟨φ,hφ⟩ := RowGraph.normalize hw (join ρ ψ) hs hc hm
-  exact ⟨r,w,h,φ,hφ,RowGraph.compute hw hc φ hφ⟩
-theorem realize {r : Row} {w : Witness} (h : Included r w) {l : E r → ℤ}
-    (hl : admissible (B r) m l) :
-    ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_u : DecidableEq V)
-      (G : DartGraph D V) (hd : MinTwo G) (ψ : Iso (model r w) (core hd)),
-      G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧ m+1 = Fintype.card V + 4 ∧
-      lengths ψ = l ∧ (∀ i, Catalog.num G m i = RowGraph.value r w l) := by
-  obtain ⟨_,⟨ρ⟩⟩ := to_code h
-  exact RowGraph.expand h.2.2.2.1 ρ _ hl
-end Kemeny.Roster
-end RowTransferSource
-noncomputable section WinShapeSource
-namespace Kemeny.Winner
-open Four Bounds Switch Rounding FourOpt RowList RowBounds Offsets RowGraph Roster RowIso
-variable {m : ℕ} {r s : Row} {u v : Witness} {l : E r → ℤ} {k : E s → ℤ}
-set_option maxRecDepth 4096
-set_option maxHeartbeats 3000000
-def key (m t : ℕ) (x : List ℕ) : ℕ × ℕ :=
-  (t, if t = row001.tag then m-7-readAt x 5 else 0)
-def selected (m : ℕ) (i : ℕ × ℕ) : Prop :=
-  (i = (row004.tag,0) ∧ (m ≤ 34 ∨ m = 36)) ∨
-  (i = (row003.tag,0) ∧ 35 ≤ m ∧ m ≤ 37) ∨
-  (i.1 = row001.tag ∧ ((38 ≤ m ∧ m ≤ 524) ∨ m = 526) ∧ optimalSum m i.2) ∨
-  (i = (row000.tag,0) ∧ (m = 525 ∨ 527 ≤ m))
-def exactLengths (m t : ℕ) (x : List ℕ) : Prop :=
-  (t = row004.tag ∧ goodS m x) ∨ (t = row003.tag ∧ goodP m x) ∨
-  (t = row001.tag ∧ goodF m x) ∨ (t = row000.tag ∧ goodT m x)
-def doubled (m : ℕ) :=
-  m = 36 ∨ (((38 ≤ m ∧ m ≤ 524) ∨ m = 526) ∧ (m%27 = 1 ∨ m%27 = 26))
-theorem fork_has (m : ℕ) : ∃ s, optimalSum m s := by
-  rcases le_total (Rounding.B m (floorF m)) (Rounding.B m (floorF m+1)) with h|h
-  · exact ⟨_,Or.inl ⟨rfl,h⟩⟩
-  · exact ⟨_,Or.inr ⟨rfl,h⟩⟩
-theorem nonempty_keys (_hm : 16 ≤ m) : ∃ i, selected m i := by
-  by_cases hs : m ≤ 34 ∨ m = 36
-  · exact ⟨_,Or.inl ⟨rfl,hs⟩⟩
-  by_cases hp : 35 ≤ m ∧ m ≤ 37
-  · exact ⟨_,Or.inr (Or.inl ⟨rfl,hp⟩)⟩
-  by_cases hf : (38 ≤ m ∧ m ≤ 524) ∨ m = 526
-  · obtain ⟨s,ho⟩ := fork_has m
-    exact ⟨(row001.tag,s),Or.inr (Or.inr (Or.inl ⟨rfl,hf,ho⟩))⟩
-  exact ⟨_,Or.inr (Or.inr (Or.inr ⟨rfl,by omega⟩))⟩
-theorem two_keys (hm : 16 ≤ m) :
-    (∃ i j, selected m i ∧ selected m j ∧ i ≠ j) ↔ doubled m := by
-  constructor
-  · rintro ⟨⟨a,b⟩,⟨c,d⟩,hi,hj,hne⟩
-    by_cases hf : (38 ≤ m ∧ m ≤ 524) ∨ m = 526
-    · have strip (p : ℕ × ℕ) (h : selected m p) : p.1 = row001.tag ∧ optimalSum m p.2 := by
-        rcases h with h|h|h|h
-        · omega
-        · omega
-        · exact ⟨h.1,h.2.2⟩
-        omega
-      have u := strip _ hi
-      have v := strip _ hj
-      exact Or.inr ⟨hf,(fork_two_sums hm).mp ⟨b,d,u.2,v.2,fun h =>
-        hne (Prod.ext (u.1.trans v.1.symm) h)⟩⟩
-    left
-    rcases hi with h|h|h|h <;> rcases hj with g|g|g|g <;>
-      first | exact (hne (h.1.trans g.1.symm)).elim | omega
-  rintro (rfl|⟨hf,hh⟩)
-  · exact ⟨_,_,Or.inl ⟨rfl,Or.inr rfl⟩,Or.inr (Or.inl ⟨rfl,by decide⟩),by decide⟩
-  obtain ⟨a,b,ha,hb,he⟩ := (fork_two_sums hm).mpr hh
-  exact ⟨(row001.tag,a),(row001.tag,b),Or.inr (Or.inr (Or.inl ⟨rfl,hf,ha⟩)),
-    Or.inr (Or.inr (Or.inl ⟨rfl,hf,hb⟩)),fun h => he (congrArg Prod.snd h)⟩
-theorem at_most_two {i j k : ℕ × ℕ} (hi : selected m i) (hj : selected m j) (hk : selected m k) :
-    i = j ∨ i = k ∨ j = k := by
-  by_cases hf : (38 ≤ m ∧ m ≤ 524) ∨ m = 526
-  · have strip (p : ℕ × ℕ) (h : selected m p) :
-        p = (row001.tag,floorF m) ∨ p = (row001.tag,floorF m+1) := by
-      rcases h with h|h|h|h
-      · omega
-      · omega
-      · rcases h.2.2 with x|x
-        · exact Or.inl (Prod.ext h.1 x.1)
-        exact Or.inr (Prod.ext h.1 x.1)
-      omega
-    rcases strip _ hi with rfl|rfl <;> rcases strip _ hj with rfl|rfl <;>
-      rcases strip _ hk with rfl|rfl <;> simp
-  rcases hi with h|h|h|h <;> rcases hj with g|g|g|g <;> rcases hk with f|f|f|f <;>
-    first | exact Or.inl (h.1.trans g.1.symm) | exact Or.inr (Or.inl (h.1.trans f.1.symm)) |
-      exact Or.inr (Or.inr (g.1.trans f.1.symm)) | omega
-end Kemeny.Winner
-end WinShapeSource
-noncomputable section WinRowsSource
-namespace Kemeny.Winner
-open Four Bounds Switch Rounding FourOpt RowList RowBounds Offsets RowGraph Roster RowIso
-variable {m : ℕ} {r s : Row} {u v : Witness} {l : E r → ℤ} {k : E s → ℤ}
-set_option maxRecDepth 4096
-set_option maxHeartbeats 3000000
-theorem tagS : row004.tag = 10004111422243334 := rfl
-theorem tagP : row003.tag = 100021113222333 := rfl
-theorem tagF : row001.tag = 10001121422333444 := rfl
-theorem tagT : row000.tag = 1000112132234354455 := rfl
-theorem pinS (h : Included r u) (e : r.tag = row004.tag) : r = row004 := by
-  have t := h.2.1.symm
-  simp only [pin,e,tagS,tagP,tagF,tagT] at t
-  norm_num at t
-  exact t
-theorem entryS : ∃ u, Included row004 u ∧ u.tails = tailsS := by
-  obtain ⟨r,u,hr,he⟩ := select (row004.tag,tailsS,row004.b) (by decide +kernel)
-  obtain ⟨a,b⟩ := Prod.mk.inj he
-  obtain rfl := pinS hr a
-  exact ⟨u,hr,(Prod.mk.inj b).1⟩
-theorem nameS (h : Included row004 u) : u.tails = tailsS := by
-  obtain ⟨w,hw,hv⟩ := entryS
-  exact (same h hw rfl).1.trans hv
-theorem pinP (h : Included r u) (e : r.tag = row003.tag) : r = row003 := by
-  have t := h.2.1.symm
-  simp only [pin,e,tagS,tagP,tagF,tagT] at t
-  norm_num at t
-  exact t
-theorem entryP : ∃ u, Included row003 u ∧ u.tails = tailsP := by
-  obtain ⟨r,u,hr,he⟩ := select (row003.tag,tailsP,row003.b) (by decide +kernel)
-  obtain ⟨a,b⟩ := Prod.mk.inj he
-  obtain rfl := pinP hr a
-  exact ⟨u,hr,(Prod.mk.inj b).1⟩
-theorem nameP (h : Included row003 u) : u.tails = tailsP := by
-  obtain ⟨w,hw,hv⟩ := entryP
-  exact (same h hw rfl).1.trans hv
-theorem pinF (h : Included r u) (e : r.tag = row001.tag) : r = row001 := by
-  have t := h.2.1.symm
-  simp only [pin,e,tagS,tagP,tagF,tagT] at t
-  norm_num at t
-  exact t
-theorem entryF : ∃ u, Included row001 u ∧ u.tails = tailsF := by
-  obtain ⟨r,u,hr,he⟩ := select (row001.tag,tailsF,row001.b) (by decide +kernel)
-  obtain ⟨a,b⟩ := Prod.mk.inj he
-  obtain rfl := pinF hr a
-  exact ⟨u,hr,(Prod.mk.inj b).1⟩
-theorem nameF (h : Included row001 u) : u.tails = tailsF := by
-  obtain ⟨w,hw,hv⟩ := entryF
-  exact (same h hw rfl).1.trans hv
-theorem pinT (h : Included r u) (e : r.tag = row000.tag) : r = row000 := by
-  have t := h.2.1.symm
-  simp only [pin,e,tagS,tagP,tagF,tagT] at t
-  norm_num at t
-  exact t
-theorem entryT : ∃ u, Included row000 u ∧ u.tails = tailsT := by
-  obtain ⟨r,u,hr,he⟩ := select (row000.tag,tailsT,row000.b) (by decide +kernel)
-  obtain ⟨a,b⟩ := Prod.mk.inj he
-  obtain rfl := pinT hr a
-  exact ⟨u,hr,(Prod.mk.inj b).1⟩
-theorem nameT (h : Included row000 u) : u.tails = tailsT := by
-  obtain ⟨w,hw,hv⟩ := entryT
-  exact (same h hw rfl).1.trans hv
-theorem compare_score {q p : ℚ} {x : ℝ} {A Z : Prop} (h : x ≤ q ∧ (x = ↑q ↔ A))
-    (hp : q ≤ p) (e : p = q ↔ Z) :
-    x ≤ p ∧ (x = ↑p ↔ Z ∧ A) := by
-  have t : (q : ℝ) ≤ ↑p := by exact_mod_cast hp
-  refine ⟨h.1.trans t,fun he => ?_,?_⟩
-  · have r := h.1
-    rw [he] at r
-    have a := le_antisymm r t
-    exact ⟨e.mp (by exact_mod_cast a),h.2.mp (he.trans a)⟩
-  rintro ⟨h1,h2⟩
-  rw [e.mpr h1,h.2.mpr h2]
-theorem valid_sum {x : List ℕ} (h : goodF m x) : optimalSum m (m-7-readAt x 5) := by
-  obtain ⟨a,b,c,rfl,hs,_,ho⟩ := h
-  change optimalSum m (m-7-c)
-  rwa [show m-7-c = a+b by omega]
-theorem score (hm : 16 ≤ m) (h : Included r u) (hl : admissible (RowBounds.B r) m l) :
-    RowGraph.value r u l ≤ ↑(best m) ∧
-    (RowGraph.value r u l = ↑(best m) ↔
-      selected m (key m r.tag (pack r l)) ∧ exactLengths m r.tag (pack r l)) := by
-  by_cases e : r.tag = row004.tag
-  · obtain rfl := pinS h e
-    rw [RowGraph.value]
-    have t := compare_score (q:=S m) (p:=best m) (boundS h.2.2.2.1 hl hm)
-      ((le_max_left _ (P m)).trans (le_max_left _ _)) (best_S_iff hm)
-    refine ⟨t.1,?_⟩
-    rw [t.2]
-    norm_num [exactLengths,selected,key,tagS,tagP,tagF,tagT]
-  by_cases e : r.tag = row003.tag
-  · obtain rfl := pinP h e
-    rw [RowGraph.value]
-    have t := compare_score (q:=P m) (p:=best m) (boundP h.2.2.2.1 hl hm)
-      ((le_max_right (S m) _).trans (le_max_left _ _)) (best_P_iff hm)
-    refine ⟨t.1,?_⟩
-    rw [t.2]
-    norm_num [exactLengths,selected,key,tagS,tagP,tagF,tagT]
-  by_cases e : r.tag = row001.tag
-  · obtain rfl := pinF h e
-    rw [RowGraph.value]
-    have t := compare_score (q:=F m) (p:=best m) (boundF h.2.2.2.1 hl hm)
-      ((le_max_left _ (T m)).trans (le_max_right _ _)) (best_F_iff hm)
-    refine ⟨t.1,?_⟩
-    rw [t.2]
-    norm_num [exactLengths,selected,key,tagS,tagP,tagF,tagT]
-    exact fun h1 _ => valid_sum h1
-  by_cases e : r.tag = row000.tag
-  · obtain rfl := pinT h e
-    rw [RowGraph.value]
-    have t := compare_score (q:=T m) (p:=best m) (boundT h.2.2.2.1 hl hm)
-      ((le_max_right (F m) _).trans (le_max_right _ _)) (best_T_iff hm)
-    refine ⟨t.1,?_⟩
-    rw [t.2]
-    norm_num [exactLengths,selected,key,tagS,tagP,tagF,tagT]
-  have lt := FourOpt.exclude h.2.2.1 h.2.2.2.1 hl hm (by assumption) (by assumption)
-    (by assumption) (by assumption)
-  refine ⟨lt.le,fun he => (lt.ne he).elim,?_⟩
-  rintro ⟨_,a|a|a|a⟩ <;> exact absurd a.1 (by assumption)
-end Kemeny.Winner
-end WinRowsSource
-noncomputable section WinClassesSource
-namespace Kemeny.Winner
-open Four Bounds Switch Rounding FourOpt RowList RowBounds Offsets RowGraph Roster RowIso
-variable {m : ℕ} {r s : Row} {u v : Witness} {l : E r → ℤ} {k : E s → ℤ}
-set_option maxRecDepth 4096
-set_option maxHeartbeats 3000000
-theorem build (hm : 16 ≤ m) {i : ℕ × ℕ} (ha : selected m i) :
-    ∃ r u l, Included r u ∧ admissible (RowBounds.B r) m l ∧
-      key m r.tag (pack r l) = i ∧ exactLengths m r.tag (pack r l) := by
-  rcases ha with a|a|a|a
-  · obtain ⟨rfl,ht⟩ := a
-    obtain ⟨u,h,_⟩ := entryS
-    obtain ⟨l,hl,hx⟩ := attainS (by omega : 16 ≤ m)
-    exact ⟨row004,u,l,h,hl,rfl,Or.inl ⟨rfl,hx⟩⟩
-  · obtain ⟨rfl,ht⟩ := a
-    obtain ⟨u,h,_⟩ := entryP
-    obtain ⟨l,hl,hx⟩ := attainP (by omega : 16 ≤ m)
-    exact ⟨row003,u,l,h,hl,rfl,Or.inr (Or.inl ⟨rfl,hx⟩)⟩
-  · obtain ⟨ht,hr,ho⟩ := a
-    obtain ⟨u,h,_⟩ := entryF
-    obtain ⟨l,hl,hx,hs⟩ := attainF (by omega : 17 ≤ m) ho
-    refine ⟨row001,u,l,h,hl,?_,?_⟩
-    · apply Prod.ext ht.symm
-      simp only [key,↓reduceIte]
-      omega
-    exact Or.inr (Or.inr (Or.inl ⟨rfl,hx⟩))
-  · obtain ⟨rfl,ht⟩ := a
-    obtain ⟨u,h,_⟩ := entryT
-    obtain ⟨l,hl,hx⟩ := attainT (by omega : 17 ≤ m)
-    exact ⟨row000,u,l,h,hl,rfl,Or.inr (Or.inr (Or.inr ⟨rfl,hx⟩))⟩
-theorem classify (hm : 16 ≤ m) (h : Included r u) (g : Included s v)
-    (hl : admissible (RowBounds.B r) m l) (hk : admissible (RowBounds.B s) m k)
-    (hx : exactLengths m r.tag (pack r l)) (hy : exactLengths m s.tag (pack s k)) :
-    Same r u s v l k ↔ key m r.tag (pack r l) = key m s.tag (pack s k) := by
-  constructor
-  · intro hi
-    have et := different h g hi.choose
-    by_cases ht : r.tag = row001.tag
-    · obtain rfl := pinF h ht
-      obtain rfl := pinF g et.symm
-      simp [exactLengths,tagS,tagP,tagF,tagT] at hx hy
-      have e := distinguish (u:=u) (v:=v) hm hx hy (by
-        rwa [pack_inv h.2.2.2.1 hl,pack_inv g.2.2.2.1 hk])
-      rw [key,key,e]
-    simp [key,← et,ht]
-  intro ek
-  have et : r.tag = s.tag := congrArg Prod.fst ek
-  rcases hx with a|a|a|a
-  · obtain rfl := pinS h a.1
-    obtain rfl := pinS g et.symm
-    have b : goodS m (pack row004 k) := by
-      simpa [exactLengths,tagS,tagP,tagF,tagT] using hy
-    have he := classS h.2.2.2.1 g.2.2.2.1 (nameS h) (nameS g) a.2 b
-    rwa [pack_inv h.2.2.2.1 hl,pack_inv g.2.2.2.1 hk] at he
-  · obtain rfl := pinP h a.1
-    obtain rfl := pinP g et.symm
-    have b : goodP m (pack row003 k) := by
-      simpa [exactLengths,tagS,tagP,tagF,tagT] using hy
-    have he := classP h.2.2.2.1 g.2.2.2.1 (nameP h) (nameP g) a.2 b
-    rwa [pack_inv h.2.2.2.1 hl,pack_inv g.2.2.2.1 hk] at he
-  · obtain rfl := pinF h a.1
-    obtain rfl := pinF g et.symm
-    have b : goodF m (pack row001 k) := by
-      simpa [exactLengths,tagS,tagP,tagF,tagT] using hy
-    have he := classF h.2.2.2.1 g.2.2.2.1 (nameF h) (nameF g) a.2 b (by
-      have e := congrArg Prod.snd ek
-      simp only [key,↓reduceIte] at e
-      obtain ⟨a,b',c,hc,hs,_⟩ := a.2
-      obtain ⟨d,f,z,hz,hq,_⟩ := b
-      rw [hc,hz] at e ⊢
-      change m-7-c = m-7-z at e
-      change c = z
-      omega)
-    rwa [pack_inv h.2.2.2.1 hl,pack_inv g.2.2.2.1 hk] at he
-  · obtain rfl := pinT h a.1
-    obtain rfl := pinT g et.symm
-    have b : goodT m (pack row000 k) := by
-      simpa [exactLengths,tagS,tagP,tagF,tagT] using hy
-    have he := classT h.2.2.2.1 g.2.2.2.1 (nameT h) (nameT g) a.2 b
-    rwa [pack_inv h.2.2.2.1 hl,pack_inv g.2.2.2.1 hk] at he
-theorem final_formula (ht : m = 525 ∨ 527 ≤ m) :
-    best m = 79*(m:ℚ)^2/12 - 107*m/6 -
-      (if m%4 = 1 then 27/4 else if m%4 = 3 then 101/12 else 25/3) := by
-  rw [(best_T_iff (by omega : 16 ≤ m)).mpr ht,T,lossT,localT]
-  split <;> first | ring1 | split <;> ring
-theorem examples :
-    optimalSum 53 27 ∧ optimalSum 53 28 ∧ optimalSum 526 308 ∧
-    normF 53 19 = [13,1,1,1,14,19,1,3] ∧ normF 53 18 = [14,1,1,1,14,18,1,3] ∧
-    normT 525 = [130,1,1,1,130,1,1,130,130] ∧ normF 526 211 = [154,1,1,1,154,211,1,3] := by
-  unfold optimalSum
+  obtain ⟨d,h,w,hw,g⟩ := orderRows hk l (mult G) G.degree (mult_symm G) (loops c.val.2)
+    (fun x _ => mass G l hl hc x) hd ht
+  exact ⟨d,h,w,hw.nodup_iff.mpr hl,fun v => hw.mem_iff.trans (hv v),g⟩
+def accepts (xs : Rows) (m : Matrix) : Seal → Bool
+  | .cut s =>
+    (List.range m.length).any (fun i => i ∈ s) &&
+    (List.range m.length).any (fun j => j ∉ s) &&
+    (List.range m.length).all (fun i => (List.range m.length).all fun j =>
+      (i ∉ s) || j ∈ s || entry m i j == 0)
+  | .keep d p =>
+    decide (d ∈ marks xs) && decide p.Nodup && d.2.all (fun x => x ∈ p) &&
+    p.length == m.length && grid (tally d.2) p == m
+def walk (xs : Rows) : List Matrix → List Seal → Bool
+  | [], [] => true
+  | m::ms,t::ts => accepts xs m t && walk xs ms ts
+  | _,_ => false
+def doneFor (xs : Rows) (d : List ℕ) := ∀ m ∈ arrays d, ∃ s, accepts xs m s = true
+theorem walk_ok {xs : Rows} {d : List ℕ} (ts : List Seal) (ht : walk xs (arrays d) ts = true) : doneFor xs d := by
+  unfold doneFor
+  generalize arrays d = ms at *
+  induction ms generalizing ts with
+  | nil => simp
+  | cons m ms ih =>
+    cases ts with
+    | nil => simp [walk] at ht
+    | cons t ts =>
+      simp only [walk,Bool.and_eq_true] at ht
+      intro a ha
+      rcases List.mem_cons.mp ha with rfl|h
+      · exact ⟨t,ht.1⟩
+      exact ih _ ht.2 a h
+theorem reject {xs : Rows} (c : Code k) {l : List (Finset (Dart (Ed c)))} (hl : l.Nodup)
+    (h : ∀ v, v ∈ l ↔ v ∈ vertices (gr c)) (s : List ℕ) :
+    accepts xs (grid (mult (gr c)) l) (.cut s) ≠ true := by
+  intro he
+  let G := gr c
+  have ht (d) : G.tail d ∈ l := (h _).mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _,c.prop.2.1 d⟩)
+  have len : (grid (mult (gr c)) l).length = l.length := List.length_map _
+  simp only [accepts,len,Bool.and_eq_true,List.any_eq_true,List.all_eq_true,
+    Bool.or_eq_true,decide_eq_true_eq,beq_iff_eq,List.mem_range] at he
+  obtain ⟨⟨⟨i,hi,hs⟩,⟨j,hj,hn⟩⟩,eq⟩ := he
+  obtain ⟨a,ha⟩ := vertex_dart ((h _).mp (List.getElem_mem hi))
+  obtain ⟨b,hb⟩ := vertex_dart ((h _).mp (List.getElem_mem hj))
+  have propagate (v) (hv : Relation.ReflTransGen
+      (fun v w => ∃ k, G.tail k = v ∧ G.tail (G.rev k) = w) (G.tail a) v) :
+      l.idxOf v ∈ s := by
+    induction hv with
+    | refl =>
+      change l.idxOf ((gr c).tail a) ∈ s
+      rw [ha,hl.idxOf_getElem i hi]
+      exact hs
+    | tail _ edge ih =>
+      obtain ⟨k,rfl,rfl⟩ := edge
+      have hk := List.idxOf_lt_length_iff.mpr (ht k)
+      have hk' := List.idxOf_lt_length_iff.mpr (ht (G.rev k))
+      rcases eq _ hk _ hk' with (z|z)|z
+      · exact (z ih).elim
+      · exact z
+      rw [entry_at _ _ _ hk hk',List.getElem_idxOf hk,List.getElem_idxOf hk'] at z
+      exact ((pos_of_dart G k).ne' z).elim
+  have hh := propagate _ (c.prop.2.2.1 a b)
+  change l.idxOf ((gr c).tail b) ∈ s at hh
+  rw [hb,hl.idxOf_getElem j hj] at hh
+  exact hn hh
+theorem lookup {xs : Rows} (hk : 2 ≤ k) (all : ∀ d ∈ profilesOf k, doneFor xs d)
+    (c : Code k) : ∃ d ∈ marks xs, ∀ (r : Row) (w : Witness),
+    checkMatrix r w = true → w.tails = d.2 → Nonempty (Iso (gr c) (model r w)) := by
+  obtain ⟨d,hd,l,hl,h,hm⟩ := produce hk c
+  obtain ⟨s,hs⟩ := all d hd _ hm
+  cases s with
+  | cut t => exact (reject c hl h t hs).elim
+  | keep k p =>
+    simp only [accepts,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq,beq_iff_eq] at hs
+    obtain ⟨⟨⟨⟨hk,hp⟩,ht⟩,_⟩,eq⟩ := hs
+    refine ⟨k,hk,?_⟩
+    intro r w hw he
+    have hg (i) : (model r w).tail i ∈ p := by
+      apply ht
+      rw [← he,← List.mem_toFinset,← vertices_eq hw]
+      exact Finset.mem_image_of_mem _ (Finset.mem_univ _)
+    rw [← he,counts hw] at eq
+    exact of_grid (f:=c.val.2) (g:=(model r w).tail) hl
+      (fun i => (h _).mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _,c.prop.2.1 i⟩))
+      hp hg eq.symm
+theorem exhaust {xs : Rows} (hk : 2 ≤ k) (all : ∀ d ∈ profilesOf k, doneFor xs d)
+    (hv : verified k xs) : full k xs := by
+  intro c
+  obtain ⟨d,hd,h⟩ := lookup hk all c
+  obtain ⟨e,he,rfl⟩ := List.mem_map.mp hd
+  exact ⟨e,he,h e.1 e.2 (hv e he).1 rfl⟩
+end Kemeny.Period
+end PeriodCoverSource
+noncomputable section PeriodDataSource
+namespace Kemeny.Period
+open Four Bounds
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+def low2_0 : Row := ⟨1000111, [3, 1, 3], [[5, 4, 6], [4, 2, 4], [6, 4, 5]], 1, [1, 0, 1], 11, 6⟩
+def low2_0_w : Witness := ⟨[0, 0, 0, 1, 1, 1], 36, 19, [[72, 0, 30, 12, 18, 18], [0, 72, 30, 12, 18, 18], [12, 12, 42, 24, 30, 30], [30, 30, 24, 42, 12, 12], [18, 18, 12, 30, 72, 0], [18, 18, 12, 30, 0, 72]]⟩
+def low2_1 : Row := ⟨10000, [3, 3], [[8, 9], [9, 8]], 2, [1, 1], 17, 0⟩
+def low2_1_w : Witness := ⟨[0, 0, 0, 0], 16, 5, [[24, 0, 6, 6], [0, 24, 6, 6], [6, 6, 24, 0], [6, 6, 0, 24]]⟩
+def low2_2 : Row := ⟨1010101, [1, 2, 2], [[12, 13, 13], [13, 12, 13], [13, 13, 12]], 3, [1, 1, 1], 38, 0⟩
+def low2_2_w : Witness := ⟨[0, 1, 0, 1, 0, 1], 36, 13, [[54, 0, 6, 24, 6, 24], [0, 54, 24, 6, 24, 6], [6, 24, 54, 0, 6, 24], [24, 6, 0, 54, 24, 6], [6, 24, 6, 24, 54, 0], [24, 6, 24, 6, 0, 54]]⟩
+def rest2 : Rows := [(low2_1,low2_1_w), (low2_2,low2_2_w)]
+theorem checked2 : verified 2 ((low2_0,low2_0_w) :: rest2) := by
+  unfold verified rest2
+  simp only [List.forall_mem_cons,List.not_mem_nil,IsEmpty.forall_iff,implies_true]
   decide +kernel
-end Kemeny.Winner
-end WinClassesSource
-noncomputable section WinGraphsSource
-namespace Kemeny.Winner
-open Four Bounds Switch RowList RowBounds Offsets Roster Strand GraphK
-variable {m : ℕ} {i j : ℕ × ℕ}
-  {D V D' V' : Type} [Fintype D] [Fintype V] [DecidableEq D] [DecidableEq V]
-  [Fintype D'] [Fintype V'] [DecidableEq D'] [DecidableEq V']
-  {G : DartGraph D V} {H : DartGraph D' V'}
-def fits (G : DartGraph D V) (m : ℕ) :=
-  MinTwo G ∧ G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧ m+1 = Fintype.card V + 4
-def labeled (G : DartGraph D V) (m : ℕ) (i : ℕ × ℕ) :=
-  ∃ hd : MinTwo G, ∃ r u, Included r u ∧ ∃ φ : Iso (model r u) (core hd),
-    admissible (B r) m (lengths φ) ∧ exactLengths m r.tag (pack r (lengths φ)) ∧
-    key m r.tag (pack r (lengths φ)) = i ∧ selected m i
-theorem sharp (hm : 16 ≤ m) (hg : fits G m) (d : D) :
-    Catalog.num G m d ≤ ↑(best m) ∧
-    (Catalog.num G m d = ↑(best m) ↔ ∃ i, labeled G m i) := by
-  obtain ⟨hd,hc,hs,he,hv⟩ := hg
-  obtain ⟨r,u,h,φ,hl,ev⟩ := represent hd hc hs he hv
-  obtain ⟨h1,h2⟩ := score hm h hl
-  refine ⟨(ev d).trans_le h1,fun t => ?_,?_⟩
-  · rw [ev] at t
-    exact ⟨_,hd,r,u,h,φ,hl,(h2.mp t).2,rfl,(h2.mp t).1⟩
-  rintro ⟨i,hd',s,v,g,ψ,hk,hx,rfl,hp⟩
-  rw [RowGraph.compute g.2.2.2.1 hc ψ hk d]
-  exact (score hm g hk).2.mpr ⟨hp,hx⟩
-theorem construct (hm : 16 ≤ m) (hi : selected m i) :
-    ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_u : DecidableEq V)
-      (G : DartGraph D V), fits G m ∧ labeled G m i ∧ ∀ d, Catalog.num G m d = ↑(best m) := by
-  obtain ⟨r,u,l,h,hl,he,hx⟩ := build hm hi
-  obtain ⟨D,V,fd,fv,dd,dv,G,hd,φ,hc,hs,hd',hv,ep,eg⟩ := realize h hl
-  have hfit : fits G m := ⟨hd,hc,hs,hd',hv⟩
-  have hh : labeled G m i := by
-    refine ⟨hd,r,u,h,φ,?_⟩
-    rw [ep]
-    exact ⟨hl,hx,he,hi⟩
-  exact ⟨D,V,fd,fv,dd,dv,G,hfit,hh,fun d => (sharp hm hfit d).2.mpr ⟨i,hh⟩⟩
-omit [DecidableEq D] [DecidableEq D'] in
-theorem graph_classes (hm : 16 ≤ m) (hg : fits G m) (hh : fits H m)
-    (a : labeled G m i) (b : labeled H m j) :
-    Nonempty (Iso G H) ↔ i = j := by
-  obtain ⟨hd,r,u,h,φ,hl,hx,rfl,_⟩ := a
-  obtain ⟨he,s,v,g,ψ,hk,hy,rfl,_⟩ := b
-  let _ := RowGraph.nonempty h.2.2.2.1
-  rw [RowIso.classes φ ψ hg.2.1 hh.2.1 (Classical.arbitrary _)]
-  exact classify hm h g hl hk hx hy
-omit [DecidableEq D] in
-theorem unique_label (hm : 16 ≤ m) (hg : fits G m) (a : labeled G m i) (b : labeled G m j) :
-    i = j :=
-  (graph_classes hm hg hg a b).mp ⟨⟨Equiv.refl _,fun _ => rfl,fun _ _ => Iff.rfl⟩⟩
-def count (m n : ℕ) : Prop :=
-  ∃ f : Fin n → ℕ × ℕ, Function.Injective f ∧ ∀ i, selected m i ↔ ∃ j, f j = i
-open Classical in
-theorem graph_count (hm : 16 ≤ m) : count m (if doubled m then 2 else 1) := by
-  classical
-  split
-  next t =>
-    obtain ⟨i,j,a,b,h⟩ := (two_keys hm).mpr t
-    let f : Fin 2 → ℕ × ℕ := fun x => if x.val = 0 then i else j
-    refine ⟨f,?_,fun k => ⟨fun hk => ?_,?_⟩⟩
-    · intro x y e
-      unfold f at e
-      split at e <;> split at e <;> first | contradiction | exact (h e.symm).elim | omega
-    · rcases at_most_two a b hk with t|t|t
-      · exact (h t).elim
-      · exact ⟨0,t⟩
-      exact ⟨1,t⟩
-    rintro ⟨x,rfl⟩
-    unfold f
-    split <;> assumption
-  next t =>
-    obtain ⟨i,a⟩ := nonempty_keys hm
-    refine ⟨fun _ => i,fun x y _ => Subsingleton.elim _ _,fun k => ⟨fun hk => ?_,?_⟩⟩
-    · exact ⟨0,Classical.byContradiction fun e => t ((two_keys hm).mp ⟨i,k,a,hk,e⟩)⟩
-    rintro ⟨_,rfl⟩
-    exact a
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 3000000 in
-theorem feasible_sizes :
-    (∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_u : DecidableEq V)
-        (G : DartGraph D V), fits G m) ↔ 8 ≤ m := by
-  constructor
-  · rintro ⟨D,V,fd,fv,dd,dv,G,hd,hc,hs,he,hv⟩
-    obtain ⟨r,u,h,φ,hl,_⟩ := represent hd hc hs he hv
-    have allb : (labels.all fun a => decide (8 ≤ a.2.2.sum)) = true := by decide +kernel
-    have h8 : 8 ≤ r.b.sum := of_decide_eq_true (List.all_eq_true.mp allb _ h.1)
-    have t := Finset.sum_le_sum (s:=Finset.univ) (fun i _ => hl.2 i)
-    have eb : ∑ i, B r i = (r.b.sum:ℤ) := RowList.total (r:=r) r.b rfl
-    rw [eb,hl.1] at t
-    exact h8.trans (by exact_mod_cast t)
-  intro hm
-  have ex : (labels.any fun a => a.2.2.sum == 8) = true := by decide +kernel
-  obtain ⟨a,ha,he⟩ := List.any_eq_true.mp ex
-  obtain ⟨r,u,h,rfl⟩ := select a ha
-  have h8 : r.b.sum = 8 := beq_iff_eq.mp he
-  obtain ⟨i⟩ := RowGraph.nonempty h.2.2.2.1
-  let l (j : E r) := B r j + if j=i then (m:ℤ)-8 else 0
-  have hl : admissible (B r) m l := by
-    have eb : ∑ j, B r j = (r.b.sum:ℤ) := RowList.total (r:=r) r.b rfl
-    constructor
-    · simp [l,Finset.sum_add_distrib,eb,h8]
-    intro j
-    unfold l
-    split <;> omega
-  obtain ⟨D,V,fd,fv,dd,dv,G,hd,φ,hc,hs,hd',hv,_⟩ := realize h hl
-  exact ⟨D,V,fd,fv,dd,dv,G,hd,hc,hs,hd',hv⟩
-end Kemeny.Winner
-end WinGraphsSource
+theorem scan2_0 : doneFor ((low2_0,low2_0_w) :: rest2) [4] := by
+  apply walk_ok [
+    .keep (10000, [0, 0, 0, 0]) [0]]
+  decide +kernel
+theorem scan2_1 : doneFor ((low2_0,low2_0_w) :: rest2) [3, 3] := by
+  apply walk_ok [
+    .keep (1000111, [0, 0, 0, 1, 1, 1]) [1, 0],
+    .keep (1010101, [0, 1, 0, 1, 0, 1]) [1, 0]]
+  decide +kernel
+theorem all2 : full 2 ((low2_0,low2_0_w) :: rest2) := by
+  apply exhaust (by decide) _ checked2
+  rw [show profilesOf 2 = [[4], [3, 3]] from rfl]
+  simp only [List.forall_mem_cons]
+  exact ⟨scan2_0,scan2_1,by simp⟩
+theorem threshold2 : result 2 2 10 1 1 2 := by
+  refine ⟨low2_0,low2_0_w,rest2,checked2,all2,?_⟩
+  decide +kernel
+def low3_0 : Row := ⟨1000112132233, [3, 1, 1, 1, 3, 3], [[15, 12, 14, 14, 20, 20], [12, 6, 8, 8, 14, 14], [14, 8, 6, 8, 12, 14], [14, 8, 8, 6, 14, 12], [20, 14, 12, 14, 15, 20], [20, 14, 14, 12, 20, 15]], 3, [1, 0, 0, 0, 1, 1], 55, 90⟩
+def low3_0_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3], 144, 59, [[288, 0, 132, 24, 72, 36, 72, 36, 48, 48, 48, 48], [0, 288, 132, 24, 72, 36, 72, 36, 48, 48, 48, 48], [24, 24, 156, 48, 96, 60, 96, 60, 72, 72, 72, 72], [132, 132, 120, 156, 60, 24, 60, 24, 36, 36, 36, 36], [36, 36, 24, 60, 156, 120, 60, 24, 132, 132, 36, 36], [72, 72, 60, 96, 48, 156, 96, 60, 24, 24, 72, 72], [36, 36, 24, 60, 60, 24, 156, 120, 36, 36, 132, 132], [72, 72, 60, 96, 96, 60, 48, 156, 72, 72, 24, 24], [48, 48, 36, 72, 24, 132, 72, 36, 288, 0, 48, 48], [48, 48, 36, 72, 24, 132, 72, 36, 0, 288, 48, 48], [48, 48, 36, 72, 72, 36, 24, 132, 48, 48, 288, 0], [48, 48, 36, 72, 72, 36, 24, 132, 48, 48, 0, 288]]⟩
+def low3_1 : Row := ⟨10002111222, [3, 1, 3, 1, 3], [[20, 16, 28, 20, 23], [16, 8, 20, 12, 15], [28, 20, 20, 16, 23], [20, 12, 16, 8, 15], [23, 15, 23, 15, 16]], 4, [1, 0, 1, 0, 0], 48, 60⟩
+def low3_1_w : Witness := ⟨[0, 0, 0, 2, 1, 1, 1, 2, 2, 2], 200, 79, [[400, 0, 180, 40, 50, 50, 30, 90, 75, 75], [0, 400, 180, 40, 50, 50, 30, 90, 75, 75], [40, 40, 220, 80, 90, 90, 70, 130, 115, 115], [180, 180, 160, 220, 30, 30, 10, 70, 55, 55], [50, 50, 30, 90, 400, 0, 180, 40, 75, 75], [50, 50, 30, 90, 0, 400, 180, 40, 75, 75], [90, 90, 70, 130, 40, 40, 220, 80, 115, 115], [30, 30, 10, 70, 180, 180, 160, 220, 55, 55], [75, 75, 55, 115, 75, 75, 55, 115, 325, 25], [75, 75, 55, 115, 75, 75, 55, 115, 25, 325]]⟩
+def low3_2 : Row := ⟨1000112122333, [3, 1, 1, 2, 1, 3], [[30, 24, 32, 32, 30, 42], [24, 12, 20, 20, 18, 30], [32, 20, 21, 23, 20, 32], [32, 20, 23, 21, 20, 32], [30, 18, 20, 20, 12, 24], [42, 30, 32, 32, 24, 30]], 6, [1, 0, 0, 0, 0, 1], 72, 120⟩
+def low3_2_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3], 36, 14, [[72, 0, 33, 6, 18, 9, 18, 9, 15, 6, 9, 9], [0, 72, 33, 6, 18, 9, 18, 9, 15, 6, 9, 9], [6, 6, 39, 12, 24, 15, 24, 15, 21, 12, 15, 15], [33, 33, 30, 39, 15, 6, 15, 6, 12, 3, 6, 6], [9, 9, 6, 15, 51, 6, 3, 30, 24, 15, 18, 18], [18, 18, 15, 24, 6, 51, 30, 3, 15, 6, 9, 9], [9, 9, 6, 15, 3, 30, 51, 6, 24, 15, 18, 18], [18, 18, 15, 24, 30, 3, 6, 51, 15, 6, 9, 9], [6, 6, 3, 12, 6, 15, 6, 15, 39, 30, 33, 33], [15, 15, 12, 21, 15, 24, 15, 24, 12, 39, 6, 6], [9, 9, 6, 15, 9, 18, 9, 18, 6, 33, 72, 0], [9, 9, 6, 15, 9, 18, 9, 18, 6, 33, 0, 72]]⟩
+def low3_3 : Row := ⟨10001121222, [3, 1, 1, 2, 3], [[25, 20, 26, 26, 30], [20, 10, 16, 16, 20], [26, 16, 16, 18, 21], [26, 16, 18, 16, 21], [30, 20, 21, 21, 20]], 5, [2, 0, 0, 0, 1], 80, 82⟩
+def low3_3_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 2], 100, 44, [[200, 0, 90, 20, 50, 30, 50, 30, 35, 35], [0, 200, 90, 20, 50, 30, 50, 30, 35, 35], [20, 20, 110, 40, 70, 50, 70, 50, 55, 55], [90, 90, 80, 110, 40, 20, 40, 20, 25, 25], [30, 30, 20, 50, 140, 40, 20, 80, 65, 65], [50, 50, 40, 70, 20, 140, 80, 20, 35, 35], [30, 30, 20, 50, 20, 80, 140, 40, 65, 65], [50, 50, 40, 70, 80, 20, 20, 140, 35, 35], [35, 35, 25, 55, 35, 65, 35, 65, 170, 20], [35, 35, 25, 55, 35, 65, 35, 65, 20, 170]]⟩
+def low3_4 : Row := ⟨100011111, [3, 1, 3, 3], [[75, 60, 86, 86], [60, 30, 56, 56], [86, 56, 55, 64], [86, 56, 64, 55]], 15, [53, 0, 11, 11], 5867, 2910⟩
+def low3_4_w : Witness := ⟨[0, 0, 0, 1, 1, 1, 1, 1], 960, 435, [[1920, 0, 840, 240, 360, 360, 360, 360], [0, 1920, 840, 240, 360, 360, 360, 360], [240, 240, 1080, 480, 600, 600, 600, 600], [840, 840, 720, 1080, 240, 240, 240, 240], [360, 360, 240, 600, 1552, 272, 528, 528], [360, 360, 240, 600, 272, 1552, 528, 528], [360, 360, 240, 600, 528, 528, 1552, 272], [360, 360, 240, 600, 528, 528, 272, 1552]]⟩
+def low3_5 : Row := ⟨1000112132323, [3, 1, 1, 1, 1, 2], [[75, 60, 78, 78, 86, 86], [60, 30, 48, 48, 56, 56], [78, 48, 48, 54, 59, 59], [78, 48, 54, 48, 59, 59], [86, 56, 59, 59, 57, 62], [86, 56, 59, 59, 62, 57]], 15, [53, 0, 0, 0, 11, 11], 5867, 4650⟩
+def low3_5_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3], 720, 295, [[1440, 0, 660, 120, 360, 180, 360, 180, 240, 240, 240, 240], [0, 1440, 660, 120, 360, 180, 360, 180, 240, 240, 240, 240], [120, 120, 780, 240, 480, 300, 480, 300, 360, 360, 360, 360], [660, 660, 600, 780, 300, 120, 300, 120, 180, 180, 180, 180], [180, 180, 120, 300, 972, 216, 108, 504, 564, 276, 564, 276], [360, 360, 300, 480, 144, 972, 576, 108, 168, 312, 168, 312], [180, 180, 120, 300, 108, 504, 972, 216, 276, 564, 276, 564], [360, 360, 300, 480, 576, 108, 144, 972, 312, 168, 312, 168], [240, 240, 180, 360, 312, 276, 168, 564, 1104, 96, 144, 576], [240, 240, 180, 360, 168, 564, 312, 276, 96, 1104, 576, 144], [240, 240, 180, 360, 312, 276, 168, 564, 144, 576, 1104, 96], [240, 240, 180, 360, 168, 564, 312, 276, 576, 144, 96, 1104]]⟩
+def low3_6 : Row := ⟨10002121212, [3, 1, 1, 2, 2], [[25, 20, 28, 28, 28], [20, 10, 18, 18, 18], [28, 18, 18, 20, 20], [28, 18, 20, 18, 20], [28, 18, 20, 20, 18]], 5, [26, 0, 3, 3, 3], 902, 440⟩
+def low3_6_w : Witness := ⟨[0, 0, 0, 2, 1, 2, 1, 2, 1, 2], 50, 21, [[100, 0, 45, 10, 15, 20, 15, 20, 15, 20], [0, 100, 45, 10, 15, 20, 15, 20, 15, 20], [10, 10, 55, 20, 25, 30, 25, 30, 25, 30], [45, 45, 40, 55, 10, 15, 10, 15, 10, 15], [20, 20, 15, 30, 75, 10, 15, 30, 15, 30], [15, 15, 10, 25, 10, 75, 40, 15, 40, 15], [20, 20, 15, 30, 15, 30, 75, 10, 15, 30], [15, 15, 10, 25, 40, 15, 10, 75, 40, 15], [20, 20, 15, 30, 15, 30, 15, 30, 75, 10], [15, 15, 10, 25, 40, 15, 40, 15, 10, 75]]⟩
+def low3_7 : Row := ⟨100010111, [3, 1, 2, 3], [[32, 33, 33, 40], [33, 24, 28, 33], [33, 28, 24, 33], [40, 33, 33, 32]], 8, [1, 0, 0, 1], 72, 36⟩
+def low3_7_w : Witness := ⟨[0, 0, 0, 1, 0, 1, 1, 1], 32, 9, [[48, 0, 14, 6, 14, 6, 8, 8], [0, 48, 14, 6, 14, 6, 8, 8], [6, 6, 38, 6, 2, 18, 14, 14], [14, 14, 6, 38, 18, 2, 6, 6], [6, 6, 2, 18, 38, 6, 14, 14], [14, 14, 18, 2, 6, 38, 6, 6], [8, 8, 6, 14, 6, 14, 48, 0], [8, 8, 6, 14, 6, 14, 0, 48]]⟩
+def low3_8 : Row := ⟨10101021222, [1, 2, 1, 1, 3], [[90, 98, 92, 92, 113], [98, 90, 92, 92, 113], [92, 92, 72, 84, 99], [92, 92, 84, 72, 99], [113, 113, 99, 99, 96]], 24, [17, 17, 0, 0, 38], 7490, 2400⟩
+def low3_8_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 2, 2, 2], 1200, 349, [[1650, 0, 50, 800, 280, 340, 730, 190, 325, 325], [0, 1650, 800, 50, 730, 190, 280, 340, 325, 325], [50, 800, 1650, 0, 280, 340, 730, 190, 325, 325], [800, 50, 0, 1650, 730, 190, 280, 340, 325, 325], [190, 340, 190, 340, 1420, 280, 70, 730, 565, 565], [730, 280, 730, 280, 160, 1420, 610, 70, 205, 205], [340, 190, 340, 190, 70, 730, 1420, 280, 565, 565], [280, 730, 280, 730, 610, 70, 160, 1420, 205, 205], [325, 325, 325, 325, 205, 565, 205, 565, 1825, 25], [325, 325, 325, 325, 205, 565, 205, 565, 25, 1825]]⟩
+def low3_9 : Row := ⟨1010102132323, [1, 2, 1, 1, 1, 2], [[45, 49, 46, 46, 53, 53], [49, 45, 46, 46, 53, 53], [46, 46, 36, 42, 46, 46], [46, 46, 42, 36, 46, 46], [53, 53, 46, 46, 45, 49], [53, 53, 46, 46, 49, 45]], 12, [1, 1, 0, 0, 1, 1], 200, 64⟩
+def low3_9_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3], 144, 41, [[198, 0, 6, 96, 36, 36, 90, 18, 30, 48, 30, 48], [0, 198, 96, 6, 90, 18, 36, 36, 48, 30, 48, 30], [6, 96, 198, 0, 36, 36, 90, 18, 30, 48, 30, 48], [96, 6, 0, 198, 90, 18, 36, 36, 48, 30, 48, 30], [18, 36, 18, 36, 168, 24, 6, 78, 90, 36, 90, 36], [90, 36, 90, 36, 24, 168, 78, 6, 18, 36, 18, 36], [36, 18, 36, 18, 6, 78, 168, 24, 36, 90, 36, 90], [36, 90, 36, 90, 78, 6, 24, 168, 36, 18, 36, 18], [30, 48, 30, 48, 36, 36, 18, 90, 198, 0, 6, 96], [48, 30, 48, 30, 18, 90, 36, 36, 0, 198, 96, 6], [30, 48, 30, 48, 36, 36, 18, 90, 6, 96, 198, 0], [48, 30, 48, 30, 18, 90, 36, 36, 96, 6, 0, 198]]⟩
+def low3_10 : Row := ⟨1000000, [3, 3, 3], [[21, 25, 25], [25, 21, 25], [25, 25, 21]], 6, [1, 1, 1], 71, 0⟩
+def low3_10_w : Witness := ⟨[0, 0, 0, 0, 0, 0], 72, 13, [[90, 0, 15, 15, 15, 15], [0, 90, 15, 15, 15, 15], [15, 15, 90, 0, 15, 15], [15, 15, 0, 90, 15, 15], [15, 15, 15, 15, 90, 0], [15, 15, 15, 15, 0, 90]]⟩
+def low3_11 : Row := ⟨101010111, [1, 2, 2, 3], [[72, 81, 81, 88], [81, 72, 81, 88], [81, 81, 72, 88], [88, 88, 88, 77]], 21, [11, 11, 11, 30], 5214, 0⟩
+def low3_11_w : Witness := ⟨[0, 1, 0, 1, 0, 1, 1, 1], 1344, 351, [[1704, 144, 168, 528, 168, 528, 456, 456], [0, 1704, 768, 168, 768, 168, 288, 288], [168, 528, 1704, 144, 168, 528, 456, 456], [768, 168, 0, 1704, 768, 168, 288, 288], [168, 528, 168, 528, 1704, 144, 456, 456], [768, 168, 768, 168, 0, 1704, 288, 288], [288, 456, 288, 456, 288, 456, 1856, 64], [288, 456, 288, 456, 288, 456, 64, 1856]]⟩
+def low3_12 : Row := ⟨10102021212, [1, 1, 2, 1, 2], [[50, 58, 58, 58, 58], [58, 53, 59, 61, 61], [58, 59, 53, 61, 61], [58, 61, 61, 53, 59], [58, 61, 61, 59, 53]], 15, [0, 1, 1, 1, 1], 234, 4⟩
+def low3_12_w : Witness := ⟨[0, 1, 0, 2, 0, 2, 1, 2, 1, 2], 300, 81, [[370, 20, 30, 100, 30, 100, 180, 50, 180, 50], [20, 370, 180, 50, 180, 50, 30, 100, 30, 100], [50, 100, 390, 20, 30, 140, 60, 130, 60, 130], [180, 30, 0, 390, 180, 30, 90, 60, 90, 60], [50, 100, 30, 140, 390, 20, 60, 130, 60, 130], [180, 30, 180, 30, 0, 390, 90, 60, 90, 60], [100, 50, 60, 130, 60, 130, 390, 20, 30, 140], [30, 180, 90, 60, 90, 60, 0, 390, 180, 30], [100, 50, 60, 130, 60, 130, 30, 140, 390, 20], [30, 180, 90, 60, 90, 60, 180, 30, 0, 390]]⟩
+def low3_13 : Row := ⟨101010101, [1, 2, 2, 2], [[7, 8, 8, 8], [8, 7, 8, 8], [8, 8, 7, 8], [8, 8, 8, 7]], 2, [1, 1, 1, 1], 31, 0⟩
+def low3_13_w : Witness := ⟨[0, 1, 0, 1, 0, 1, 0, 1], 32, 7, [[40, 0, 4, 12, 4, 12, 4, 12], [0, 40, 12, 4, 12, 4, 12, 4], [4, 12, 40, 0, 4, 12, 4, 12], [12, 4, 0, 40, 12, 4, 12, 4], [4, 12, 4, 12, 40, 0, 4, 12], [12, 4, 12, 4, 0, 40, 12, 4], [4, 12, 4, 12, 4, 12, 40, 0], [12, 4, 12, 4, 12, 4, 0, 40]]⟩
+def low3_14 : Row := ⟨1010203121323, [1, 1, 1, 1, 1, 1], [[42, 47, 47, 47, 47, 48], [47, 42, 47, 47, 48, 47], [47, 47, 42, 48, 47, 47], [47, 47, 48, 42, 47, 47], [47, 48, 47, 47, 42, 47], [48, 47, 47, 47, 47, 42]], 12, [1, 1, 1, 1, 1, 1], 278, 0⟩
+def low3_14_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3], 144, 35, [[180, 0, 12, 48, 12, 48, 84, 12, 84, 12, 36, 36], [0, 180, 84, 12, 84, 12, 12, 48, 12, 48, 36, 36], [12, 48, 180, 0, 12, 48, 12, 84, 36, 36, 84, 12], [84, 12, 0, 180, 84, 12, 48, 12, 36, 36, 12, 48], [12, 48, 12, 48, 180, 0, 36, 36, 12, 84, 12, 84], [84, 12, 84, 12, 0, 180, 36, 36, 48, 12, 48, 12], [48, 12, 12, 84, 36, 36, 180, 0, 12, 48, 84, 12], [12, 84, 48, 12, 36, 36, 0, 180, 84, 12, 12, 48], [48, 12, 36, 36, 12, 84, 12, 48, 180, 0, 12, 84], [12, 84, 36, 36, 48, 12, 84, 12, 0, 180, 48, 12], [36, 36, 48, 12, 12, 84, 48, 12, 12, 84, 180, 0], [36, 36, 12, 84, 48, 12, 12, 84, 48, 12, 0, 180]]⟩
+def rest3 : Rows := [(low3_1,low3_1_w), (low3_2,low3_2_w), (low3_3,low3_3_w), (low3_4,low3_4_w), (low3_5,low3_5_w), (low3_6,low3_6_w), (low3_7,low3_7_w), (low3_8,low3_8_w), (low3_9,low3_9_w), (low3_10,low3_10_w), (low3_11,low3_11_w), (low3_12,low3_12_w), (low3_13,low3_13_w), (low3_14,low3_14_w)]
+theorem checked3 : verified 3 ((low3_0,low3_0_w) :: rest3) := by
+  unfold verified rest3
+  simp only [List.forall_mem_cons,List.not_mem_nil,IsEmpty.forall_iff,implies_true]
+  decide +kernel
+theorem scan3_0 : doneFor ((low3_0,low3_0_w) :: rest3) [6] := by
+  apply walk_ok [
+    .keep (1000000, [0, 0, 0, 0, 0, 0]) [0]]
+  decide +kernel
+theorem scan3_1 : doneFor ((low3_0,low3_0_w) :: rest3) [3, 5] := by
+  apply walk_ok [
+    .keep (100011111, [0, 0, 0, 1, 1, 1, 1, 1]) [0, 1],
+    .keep (101010111, [0, 1, 0, 1, 0, 1, 1, 1]) [0, 1]]
+  decide +kernel
+theorem scan3_2 : doneFor ((low3_0,low3_0_w) :: rest3) [4, 4] := by
+  apply walk_ok [
+    .cut [0],
+    .keep (100010111, [0, 0, 0, 1, 0, 1, 1, 1]) [1, 0],
+    .keep (101010101, [0, 1, 0, 1, 0, 1, 0, 1]) [1, 0]]
+  decide +kernel
+theorem scan3_3 : doneFor ((low3_0,low3_0_w) :: rest3) [3, 3, 4] := by
+  apply walk_ok [
+    .keep (10002111222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2]) [1, 0, 2],
+    .keep (10002121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2]) [0, 1, 2],
+    .keep (10002121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2]) [1, 0, 2],
+    .cut [0, 1],
+    .keep (10001121222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2]) [0, 1, 2],
+    .keep (10001121222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2]) [1, 0, 2],
+    .keep (10102021212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2]) [1, 0, 2],
+    .keep (10101021222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2]) [1, 0, 2],
+    .cut [0, 1]]
+  decide +kernel
+theorem scan3_4 : doneFor ((low3_0,low3_0_w) :: rest3) [3, 3, 3, 3] := by
+  apply walk_ok [
+    .cut [0, 1],
+    .cut [0, 1],
+    .keep (1000112132233, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3]) [3, 1, 2, 0],
+    .keep (1000112132323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3]) [0, 1, 3, 2],
+    .keep (1000112122333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3]) [3, 2, 1, 0],
+    .keep (1000112132233, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3]) [1, 3, 2, 0],
+    .keep (1000112132323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3]) [1, 0, 3, 2],
+    .keep (1010203121323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3]) [3, 2, 1, 0],
+    .keep (1000112132323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3]) [1, 3, 2, 0],
+    .keep (1000112122333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3]) [2, 1, 3, 0],
+    .keep (1010102132323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3]) [3, 2, 1, 0],
+    .keep (1000112132323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3]) [3, 2, 1, 0],
+    .cut [0, 1],
+    .cut [0, 1]]
+  decide +kernel
+theorem all3 : full 3 ((low3_0,low3_0_w) :: rest3) := by
+  apply exhaust (by decide) _ checked3
+  rw [show profilesOf 3 = [[6], [3, 5], [4, 4], [3, 3, 4], [3, 3, 3, 3]] from rfl]
+  simp only [List.forall_mem_cons]
+  exact ⟨scan3_0,scan3_1,scan3_2,scan3_3,scan3_4,by simp⟩
+theorem threshold3 : result 3 3 26 67 9 5 := by
+  refine ⟨low3_0,low3_0_w,rest3,checked3,all3,?_⟩
+  decide +kernel
+def rest4 : Rows := [(row001,row001_w), (row002,row002_w), (row003,row003_w), (row004,row004_w), (row005,row005_w), (row006,row006_w), (row007,row007_w), (row008,row008_w), (row009,row009_w), (row010,row010_w), (row011,row011_w), (row012,row012_w), (row013,row013_w), (row014,row014_w), (row015,row015_w), (row016,row016_w), (row017,row017_w), (row018,row018_w), (row019,row019_w), (row020,row020_w), (row021,row021_w), (row022,row022_w), (row023,row023_w), (row024,row024_w), (row025,row025_w), (row026,row026_w), (row027,row027_w), (row028,row028_w), (row029,row029_w), (row030,row030_w), (row031,row031_w), (row032,row032_w), (row033,row033_w), (row034,row034_w), (row035,row035_w), (row036,row036_w), (row037,row037_w), (row038,row038_w), (row039,row039_w), (row040,row040_w), (row041,row041_w), (row042,row042_w), (row043,row043_w), (row044,row044_w), (row045,row045_w), (row046,row046_w), (row047,row047_w), (row048,row048_w), (row049,row049_w), (row050,row050_w), (row051,row051_w), (row052,row052_w), (row053,row053_w), (row054,row054_w), (row055,row055_w), (row056,row056_w), (row057,row057_w), (row058,row058_w), (row059,row059_w), (row060,row060_w), (row061,row061_w), (row062,row062_w), (row063,row063_w), (row064,row064_w), (row065,row065_w), (row066,row066_w), (row067,row067_w), (row068,row068_w), (row069,row069_w), (row070,row070_w), (row071,row071_w), (row072,row072_w), (row073,row073_w), (row074,row074_w), (row075,row075_w), (row076,row076_w), (row077,row077_w), (row078,row078_w), (row079,row079_w), (row080,row080_w), (row081,row081_w), (row082,row082_w), (row083,row083_w), (row084,row084_w), (row085,row085_w), (row086,row086_w), (row087,row087_w), (row088,row088_w), (row089,row089_w), (row090,row090_w), (row091,row091_w), (row092,row092_w), (row093,row093_w), (row094,row094_w), (row095,row095_w), (row096,row096_w), (row097,row097_w), (row098,row098_w), (row099,row099_w), (row100,row100_w), (row101,row101_w), (row102,row102_w), (row103,row103_w), (row104,row104_w), (row105,row105_w), (row106,row106_w), (row107,row107_w), (row108,row108_w), (row109,row109_w), (row110,row110_w)]
+theorem checked4 : verified 4 ((row000,row000_w) :: rest4) := by
+  have step {x : Row × Witness} {xs : Rows}
+      (h : checkMatrix x.1 x.2 = true)
+      (hs : shapeOK x.1 = true ∧ x.2.tails.toFinset.card + 4 = x.1.b.length+1 ∧ x.1.b.length ≤ 3*4-3)
+      (t : verified 4 xs) : verified 4 (x::xs) := by
+    intro e he
+    rcases List.mem_cons.mp he with rfl|he
+    · exact ⟨h,hs⟩
+    exact t e he
+  unfold rest4
+  refine step row000_inv (by decide +kernel) ?_
+  refine step row001_inv (by decide +kernel) ?_
+  refine step row002_inv (by decide +kernel) ?_
+  refine step row003_inv (by decide +kernel) ?_
+  refine step row004_inv (by decide +kernel) ?_
+  refine step row005_inv (by decide +kernel) ?_
+  refine step row006_inv (by decide +kernel) ?_
+  refine step row007_inv (by decide +kernel) ?_
+  refine step row008_inv (by decide +kernel) ?_
+  refine step row009_inv (by decide +kernel) ?_
+  refine step row010_inv (by decide +kernel) ?_
+  refine step row011_inv (by decide +kernel) ?_
+  refine step row012_inv (by decide +kernel) ?_
+  refine step row013_inv (by decide +kernel) ?_
+  refine step row014_inv (by decide +kernel) ?_
+  refine step row015_inv (by decide +kernel) ?_
+  refine step row016_inv (by decide +kernel) ?_
+  refine step row017_inv (by decide +kernel) ?_
+  refine step row018_inv (by decide +kernel) ?_
+  refine step row019_inv (by decide +kernel) ?_
+  refine step row020_inv (by decide +kernel) ?_
+  refine step row021_inv (by decide +kernel) ?_
+  refine step row022_inv (by decide +kernel) ?_
+  refine step row023_inv (by decide +kernel) ?_
+  refine step row024_inv (by decide +kernel) ?_
+  refine step row025_inv (by decide +kernel) ?_
+  refine step row026_inv (by decide +kernel) ?_
+  refine step row027_inv (by decide +kernel) ?_
+  refine step row028_inv (by decide +kernel) ?_
+  refine step row029_inv (by decide +kernel) ?_
+  refine step row030_inv (by decide +kernel) ?_
+  refine step row031_inv (by decide +kernel) ?_
+  refine step row032_inv (by decide +kernel) ?_
+  refine step row033_inv (by decide +kernel) ?_
+  refine step row034_inv (by decide +kernel) ?_
+  refine step row035_inv (by decide +kernel) ?_
+  refine step row036_inv (by decide +kernel) ?_
+  refine step row037_inv (by decide +kernel) ?_
+  refine step row038_inv (by decide +kernel) ?_
+  refine step row039_inv (by decide +kernel) ?_
+  refine step row040_inv (by decide +kernel) ?_
+  refine step row041_inv (by decide +kernel) ?_
+  refine step row042_inv (by decide +kernel) ?_
+  refine step row043_inv (by decide +kernel) ?_
+  refine step row044_inv (by decide +kernel) ?_
+  refine step row045_inv (by decide +kernel) ?_
+  refine step row046_inv (by decide +kernel) ?_
+  refine step row047_inv (by decide +kernel) ?_
+  refine step row048_inv (by decide +kernel) ?_
+  refine step row049_inv (by decide +kernel) ?_
+  refine step row050_inv (by decide +kernel) ?_
+  refine step row051_inv (by decide +kernel) ?_
+  refine step row052_inv (by decide +kernel) ?_
+  refine step row053_inv (by decide +kernel) ?_
+  refine step row054_inv (by decide +kernel) ?_
+  refine step row055_inv (by decide +kernel) ?_
+  refine step row056_inv (by decide +kernel) ?_
+  refine step row057_inv (by decide +kernel) ?_
+  refine step row058_inv (by decide +kernel) ?_
+  refine step row059_inv (by decide +kernel) ?_
+  refine step row060_inv (by decide +kernel) ?_
+  refine step row061_inv (by decide +kernel) ?_
+  refine step row062_inv (by decide +kernel) ?_
+  refine step row063_inv (by decide +kernel) ?_
+  refine step row064_inv (by decide +kernel) ?_
+  refine step row065_inv (by decide +kernel) ?_
+  refine step row066_inv (by decide +kernel) ?_
+  refine step row067_inv (by decide +kernel) ?_
+  refine step row068_inv (by decide +kernel) ?_
+  refine step row069_inv (by decide +kernel) ?_
+  refine step row070_inv (by decide +kernel) ?_
+  refine step row071_inv (by decide +kernel) ?_
+  refine step row072_inv (by decide +kernel) ?_
+  refine step row073_inv (by decide +kernel) ?_
+  refine step row074_inv (by decide +kernel) ?_
+  refine step row075_inv (by decide +kernel) ?_
+  refine step row076_inv (by decide +kernel) ?_
+  refine step row077_inv (by decide +kernel) ?_
+  refine step row078_inv (by decide +kernel) ?_
+  refine step row079_inv (by decide +kernel) ?_
+  refine step row080_inv (by decide +kernel) ?_
+  refine step row081_inv (by decide +kernel) ?_
+  refine step row082_inv (by decide +kernel) ?_
+  refine step row083_inv (by decide +kernel) ?_
+  refine step row084_inv (by decide +kernel) ?_
+  refine step row085_inv (by decide +kernel) ?_
+  refine step row086_inv (by decide +kernel) ?_
+  refine step row087_inv (by decide +kernel) ?_
+  refine step row088_inv (by decide +kernel) ?_
+  refine step row089_inv (by decide +kernel) ?_
+  refine step row090_inv (by decide +kernel) ?_
+  refine step row091_inv (by decide +kernel) ?_
+  refine step row092_inv (by decide +kernel) ?_
+  refine step row093_inv (by decide +kernel) ?_
+  refine step row094_inv (by decide +kernel) ?_
+  refine step row095_inv (by decide +kernel) ?_
+  refine step row096_inv (by decide +kernel) ?_
+  refine step row097_inv (by decide +kernel) ?_
+  refine step row098_inv (by decide +kernel) ?_
+  refine step row099_inv (by decide +kernel) ?_
+  refine step row100_inv (by decide +kernel) ?_
+  refine step row101_inv (by decide +kernel) ?_
+  refine step row102_inv (by decide +kernel) ?_
+  refine step row103_inv (by decide +kernel) ?_
+  refine step row104_inv (by decide +kernel) ?_
+  refine step row105_inv (by decide +kernel) ?_
+  refine step row106_inv (by decide +kernel) ?_
+  refine step row107_inv (by decide +kernel) ?_
+  refine step row108_inv (by decide +kernel) ?_
+  refine step row109_inv (by decide +kernel) ?_
+  refine step row110_inv (by decide +kernel) ?_
+  simp [verified]
+theorem all4 : full 4 ((row000,row000_w) :: rest4) := by
+  intro c
+  obtain ⟨d,hd,h⟩ := Census.cover c
+  have ht : d ∈ marks ((row000,row000_w) :: rest4) := hd
+  obtain ⟨e,he,rfl⟩ := List.mem_map.mp ht
+  exact ⟨e,he,h e.1 e.2 (checked4 e he).1 rfl⟩
+theorem threshold4 : result 4 4 553 21 1 8 := by
+  refine ⟨row000,row000_w,rest4,checked4,all4,?_⟩
+  decide +kernel
+end Kemeny.Period
+end PeriodDataSource
+noncomputable section PeriodProofSource
+namespace Kemeny.Period
+open Four Bounds
+variable {r : Row} {L M U W J : ℕ} {xs : Rows}
+theorem next {m : ℕ} (ht : test r xs M U W J = true) (hm : M ≤ m) :
+    test r xs m U W J = true := by
+  simp only [test,activeOK,Bool.and_eq_true,List.all_eq_true,
+    Bool.or_eq_true,decide_eq_true_eq] at ht ⊢
+  refine ⟨⟨ht.1.1.trans hm,fun i hi => ?_⟩,fun e he => rising (ht.2 e he) hm⟩
+  obtain ⟨a,b⟩ := ht.1.2 i hi
+  exact ⟨a.imp_right (fun g => g.trans_le (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left W hm))),
+    b.imp_right (fun g => g.trans (Nat.mul_le_mul_right _ hm))⟩
+theorem least (ht : test r xs M U W J = true)
+    (hf : test r xs (M-1) U W J = false) (m : ℕ) :
+    test r xs m U W J = true ↔ M ≤ m := by
+  refine ⟨fun h => ?_,next ht⟩
+  by_contra! e
+  exact Bool.false_ne_true (hf.symm.trans (next h (by omega)))
+theorem least_period (h : prefixOK r L U W J = true) (n : ℕ) :
+    (∀ p ∈ r.p, r.p.sum ∣ n * p) ↔ L ∣ n := by
+  simp only [prefixOK,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at h
+  have he : L = r.p.sum := h.1.1.1.1.1.1.2
+  have eq : readAt r.p 0 = 1 := h.1.1.1.1.1.2
+  have hi : 1 ∈ r.p := by
+    generalize r.p = p at *
+    cases p with
+    | nil => simp [readAt] at eq
+    | cons a p =>
+      change a = 1 at eq
+      simp [eq]
+  rw [he]
+  exact ⟨fun t => by simpa using t 1 hi,fun t _ _ => dvd_mul_of_dvd_left t _⟩
+theorem certificate {k : ℕ} (h : result k L M U W J) :
+    ∃ r w xs, verified k ((r,w)::xs) ∧ full k ((r,w)::xs) ∧
+      prefixOK r L U W J = true ∧
+      (∀ n, (∀ p ∈ r.p, r.p.sum ∣ n * p) ↔ L ∣ n) ∧
+      (∀ m, test r xs m U W J = true ↔ M ≤ m) := by
+  obtain ⟨r,w,xs,hv,hc,hp,ht,hf⟩ := h
+  exact ⟨r,w,xs,hv,hc,hp,least_period hp,least ht hf⟩
+end Kemeny.Period
+end PeriodProofSource

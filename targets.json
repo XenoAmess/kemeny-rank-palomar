@@ -35,64 +35,84 @@
     "K01",
     "Compress"
   ],
-  "Kemeny.Winner.fork_has": [
-    "K08",
-    "WinShape"
+  "Kemeny.TableAudit.counts": [
+    "K06",
+    "TableAudit"
   ],
-  "Kemeny.Winner.nonempty_keys": [
-    "K08",
-    "WinShape"
+  "Kemeny.TableAudit.pascal": [
+    "K06",
+    "TableAudit"
   ],
-  "Kemeny.Winner.two_keys": [
-    "K08",
-    "WinShape"
+  "Kemeny.TableAudit.binomial": [
+    "K06",
+    "TableAudit"
   ],
-  "Kemeny.Winner.at_most_two": [
-    "K08",
-    "WinShape"
+  "Kemeny.TableAudit.fast": [
+    "K06",
+    "TableAudit"
   ],
-  "Kemeny.Winner.score": [
-    "K08",
-    "WinRows"
+  "Kemeny.TableAudit.trials_eq": [
+    "K06",
+    "TableAudit"
   ],
-  "Kemeny.Winner.build": [
-    "K08",
-    "WinClasses"
+  "Kemeny.TableAudit.trial_totals": [
+    "K06",
+    "TableAudit"
   ],
-  "Kemeny.Winner.classify": [
-    "K08",
-    "WinClasses"
+  "Kemeny.TableAudit.sizes": [
+    "K06",
+    "TableAudit"
   ],
-  "Kemeny.Winner.final_formula": [
-    "K08",
-    "WinClasses"
+  "Kemeny.TableAudit.printed_values": [
+    "K06",
+    "TableAudit"
   ],
-  "Kemeny.Winner.examples": [
-    "K08",
-    "WinClasses"
+  "Kemeny.TableAudit.recurrence_check": [
+    "K06",
+    "PairAudit"
   ],
-  "Kemeny.Winner.sharp": [
-    "K08",
-    "WinGraphs"
+  "Kemeny.TableAudit.divisions": [
+    "K06",
+    "PairAudit"
   ],
-  "Kemeny.Winner.construct": [
-    "K08",
-    "WinGraphs"
+  "Kemeny.TableAudit.pairing_check": [
+    "K06",
+    "PairAudit"
   ],
-  "Kemeny.Winner.graph_classes": [
-    "K08",
-    "WinGraphs"
+  "Kemeny.Period.represents": [
+    "K05",
+    "PeriodCheck"
   ],
-  "Kemeny.Winner.unique_label": [
-    "K08",
-    "WinGraphs"
+  "Kemeny.Period.rising": [
+    "K05",
+    "PeriodCheck"
   ],
-  "Kemeny.Winner.graph_count": [
-    "K08",
-    "WinGraphs"
+  "Kemeny.Period.threshold2": [
+    "K05",
+    "PeriodData"
   ],
-  "Kemeny.Winner.feasible_sizes": [
-    "K08",
-    "WinGraphs"
+  "Kemeny.Period.threshold3": [
+    "K05",
+    "PeriodData"
+  ],
+  "Kemeny.Period.threshold4": [
+    "K05",
+    "PeriodData"
+  ],
+  "Kemeny.Period.next": [
+    "K05",
+    "PeriodProof"
+  ],
+  "Kemeny.Period.least": [
+    "K05",
+    "PeriodProof"
+  ],
+  "Kemeny.Period.least_period": [
+    "K05",
+    "PeriodProof"
+  ],
+  "Kemeny.Period.certificate": [
+    "K05",
+    "PeriodProof"
   ]
 }

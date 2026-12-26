@@ -23,9 +23,9 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    The rank-four graph maximization theorem for every size from 16
-    edges, including all equality cases and the exact number of
-    isomorphism classes.
+    Concrete trial counts and connected-pairing checks, and the numerical
+    period and cutoff tests at ranks two, three and four on complete
+    certified families of paired cores.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -85,63 +85,83 @@ alignment:
       lean: Kemeny.Strand.back_invol
       module: Solution
       status: proved
-    - source: "K08 (WinShape)"
-      lean: Kemeny.Winner.fork_has
+    - source: "K06 (TableAudit)"
+      lean: Kemeny.TableAudit.counts
       module: Solution
       status: proved
-    - source: "K08 (WinShape)"
-      lean: Kemeny.Winner.nonempty_keys
+    - source: "K06 (TableAudit)"
+      lean: Kemeny.TableAudit.pascal
       module: Solution
       status: proved
-    - source: "K08 (WinShape)"
-      lean: Kemeny.Winner.two_keys
+    - source: "K06 (TableAudit)"
+      lean: Kemeny.TableAudit.binomial
       module: Solution
       status: proved
-    - source: "K08 (WinShape)"
-      lean: Kemeny.Winner.at_most_two
+    - source: "K06 (TableAudit)"
+      lean: Kemeny.TableAudit.fast
       module: Solution
       status: proved
-    - source: "K08 (WinRows)"
-      lean: Kemeny.Winner.score
+    - source: "K06 (TableAudit)"
+      lean: Kemeny.TableAudit.trials_eq
       module: Solution
       status: proved
-    - source: "K08 (WinClasses)"
-      lean: Kemeny.Winner.build
+    - source: "K06 (TableAudit)"
+      lean: Kemeny.TableAudit.trial_totals
       module: Solution
       status: proved
-    - source: "K08 (WinClasses)"
-      lean: Kemeny.Winner.classify
+    - source: "K06 (TableAudit)"
+      lean: Kemeny.TableAudit.sizes
       module: Solution
       status: proved
-    - source: "K08 (WinClasses)"
-      lean: Kemeny.Winner.final_formula
+    - source: "K06 (TableAudit)"
+      lean: Kemeny.TableAudit.printed_values
       module: Solution
       status: proved
-    - source: "K08 (WinClasses)"
-      lean: Kemeny.Winner.examples
+    - source: "K06 (PairAudit)"
+      lean: Kemeny.TableAudit.recurrence_check
       module: Solution
       status: proved
-    - source: "K08 (WinGraphs)"
-      lean: Kemeny.Winner.sharp
+    - source: "K06 (PairAudit)"
+      lean: Kemeny.TableAudit.divisions
       module: Solution
       status: proved
-    - source: "K08 (WinGraphs)"
-      lean: Kemeny.Winner.construct
+    - source: "K06 (PairAudit)"
+      lean: Kemeny.TableAudit.pairing_check
       module: Solution
       status: proved
-    - source: "K08 (WinGraphs)"
-      lean: Kemeny.Winner.graph_classes
+    - source: "K05 (PeriodCheck)"
+      lean: Kemeny.Period.represents
       module: Solution
       status: proved
-    - source: "K08 (WinGraphs)"
-      lean: Kemeny.Winner.unique_label
+    - source: "K05 (PeriodCheck)"
+      lean: Kemeny.Period.rising
       module: Solution
       status: proved
-    - source: "K08 (WinGraphs)"
-      lean: Kemeny.Winner.graph_count
+    - source: "K05 (PeriodData)"
+      lean: Kemeny.Period.threshold2
       module: Solution
       status: proved
-    - source: "K08 (WinGraphs)"
-      lean: Kemeny.Winner.feasible_sizes
+    - source: "K05 (PeriodData)"
+      lean: Kemeny.Period.threshold3
+      module: Solution
+      status: proved
+    - source: "K05 (PeriodData)"
+      lean: Kemeny.Period.threshold4
+      module: Solution
+      status: proved
+    - source: "K05 (PeriodProof)"
+      lean: Kemeny.Period.next
+      module: Solution
+      status: proved
+    - source: "K05 (PeriodProof)"
+      lean: Kemeny.Period.least
+      module: Solution
+      status: proved
+    - source: "K05 (PeriodProof)"
+      lean: Kemeny.Period.least_period
+      module: Solution
+      status: proved
+    - source: "K05 (PeriodProof)"
+      lean: Kemeny.Period.certificate
       module: Solution
       status: proved
