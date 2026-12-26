@@ -23,10 +23,10 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    The paired-dart model, its network identities and a subset of the
-    optimization and relabelling results. The comparison units are named in
-    targets.json. The all-graph classification and the rank-four tables
-    remain outside this comparison.
+    Grounded inverse reconstruction, exchange from a bridge on the integer
+    length simplex, and the rational path with an explicit piece bound.
+    The comparison units are named in targets.json. The all-graph
+    classification and rank-four tables remain outside this comparison.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -43,121 +43,22 @@ fidelity:
   divergences: >-
     A multigraph is represented by a tail map and a fixed-point-free reversal.
     Connectivity and degree conditions only concern incident vertices.
-    Unit transfer assumes the distance and mass inequalities. The rounding
-    theorem is on an arbitrary translated simplex with integral lower bounds.
-    The application to rank four requires additional graph-level results.
+    Fixed-core statements have paired lengths. The computation bound
+    counts scalar arithmetic after degrees and inverse entries are available.
+    Generic path results work over ordered fields, including the rationals.
+    The graph-to-core correspondence belongs to a separate problem.
 review:
   status: agent-reviewed
   notes: Lean compilation, axiom audit and local statement comparison by OpenAI Codex.
 alignment:
   namespace: Kemeny
   statements:
-    - source: "K03 (Energy)"
-      lean: Kemeny.DartGraph.norm_loss
-      module: Solution
-      status: proved
-    - source: "K03 (Energy)"
-      lean: Kemeny.DartGraph.energy_decomposition
-      module: Solution
-      status: proved
-    - source: "K03 (Energy)"
-      lean: Kemeny.DartGraph.energy_lower_bound
-      module: Solution
-      status: proved
-    - source: "K03 (Energy)"
-      lean: Kemeny.DartGraph.energy_pos
-      module: Solution
-      status: proved
-    - source: "K03 (Energy)"
-      lean: Kemeny.DartGraph.energy_eq_iff
-      module: Solution
-      status: proved
-    - source: "K03 (Energy)"
-      lean: Kemeny.DartGraph.energy_sharp
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Chain.Solves.unique
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Chain.Solves.total_mass
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Chain.Solves.expectation
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.total_eq_card
-      module: Solution
-      status: proved
     - source: "K02 (FirstHit)"
       lean: Kemeny.FirstHit.Expansion.act_const
       module: Solution
       status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.stationary
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.transition_nonneg
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.transition_row
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.transition_col
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.head_step
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.solves
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.hit_start
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.first_law
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.matrix_iff
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.irreducible
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.head_unique
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.kemeny_formula
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Poisson.independent
-      module: Solution
-      status: proved
-    - source: "K02 (FirstHit)"
-      lean: Kemeny.FirstHit.Expansion.Fundamental.kemeny_formula
-      module: Solution
-      status: proved
     - source: "K02 (Kernel)"
       lean: Kemeny.DartGraph.kernel_nonneg
-      module: Solution
-      status: proved
-    - source: "K02 (Kernel)"
-      lean: Kemeny.DartGraph.kernel_act
       module: Solution
       status: proved
     - source: "K02 (Kernel)"
@@ -169,391 +70,23 @@ alignment:
       module: Solution
       status: proved
     - source: "K02 (Kernel)"
-      lean: Kemeny.DartGraph.harmonic_constant
-      module: Solution
-      status: proved
-    - source: "K02 (Kernel)"
       lean: Kemeny.DartGraph.fundamental_exists
-      module: Solution
-      status: proved
-    - source: "K02 (Kernel)"
-      lean: Kemeny.DartGraph.isFundamental
-      module: Solution
-      status: proved
-    - source: "K02 (Kernel)"
-      lean: Kemeny.DartGraph.fundamental_unique
-      module: Solution
-      status: proved
-    - source: "K02 (Kernel)"
-      lean: Kemeny.DartGraph.poisson
-      module: Solution
-      status: proved
-    - source: "K02 (Kernel)"
-      lean: Kemeny.DartGraph.kemeny_formula
-      module: Solution
-      status: proved
-    - source: "K04 (Offsets)"
-      lean: Kemeny.Offsets.eventual_minimizers
-      module: Solution
-      status: proved
-    - source: "K04 (Offsets)"
-      lean: Kemeny.Offsets.Ray.eventual_affine
-      module: Solution
-      status: proved
-    - source: "K04 (Offsets)"
-      lean: Kemeny.Offsets.gap_nonneg
-      module: Solution
-      status: proved
-    - source: "K04 (Offsets)"
-      lean: Kemeny.Offsets.form_centered
-      module: Solution
-      status: proved
-    - source: "K04 (Offsets)"
-      lean: Kemeny.Offsets.eventual_quadratic
-      module: Solution
-      status: proved
-    - source: "K04 (Support)"
-      lean: Kemeny.Support.project
-      module: Solution
-      status: proved
-    - source: "K04 (Support)"
-      lean: Kemeny.Support.exists_maximum
-      module: Solution
-      status: proved
-    - source: "K04 (Support)"
-      lean: Kemeny.Support.certificate
-      module: Solution
-      status: proved
-    - source: "K04 (Support)"
-      lean: Kemeny.Support.unique_maximum
-      module: Solution
-      status: proved
-    - source: "K04 (Support)"
-      lean: Kemeny.Support.clear_denominators
-      module: Solution
-      status: proved
-    - source: "K04 (Support)"
-      lean: Kemeny.Support.rational_maximum
-      module: Solution
-      status: proved
-    - source: "K04 (Support)"
-      lean: Kemeny.Support.rational_progressions
-      module: Solution
-      status: proved
-    - source: "K02 (Doubling)"
-      lean: Kemeny.Doubling.symmetric
-      module: Solution
-      status: proved
-    - source: "K02 (Doubling)"
-      lean: Kemeny.Doubling.form_duplicate
-      module: Solution
-      status: proved
-    - source: "K02 (Doubling)"
-      lean: Kemeny.Doubling.kemeny_form
       module: Solution
       status: proved
     - source: "K02 (Doubling)"
       lean: Kemeny.Doubling.Compatible.curvature
       module: Solution
       status: proved
-    - source: "K02 (Doubling)"
-      lean: Kemeny.Doubling.Compatible.curvature_eq_iff
-      module: Solution
-      status: proved
-    - source: "K02 (Doubling)"
-      lean: Kemeny.Doubling.stretch_value
-      module: Solution
-      status: proved
-    - source: "K02 (Doubling)"
-      lean: Kemeny.Doubling.maximizesKemeny_iff
-      module: Solution
-      status: proved
-    - source: "K04 (Doubling)"
-      lean: Kemeny.Doubling.eventual_kemeny
-      module: Solution
-      status: proved
-    - source: "K02 (Rational)"
-      lean: Kemeny.rational_solution
-      module: Solution
-      status: proved
-    - source: "K02 (Rational)"
-      lean: Kemeny.rational_unique
-      module: Solution
-      status: proved
-    - source: "K02 (Rational)"
-      lean: Kemeny.DartGraph.fundamental_rational
-      module: Solution
-      status: proved
-    - source: "K02 (Rational)"
-      lean: Kemeny.Doubling.HQ_cast
-      module: Solution
-      status: proved
-    - source: "K02 (Rational)"
-      lean: Kemeny.Doubling.H_rational
-      module: Solution
-      status: proved
-    - source: "K11 (Minimum)"
-      lean: Kemeny.Offsets.strict_midpoint
-      module: Solution
-      status: proved
-    - source: "K09 (Minimum)"
-      lean: Kemeny.Offsets.minimizes_single_excess
-      module: Solution
-      status: proved
-    - source: "K11 (Minimum)"
-      lean: Kemeny.Offsets.maximizes_parity_unique
-      module: Solution
-      status: proved
-    - source: "K09 (Minimum)"
-      lean: Kemeny.Offsets.minimizes_vertex
-      module: Solution
-      status: proved
-    - source: "K11 (Minimum)"
-      lean: Kemeny.Offsets.maximizers_card_le
-      module: Solution
-      status: proved
-    - source: "K04 (CoreOpt)"
-      lean: Kemeny.fixed_core
-      module: Solution
-      status: proved
-    - source: "K17 (Bridge)"
-      lean: Kemeny.Doubling.bridge_iff_no_bypass
-      module: Solution
-      status: proved
-    - source: "K17 (Bridge)"
-      lean: Kemeny.Doubling.diag_loss
-      module: Solution
-      status: proved
-    - source: "K17 (Bridge)"
-      lean: Kemeny.Doubling.diag_ge_two
-      module: Solution
-      status: proved
-    - source: "K12 (Bridge)"
-      lean: Kemeny.Doubling.unpaired_null
-      module: Solution
-      status: proved
     - source: "K17 (Bridge)"
       lean: Kemeny.Doubling.diag_eq_two_iff
-      module: Solution
-      status: proved
-    - source: "K17 (Bridge)"
-      lean: Kemeny.Doubling.diag_eq_two_iff_no_bypass
-      module: Solution
-      status: proved
-    - source: "K17 (Bridge)"
-      lean: Kemeny.Doubling.diag_gt_two_iff
-      module: Solution
-      status: proved
-    - source: "K17 (Bridge)"
-      lean: Kemeny.Doubling.diag_gt_two_loop
-      module: Solution
-      status: proved
-    - source: "K17 (Bridge)"
-      lean: Kemeny.Doubling.diag_gt_two_parallel
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.resistance_rev
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.resistance_pos
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.rev_endpoint
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.charge_rev
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.jump_antisymmetric
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.charge_drop
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.resistance_pair
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.charge_resistance
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.vertex_current
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.vertex_network
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.diag_jump
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.diag_voltage
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.charge_at_vertex
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.UnitPotential.work
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.work_pair
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.UnitPotential.drop_unique
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.UnitPotential.power
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.UnitPotential.drop_nonneg
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.UnitPotential.drop_zero_iff
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.effective_exists_unique
-      module: Solution
-      status: proved
-    - source: "K15 (Diagonal)"
-      lean: Kemeny.Doubling.diag_resistance
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.diag_excess
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.resistance_bounds
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.diag_local_bound
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.resistance_degrees
       module: Solution
       status: proved
     - source: "K17 (Diagonal)"
       lean: Kemeny.Doubling.diag_le_five
       module: Solution
       status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.diag_eq_five_iff
-      module: Solution
-      status: proved
-    - source: "K17 (Diagonal)"
-      lean: Kemeny.Doubling.diag_loop_formula
-      module: Solution
-      status: proved
-    - source: "K15 (Diagonal)"
-      lean: Kemeny.Doubling.diag_network
-      module: Solution
-      status: proved
     - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.local_formula
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.potential_eq
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.potential_mean
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.potential_drop
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.L_potential
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.bilinear
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.resistance_form
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.laplacian_curvature
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.curvature_laplacian
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.sum_potential
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.curvature_potential
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.unique_solution
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.sum_move
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.move_of_ne
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.dot_direction
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.dot_move
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.form_direction
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.gain
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.gain_remainder
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.gain_bound
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.bound_pos
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.transfer_gain
+      lean: Kemeny.Resistance.sum_laplacian
       module: Solution
       status: proved
     - source: "K18 (Transfer)"
@@ -561,39 +94,11 @@ alignment:
       module: Solution
       status: proved
     - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.Q_eq_form
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
-      lean: Kemeny.Transfer.form_gain
-      module: Solution
-      status: proved
-    - source: "K18 (Transfer)"
       lean: Kemeny.Transfer.maximizing_donor
       module: Solution
       status: proved
     - source: "K15 (Reduction)"
-      lean: Kemeny.Reduction.edge_exists
-      module: Solution
-      status: proved
-    - source: "K15 (Reduction)"
-      lean: Kemeny.Reduction.edge_value
-      module: Solution
-      status: proved
-    - source: "K15 (Reduction)"
-      lean: Kemeny.Reduction.sum_identity
-      module: Solution
-      status: proved
-    - source: "K15 (Reduction)"
       lean: Kemeny.Reduction.full_form
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.sum_p
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.maximum_principle
       module: Solution
       status: proved
     - source: "K19 (Obstacle)"
@@ -609,83 +114,11 @@ alignment:
       module: Solution
       status: proved
     - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.State.step_inside
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.State.step_mono
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.State.step_outside
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.State.step_strict
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.persistent
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.permanently_zero
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.support
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.termination
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
       lean: Kemeny.Obstacle.Data.support_bound
       module: Solution
       status: proved
     - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.surviving_mass
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.dirichlet_compare
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.dirichlet_unique
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.least
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.unique
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.stationary
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
       lean: Kemeny.Obstacle.Data.terminal
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.Pair.sum
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.Pair.increment
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.Pair.compare
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.Pair.unique
       module: Solution
       status: proved
     - source: "K20 (Obstacle)"
@@ -693,78 +126,206 @@ alignment:
       module: Solution
       status: proved
     - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.Pair.interpolate
-      module: Solution
-      status: proved
-    - source: "K20 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.Pair.interpolate_load
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
       lean: Kemeny.Obstacle.Data.exists_pair
       module: Solution
       status: proved
-    - source: "K20 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.Pair.affine_interval
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.coefficient
       module: Solution
       status: proved
-    - source: "K13 (Orbit)"
-      lean: Kemeny.Orbit.normalized_legal
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.symm
       module: Solution
       status: proved
-    - source: "K13 (Orbit)"
-      lean: Kemeny.Orbit.normalize
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.nonneg
       module: Solution
       status: proved
-    - source: "K13 (Orbit)"
-      lean: Kemeny.Orbit.legal_iff
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.formula
       module: Solution
       status: proved
-    - source: "K14 (Orbit)"
-      lean: Kemeny.Orbit.coordinate
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.connected
       module: Solution
       status: proved
-    - source: "K14 (Orbit)"
-      lean: Kemeny.Orbit.stable
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.column
       module: Solution
       status: proved
-    - source: "K14 (Symmetry)"
-      lean: Kemeny.Symmetry.relabel
+    - source: "K18 (BridgeRule)"
+      lean: Kemeny.BridgeRule.voltages
       module: Solution
       status: proved
-    - source: "K14 (Symmetry)"
-      lean: Kemeny.Symmetry.invariant
+    - source: "K18 (BridgeRule)"
+      lean: Kemeny.BridgeRule.another
       module: Solution
       status: proved
-    - source: "K14 (Symmetry)"
-      lean: Kemeny.Symmetry.fixes
+    - source: "K18 (BridgeRule)"
+      lean: Kemeny.BridgeRule.separate
       module: Solution
       status: proved
-    - source: "K21 (Radius)"
-      lean: Kemeny.Radius.exchange
+    - source: "K18 (BridgeRule)"
+      lean: Kemeny.BridgeRule.light
       module: Solution
       status: proved
-    - source: "K21 (Radius)"
-      lean: Kemeny.Radius.stationary
+    - source: "K18 (BridgeRule)"
+      lean: Kemeny.BridgeRule.optimal
       module: Solution
       status: proved
-    - source: "K21 (Radius)"
-      lean: Kemeny.Radius.expansion
+    - source: "K18 (PathLink)"
+      lean: Kemeny.PathLink.bridge
       module: Solution
       status: proved
-    - source: "K21 (Radius)"
-      lean: Kemeny.Radius.tangent
+    - source: "K20 (PathLink)"
+      lean: Kemeny.PathLink.pair_iff_best
       module: Solution
       status: proved
-    - source: "K21 (Radius)"
-      lean: Kemeny.Radius.sufficient
+    - source: "K20 (PathLink)"
+      lean: Kemeny.PathLink.nested
       module: Solution
       status: proved
-    - source: "K21 (Radius)"
-      lean: Kemeny.Radius.round_exists
+    - source: "K21 (PathLink)"
+      lean: Kemeny.PathLink.scale
       module: Solution
       status: proved
-    - source: "K21 (Radius)"
-      lean: Kemeny.Radius.bound
+    - source: "K16 (Ground)"
+      lean: Kemeny.Ground.linear
+      module: Solution
+      status: proved
+    - source: "K16 (Ground)"
+      lean: Kemeny.Ground.reciprocity
+      module: Solution
+      status: proved
+    - source: "K16 (Ground)"
+      lean: Kemeny.Ground.divergence
+      module: Solution
+      status: proved
+    - source: "K16 (Ground)"
+      lean: Kemeny.Ground.Inverse.symm
+      module: Solution
+      status: proved
+    - source: "K16 (Ground)"
+      lean: Kemeny.Ground.Inverse.unique
+      module: Solution
+      status: proved
+    - source: "K16 (Ground)"
+      lean: Kemeny.Ground.exists_column
+      module: Solution
+      status: proved
+    - source: "K16 (Ground)"
+      lean: Kemeny.Ground.inverse_exists
+      module: Solution
+      status: proved
+    - source: "K16 (Ground)"
+      lean: Kemeny.Ground.Inverse.endpoints
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.weights
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.symmetry
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.column_work
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.injection_work
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.balance
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.eliminate
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.node
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.mean_node
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.ohm
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.gram_resistance
+      module: Solution
+      status: proved
+    - source: "K16 (Gram)"
+      lean: Kemeny.Gram.entry
+      module: Solution
+      status: proved
+    - source: "K16 (EntryCost)"
+      lean: Kemeny.EntryCost.bounded
+      module: Solution
+      status: proved
+    - source: "K16 (EntryCost)"
+      lean: Kemeny.EntryCost.singleton
+      module: Solution
+      status: proved
+    - source: "K20 (Segments)"
+      lean: Kemeny.Segments.next_step
+      module: Solution
+      status: proved
+    - source: "K20 (Segments)"
+      lean: Kemeny.Segments.Step.interval
+      module: Solution
+      status: proved
+    - source: "K20 (Segments)"
+      lean: Kemeny.Segments.Step.grows
+      module: Solution
+      status: proved
+    - source: "K20 (Segments)"
+      lean: Kemeny.Segments.Step.first
+      module: Solution
+      status: proved
+    - source: "K20 (Segments)"
+      lean: Kemeny.Segments.trace
+      module: Solution
+      status: proved
+    - source: "K20 (Segments)"
+      lean: Kemeny.Segments.path
+      module: Solution
+      status: proved
+    - source: "K20 (Segments)"
+      lean: Kemeny.Segments.covers
+      module: Solution
+      status: proved
+    - source: "K20 (RationalPath)"
+      lean: Kemeny.RationalPath.Model.apply
+      module: Solution
+      status: proved
+    - source: "K20 (RationalPath)"
+      lean: Kemeny.RationalPath.Model.pair
+      module: Solution
+      status: proved
+    - source: "K20 (RationalPath)"
+      lean: Kemeny.RationalPath.Model.step
+      module: Solution
+      status: proved
+    - source: "K20 (RationalPath)"
+      lean: Kemeny.RationalPath.Model.trace
+      module: Solution
+      status: proved
+    - source: "K20 (RationalPath)"
+      lean: Kemeny.RationalPath.transport
+      module: Solution
+      status: proved
+    - source: "K20 (RationalPath)"
+      lean: Kemeny.RationalPath.model
+      module: Solution
+      status: proved
+    - source: "K20 (RationalPath)"
+      lean: Kemeny.RationalPath.real_path_over_rat
       module: Solution
       status: proved

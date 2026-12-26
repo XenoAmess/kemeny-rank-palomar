@@ -11,35 +11,28 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-- K02 and K12, Sections 2 and 3. A finite expansion advances deterministically
-  until the next transition. First-hit probabilities include time zero.
-  The mean is the sum of survival probabilities. A Poisson solution gives the
-  mean and the uniform target average is independent of the start. With paired
-  lengths the numerator is a symmetric quadratic form. Allowing independent
-  orientations gives null directions from nonconstant vertex potentials.
-- K03, K15 and K17, Section 3. For a connected paired core of minimum degree
-  three the negative form on zero-sum directions is the inverse of the
-  weighted edge Laplacian. The squared norm is bounded by three times the
-  loss, with a sharp example and equality conditions. Unit loads express all
-  entries by voltage drops. The diagonal ranges from two to five with exact
-  bridge and cubic loop characterizations. The unit-transfer calculation in
-  K18 explicitly assumes the mass and distance inequalities.
-- K04, K09 and K11, Sections 3, 4 and 6. On a fixed core there is a rational
-  simplex optimum. All sufficiently large integer optimizers on a residue
-  progression are obtained by translating finitely many offsets. Parity
-  bounds the number of optimizers. A minimizer concentrates its excess on
-  one coordinate.
-- K13 and K14, Sections 2 and 4. Lengths legal for parallel classes can be
-  normalized by a permutation. Kernel symmetries preserve the objective and
-  its slope. Affine relabelling tests eventually stabilize.
-- K19 and K20, Section 4. On a finite connected conductance network with
-  positive total load, a complementary pair exists and is unique. The
-  strict-violation algorithm for unit total stops in at most k minus one
-  steps. Comparison and interpolation are included for affine loads.
-- K21, Section 4.1. For real optima under integer coordinate bounds there
-  is a sum-preserving floor or ceiling choice. Each integral maximizer is
-  within the squared-distance bound obtained from that rounding and the
-  one-third curvature inequality. This proof extends the deposit baseline.
+- K16, Section 3. On the incident vertex set, grounding any vertex gives a
+  unique inverse with zero reference row and column. Its weighted endpoint
+  combinations, plus a diagonal contribution, give all edge resistances.
+  Formula (7) uses both incidences of a loop. The entry cost theorem counts
+  at most 307 field operations after degrees and inverse entries are supplied.
+- K18, Sections 2 and 3. The two sides of a bridge in a connected paired
+  dart core of minimum degree three are nonempty. A unit injection on the
+  lighter side gives a positive drop and vanishes beyond the bridge node
+  in the grounded gauge. Every maximizing integral length on this fixed
+  core assigns length one to a bridge whose lower bound is one. This also
+  holds for the target average on the corresponding expanded chain.
+- K19 and K20, Section 4. The edge Laplacian determines a connected
+  nonnegative conductance system. The complementary equations are equivalent
+  to optimality, including the endpoint. Each positive step is a principal
+  solve up to the first free zero. Pinned sets grow, the paths have at most
+  k pieces, and at most k minus one proper enlargements are needed in total.
+  Coefficients and event times can be computed in the rationals for
+  rational input, then used for every real parameter.
+- K02, K03, K15 and K17 supply dependencies on the dart kernel, the inverse
+  identity, curvature and diagonal values. K21 includes the scaling of the
+  translated simplex at fixed size. See the [first comparison](https://github.com/XenoAmess/kemeny-rank-palomar/tree/e392e70732981150127843d7ae53d07384adc40a)
+  for the full earlier target list.
 
 The group labels identify topics. Some entries are supporting results.
 This scope excludes a full proof of graph compression, the all-rank
