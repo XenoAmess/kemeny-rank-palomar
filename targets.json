@@ -1,40 +1,4 @@
 {
-  "Kemeny.Census.ordered": [
-    "K06",
-    "RowOrder"
-  ],
-  "Kemeny.Census.allowed": [
-    "K06",
-    "RowOrder"
-  ],
-  "Kemeny.Census.grid_cons": [
-    "K06",
-    "RowGrowth"
-  ],
-  "Kemeny.Census.undo": [
-    "K06",
-    "RowGrowth"
-  ],
-  "Kemeny.Census.generate": [
-    "K06",
-    "RowGrowth"
-  ],
-  "Kemeny.Census.split_mem": [
-    "K06",
-    "Degrees4"
-  ],
-  "Kemeny.Census.profiles_mem": [
-    "K06",
-    "Degrees4"
-  ],
-  "Kemeny.Census.classified": [
-    "K06",
-    "Degrees4"
-  ],
-  "Kemeny.Census.list_profiles": [
-    "K06",
-    "Degrees4"
-  ],
   "Kemeny.FirstHit.Expansion.act_const": [
     "K02",
     "FirstHit"
@@ -55,92 +19,140 @@
     "K02",
     "Kernel"
   ],
-  "Kemeny.Census.mult_symm": [
-    "K06",
-    "GraphMatrix"
+  "Kemeny.Strand.Path.no_flip": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Census.loops": [
-    "K06",
-    "GraphMatrix"
+  "Kemeny.Strand.prolong": [
+    "K01",
+    "Strand"
   ],
-  "Kemeny.Census.pos_of_dart": [
-    "K06",
-    "GraphMatrix"
+  "Kemeny.Strand.ends": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.Census.mass": [
-    "K06",
-    "GraphMatrix"
+  "Kemeny.Strand.back_invol": [
+    "K01",
+    "Compress"
   ],
-  "Kemeny.Census.degrees_sum": [
+  "Kemeny.Roster.projects": [
     "K06",
-    "GraphMatrix"
+    "Roster"
   ],
-  "Kemeny.Census.generated": [
+  "Kemeny.Roster.uniqueTags": [
     "K06",
-    "GraphMatrix"
+    "Roster"
   ],
-  "Kemeny.Four.recordCount": [
+  "Kemeny.Roster.occurs": [
     "K06",
-    "CheckedRows"
+    "Roster"
   ],
-  "Kemeny.Four.checked": [
+  "Kemeny.Roster.select": [
     "K06",
-    "CheckedRows"
+    "Roster"
   ],
-  "Kemeny.Census.scan_sound": [
+  "Kemeny.Roster.same": [
     "K06",
-    "Seals"
+    "Roster"
   ],
-  "Kemeny.Census.all_profiles": [
+  "Kemeny.Roster.from_code": [
     "K06",
-    "AllProfiles"
+    "TotalRows"
   ],
-  "Kemeny.Census.fiber_size": [
+  "Kemeny.Roster.to_code": [
     "K06",
-    "FiberMatch"
+    "TotalRows"
   ],
-  "Kemeny.Census.matching": [
+  "Kemeny.Roster.different": [
     "K06",
-    "FiberMatch"
+    "TotalRows"
   ],
-  "Kemeny.Census.aligned": [
+  "Kemeny.RowBounds.spec": [
     "K06",
-    "FiberMatch"
+    "RowBounds"
   ],
-  "Kemeny.Census.entry_at": [
+  "Kemeny.RowBounds.pos": [
     "K06",
-    "GridIso"
+    "RowBounds"
   ],
-  "Kemeny.Census.marked": [
+  "Kemeny.RowBounds.inhabited": [
     "K06",
-    "GridIso"
+    "RowBounds"
   ],
-  "Kemeny.Census.of_grid": [
+  "Kemeny.RowBounds.first_spec": [
     "K06",
-    "GridIso"
+    "RowBounds"
   ],
-  "Kemeny.Census.counts": [
+  "Kemeny.RowBounds.prior": [
     "K06",
-    "GridIso"
+    "RowBounds"
   ],
-  "Kemeny.Census.no_cut": [
+  "Kemeny.RowBounds.lower": [
     "K06",
-    "Exhaust"
+    "RowBounds"
   ],
-  "Kemeny.Census.cover": [
+  "Kemeny.RowGraph.nonempty": [
     "K06",
-    "Exhaust"
+    "RowGraph"
   ],
-  "Kemeny.Census.exactly_one": [
+  "Kemeny.RowGraph.normalize": [
     "K06",
-    "Exhaust"
+    "RowGraph"
   ],
-  "Kemeny.Census.same_model": [
+  "Kemeny.RowGraph.compute": [
     "K06",
-    "Exhaust"
+    "RowGraph"
   ],
-  "Kemeny.Census.census": [
+  "Kemeny.RowGraph.expand": [
     "K06",
-    "Exhaust"
+    "RowGraph"
+  ],
+  "Kemeny.RowList.len": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowList.coord": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowList.total": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowList.recover": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowList.pack_inv": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowList.legal_iff": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowList.feasible": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowList.lift": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowList.scaled": [
+    "K06",
+    "RowList"
+  ],
+  "Kemeny.RowIso.classes": [
+    "K06",
+    "RowIso"
+  ],
+  "Kemeny.Roster.represent": [
+    "K06",
+    "RowTransfer"
+  ],
+  "Kemeny.Roster.realize": [
+    "K06",
+    "RowTransfer"
   ]
 }

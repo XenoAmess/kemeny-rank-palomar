@@ -23,8 +23,9 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    Exhaustion and uniqueness for all rank-four cores, including loops
-    and parallel edges, via degree profiles and checked relabelings or cuts.
+    Exact passage between the 111 checked records and all simple
+    graphs of cycle rank four, including lower bounds, isomorphism,
+    first-hit score and realization of every admissible length vector.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -48,42 +49,6 @@ review:
 alignment:
   namespace: Kemeny
   statements:
-    - source: "K06 (RowOrder)"
-      lean: Kemeny.Census.ordered
-      module: Solution
-      status: proved
-    - source: "K06 (RowOrder)"
-      lean: Kemeny.Census.allowed
-      module: Solution
-      status: proved
-    - source: "K06 (RowGrowth)"
-      lean: Kemeny.Census.grid_cons
-      module: Solution
-      status: proved
-    - source: "K06 (RowGrowth)"
-      lean: Kemeny.Census.undo
-      module: Solution
-      status: proved
-    - source: "K06 (RowGrowth)"
-      lean: Kemeny.Census.generate
-      module: Solution
-      status: proved
-    - source: "K06 (Degrees4)"
-      lean: Kemeny.Census.split_mem
-      module: Solution
-      status: proved
-    - source: "K06 (Degrees4)"
-      lean: Kemeny.Census.profiles_mem
-      module: Solution
-      status: proved
-    - source: "K06 (Degrees4)"
-      lean: Kemeny.Census.classified
-      module: Solution
-      status: proved
-    - source: "K06 (Degrees4)"
-      lean: Kemeny.Census.list_profiles
-      module: Solution
-      status: proved
     - source: "K02 (FirstHit)"
       lean: Kemeny.FirstHit.Expansion.act_const
       module: Solution
@@ -104,91 +69,139 @@ alignment:
       lean: Kemeny.DartGraph.fundamental_exists
       module: Solution
       status: proved
-    - source: "K06 (GraphMatrix)"
-      lean: Kemeny.Census.mult_symm
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.Path.no_flip
       module: Solution
       status: proved
-    - source: "K06 (GraphMatrix)"
-      lean: Kemeny.Census.loops
+    - source: "K01 (Strand)"
+      lean: Kemeny.Strand.prolong
       module: Solution
       status: proved
-    - source: "K06 (GraphMatrix)"
-      lean: Kemeny.Census.pos_of_dart
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.ends
       module: Solution
       status: proved
-    - source: "K06 (GraphMatrix)"
-      lean: Kemeny.Census.mass
+    - source: "K01 (Compress)"
+      lean: Kemeny.Strand.back_invol
       module: Solution
       status: proved
-    - source: "K06 (GraphMatrix)"
-      lean: Kemeny.Census.degrees_sum
+    - source: "K06 (Roster)"
+      lean: Kemeny.Roster.projects
       module: Solution
       status: proved
-    - source: "K06 (GraphMatrix)"
-      lean: Kemeny.Census.generated
+    - source: "K06 (Roster)"
+      lean: Kemeny.Roster.uniqueTags
       module: Solution
       status: proved
-    - source: "K06 (CheckedRows)"
-      lean: Kemeny.Four.recordCount
+    - source: "K06 (Roster)"
+      lean: Kemeny.Roster.occurs
       module: Solution
       status: proved
-    - source: "K06 (CheckedRows)"
-      lean: Kemeny.Four.checked
+    - source: "K06 (Roster)"
+      lean: Kemeny.Roster.select
       module: Solution
       status: proved
-    - source: "K06 (Seals)"
-      lean: Kemeny.Census.scan_sound
+    - source: "K06 (Roster)"
+      lean: Kemeny.Roster.same
       module: Solution
       status: proved
-    - source: "K06 (AllProfiles)"
-      lean: Kemeny.Census.all_profiles
+    - source: "K06 (TotalRows)"
+      lean: Kemeny.Roster.from_code
       module: Solution
       status: proved
-    - source: "K06 (FiberMatch)"
-      lean: Kemeny.Census.fiber_size
+    - source: "K06 (TotalRows)"
+      lean: Kemeny.Roster.to_code
       module: Solution
       status: proved
-    - source: "K06 (FiberMatch)"
-      lean: Kemeny.Census.matching
+    - source: "K06 (TotalRows)"
+      lean: Kemeny.Roster.different
       module: Solution
       status: proved
-    - source: "K06 (FiberMatch)"
-      lean: Kemeny.Census.aligned
+    - source: "K06 (RowBounds)"
+      lean: Kemeny.RowBounds.spec
       module: Solution
       status: proved
-    - source: "K06 (GridIso)"
-      lean: Kemeny.Census.entry_at
+    - source: "K06 (RowBounds)"
+      lean: Kemeny.RowBounds.pos
       module: Solution
       status: proved
-    - source: "K06 (GridIso)"
-      lean: Kemeny.Census.marked
+    - source: "K06 (RowBounds)"
+      lean: Kemeny.RowBounds.inhabited
       module: Solution
       status: proved
-    - source: "K06 (GridIso)"
-      lean: Kemeny.Census.of_grid
+    - source: "K06 (RowBounds)"
+      lean: Kemeny.RowBounds.first_spec
       module: Solution
       status: proved
-    - source: "K06 (GridIso)"
-      lean: Kemeny.Census.counts
+    - source: "K06 (RowBounds)"
+      lean: Kemeny.RowBounds.prior
       module: Solution
       status: proved
-    - source: "K06 (Exhaust)"
-      lean: Kemeny.Census.no_cut
+    - source: "K06 (RowBounds)"
+      lean: Kemeny.RowBounds.lower
       module: Solution
       status: proved
-    - source: "K06 (Exhaust)"
-      lean: Kemeny.Census.cover
+    - source: "K06 (RowGraph)"
+      lean: Kemeny.RowGraph.nonempty
       module: Solution
       status: proved
-    - source: "K06 (Exhaust)"
-      lean: Kemeny.Census.exactly_one
+    - source: "K06 (RowGraph)"
+      lean: Kemeny.RowGraph.normalize
       module: Solution
       status: proved
-    - source: "K06 (Exhaust)"
-      lean: Kemeny.Census.same_model
+    - source: "K06 (RowGraph)"
+      lean: Kemeny.RowGraph.compute
       module: Solution
       status: proved
-    - source: "K06 (Exhaust)"
-      lean: Kemeny.Census.census
+    - source: "K06 (RowGraph)"
+      lean: Kemeny.RowGraph.expand
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.len
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.coord
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.total
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.recover
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.pack_inv
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.legal_iff
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.feasible
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.lift
+      module: Solution
+      status: proved
+    - source: "K06 (RowList)"
+      lean: Kemeny.RowList.scaled
+      module: Solution
+      status: proved
+    - source: "K06 (RowIso)"
+      lean: Kemeny.RowIso.classes
+      module: Solution
+      status: proved
+    - source: "K06 (RowTransfer)"
+      lean: Kemeny.Roster.represent
+      module: Solution
+      status: proved
+    - source: "K06 (RowTransfer)"
+      lean: Kemeny.Roster.realize
       module: Solution
       status: proved

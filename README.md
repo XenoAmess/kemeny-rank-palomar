@@ -11,10 +11,10 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-The proof enumerates adjacency matrices modulo reorderings justified
-by earlier rows. Every generated matrix has a separating cut or a
-relabeling onto a listed core. Equality of multiplicities lifts to a dart
-isomorphism. The final theorem states the exact transversal property.
+The statements connect the finite table to simple graphs of cycle
+rank four in both directions. They include normalization inside parallel
+classes, comparison by length-preserving isomorphisms, and the actual
+first-hit value of each subdivision.
 
 No registry acceptance is claimed. OpenAI Codex assisted with the
 mathematical work, Lean and packaging. The software is distributed under
