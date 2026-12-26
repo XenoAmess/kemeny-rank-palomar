@@ -23,9 +23,9 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    All short maxima, the rank-four minimum for every feasible size,
-    attainment and uniqueness up to graph isomorphism. The terminal
-    targets use the original first-hit functional and simple graphs.
+    Sharp optimization on the four competing cores, their symmetry
+    classes, exclusion of every other core and the final comparison
+    including ties, endpoint and rounding data.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -49,6 +49,94 @@ review:
 alignment:
   namespace: Kemeny
   statements:
+    - source: "K08 (Switch)"
+      lean: Kemeny.Switch.localF_bounds
+      module: Solution
+      status: proved
+    - source: "K08 (Switch)"
+      lean: Kemeny.Switch.lossF_sharp
+      module: Solution
+      status: proved
+    - source: "K08 (Switch)"
+      lean: Kemeny.Switch.boundary_gaps
+      module: Solution
+      status: proved
+    - source: "K08 (Switch)"
+      lean: Kemeny.Switch.maximizers
+      module: Solution
+      status: proved
+    - source: "K08 (Switch)"
+      lean: Kemeny.Switch.tie_iff
+      module: Solution
+      status: proved
+    - source: "K08 (Switch)"
+      lean: Kemeny.Switch.all_ties
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.floor_ceil_min
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.fork_tie
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.B_min
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.fork_min
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.fork_feasible
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.fork_attains
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.fork_two_sums
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.tree_min
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.tree_attains
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.path_min
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.path_attains
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.star_min
+      module: Solution
+      status: proved
+    - source: "K07 (Rounding)"
+      lean: Kemeny.Rounding.star_attains
+      module: Solution
+      status: proved
+    - source: "K07 (Caps)"
+      lean: Kemeny.Bounds.stationary_faces
+      module: Solution
+      status: proved
+    - source: "K08 (Caps)"
+      lean: Kemeny.Bounds.discard106
+      module: Solution
+      status: proved
+    - source: "K08 (Caps)"
+      lean: Kemeny.Bounds.discardE
+      module: Solution
+      status: proved
     - source: "K02 (FirstHit)"
       lean: Kemeny.FirstHit.Expansion.act_const
       module: Solution
@@ -85,131 +173,183 @@ alignment:
       lean: Kemeny.Strand.back_invol
       module: Solution
       status: proved
-    - source: "K06 (DartPerm)"
-      lean: Kemeny.DartPerm.half
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.signed
       module: Solution
       status: proved
-    - source: "K06 (DartPerm)"
-      lean: Kemeny.DartPerm.lift_perm
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.data
       module: Solution
       status: proved
-    - source: "K06 (DartPerm)"
-      lean: Kemeny.DartPerm.identifies
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.action_shift
       module: Solution
       status: proved
-    - source: "K06 (SmallIso)"
-      lean: Kemeny.Short.max_cert
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.energy_shift
       module: Solution
       status: proved
-    - source: "K10 (SmallIso)"
-      lean: Kemeny.Short.min_cert
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.local_cost
       module: Solution
       status: proved
-    - source: "K10 (SmallIso)"
-      lean: Kemeny.Short.tail_label
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.centered
       module: Solution
       status: proved
-    - source: "K06 (SmallIso)"
-      lean: Kemeny.Short.orbital
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.expansion
       module: Solution
       status: proved
-    - source: "K06 (SmallIso)"
-      lean: Kemeny.Short.max_info
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.penalty
       module: Solution
       status: proved
-    - source: "K10 (SmallIso)"
-      lean: Kemeny.Short.min_info
+    - source: "K07 (FaceTheory)"
+      lean: Kemeny.Face.inactive_minima
       module: Solution
       status: proved
-    - source: "K06 (ShortMax)"
-      lean: Kemeny.Short.lookup
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.breakS
       module: Solution
       status: proved
-    - source: "K06 (ShortMax)"
-      lean: Kemeny.Short.max_bound
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.evalS
       module: Solution
       status: proved
-    - source: "K06 (ShortMax)"
-      lean: Kemeny.Short.max_attained
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.legalS
       module: Solution
       status: proved
-    - source: "K06 (ShortMax)"
-      lean: Kemeny.Short.max_class
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.breakP
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.sum_b
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.evalP
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.enough
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.legalP
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.ray_ok
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.breakF
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.ray_list
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.evalF
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.ray_real
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.legalF
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.ray_score
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.breakT
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.extreme
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.evalT
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.from_rays
+    - source: "K07 (FourForms)"
+      lean: Kemeny.FourOpt.legalT
       module: Solution
       status: proved
-    - source: "K10 (RowRay)"
-      lean: Kemeny.Short.by_marks
+    - source: "K07 (FourOpt)"
+      lean: Kemeny.FourOpt.boundS
       module: Solution
       status: proved
-    - source: "K10 (ShortMin)"
-      lean: Kemeny.Short.min_bound
+    - source: "K07 (FourOpt)"
+      lean: Kemeny.FourOpt.attainS
       module: Solution
       status: proved
-    - source: "K10 (ShortMin)"
-      lean: Kemeny.Short.min_attained
+    - source: "K07 (FourOpt)"
+      lean: Kemeny.FourOpt.boundP
       module: Solution
       status: proved
-    - source: "K10 (ShortMin)"
-      lean: Kemeny.Short.min_class
+    - source: "K07 (FourOpt)"
+      lean: Kemeny.FourOpt.attainP
       module: Solution
       status: proved
-    - source: "K10 (ShortMin)"
-      lean: Kemeny.Short.tail_bound
+    - source: "K07 (FourOpt)"
+      lean: Kemeny.FourOpt.boundF
       module: Solution
       status: proved
-    - source: "K10 (ShortMin)"
-      lean: Kemeny.Short.tail_attained
+    - source: "K07 (FourOpt)"
+      lean: Kemeny.FourOpt.attainF
       module: Solution
       status: proved
-    - source: "K10 (ShortMin)"
-      lean: Kemeny.Short.tail_class
+    - source: "K07 (FourOpt)"
+      lean: Kemeny.FourOpt.boundT
       module: Solution
       status: proved
-    - source: "K06 (Sharp4)"
-      lean: Kemeny.Short.transfer
+    - source: "K07 (FourOpt)"
+      lean: Kemeny.FourOpt.attainT
       module: Solution
       status: proved
-    - source: "K06 (Sharp4)"
-      lean: Kemeny.Short.maximum
+    - source: "K08 (FourRivals)"
+      lean: Kemeny.FourOpt.ceilings
       module: Solution
       status: proved
-    - source: "K10 (Sharp4)"
-      lean: Kemeny.Short.minimum
+    - source: "K08 (FourRivals)"
+      lean: Kemeny.FourOpt.exclude
       module: Solution
       status: proved
-    - source: "K10 (Sharp4)"
-      lean: Kemeny.Short.minimum_tail
+    - source: "K08 (FourRivals)"
+      lean: Kemeny.FourOpt.differences
+      module: Solution
+      status: proved
+    - source: "K08 (FourRivals)"
+      lean: Kemeny.FourOpt.reversal_table
+      module: Solution
+      status: proved
+    - source: "K08 (FourRivals)"
+      lean: Kemeny.FourOpt.windows
+      module: Solution
+      status: proved
+    - source: "K07 (FourPerm)"
+      lean: Kemeny.FourOpt.normalizeS
+      module: Solution
+      status: proved
+    - source: "K07 (FourPerm)"
+      lean: Kemeny.FourOpt.normalizeP
+      module: Solution
+      status: proved
+    - source: "K07 (FourPerm)"
+      lean: Kemeny.FourOpt.normalizeF
+      module: Solution
+      status: proved
+    - source: "K07 (FourPerm)"
+      lean: Kemeny.FourOpt.normalizeT
+      module: Solution
+      status: proved
+    - source: "K07 (FourClass)"
+      lean: Kemeny.FourOpt.through
+      module: Solution
+      status: proved
+    - source: "K07 (FourClass)"
+      lean: Kemeny.FourOpt.classS
+      module: Solution
+      status: proved
+    - source: "K07 (FourClass)"
+      lean: Kemeny.FourOpt.classP
+      module: Solution
+      status: proved
+    - source: "K07 (FourClass)"
+      lean: Kemeny.FourOpt.classF
+      module: Solution
+      status: proved
+    - source: "K07 (FourClass)"
+      lean: Kemeny.FourOpt.classT
+      module: Solution
+      status: proved
+    - source: "K07 (FourClass)"
+      lean: Kemeny.FourOpt.largest
+      module: Solution
+      status: proved
+    - source: "K07 (FourClass)"
+      lean: Kemeny.FourOpt.distinguish
       module: Solution
       status: proved

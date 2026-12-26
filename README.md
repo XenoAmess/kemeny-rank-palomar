@@ -11,10 +11,11 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-All short-table ties are checked with length-preserving dart maps.
-The minimum is certified for all sizes by a finite initial table and an
-explicit polynomial from 18 edges. The quantifiers for sharp bounds and
-uniqueness range over simple graphs of the prescribed size and rank.
+For each surviving matrix the targets include the translated quadratic
+identity, the cost of deviating from inactive baselines, the exact
+residual polynomial, attainable integer bounds and equality orbits.
+They also include all candidate switches, the 525 and 526 exceptions
+and exclusion of every other row.
 
 No registry acceptance is claimed. OpenAI Codex assisted with the
 mathematical work, Lean and packaging. The software is distributed under

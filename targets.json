@@ -1,4 +1,92 @@
 {
+  "Kemeny.Switch.localF_bounds": [
+    "K08",
+    "Switch"
+  ],
+  "Kemeny.Switch.lossF_sharp": [
+    "K08",
+    "Switch"
+  ],
+  "Kemeny.Switch.boundary_gaps": [
+    "K08",
+    "Switch"
+  ],
+  "Kemeny.Switch.maximizers": [
+    "K08",
+    "Switch"
+  ],
+  "Kemeny.Switch.tie_iff": [
+    "K08",
+    "Switch"
+  ],
+  "Kemeny.Switch.all_ties": [
+    "K08",
+    "Switch"
+  ],
+  "Kemeny.Rounding.floor_ceil_min": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.fork_tie": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.B_min": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.fork_min": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.fork_feasible": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.fork_attains": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.fork_two_sums": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.tree_min": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.tree_attains": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.path_min": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.path_attains": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.star_min": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Rounding.star_attains": [
+    "K07",
+    "Rounding"
+  ],
+  "Kemeny.Bounds.stationary_faces": [
+    "K07",
+    "Caps"
+  ],
+  "Kemeny.Bounds.discard106": [
+    "K08",
+    "Caps"
+  ],
+  "Kemeny.Bounds.discardE": [
+    "K08",
+    "Caps"
+  ],
   "Kemeny.FirstHit.Expansion.act_const": [
     "K02",
     "FirstHit"
@@ -35,132 +123,184 @@
     "K01",
     "Compress"
   ],
-  "Kemeny.DartPerm.half": [
-    "K06",
-    "DartPerm"
+  "Kemeny.Face.signed": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.DartPerm.lift_perm": [
-    "K06",
-    "DartPerm"
+  "Kemeny.Face.data": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.DartPerm.identifies": [
-    "K06",
-    "DartPerm"
+  "Kemeny.Face.action_shift": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.Short.max_cert": [
-    "K06",
-    "SmallIso"
+  "Kemeny.Face.energy_shift": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.Short.min_cert": [
-    "K10",
-    "SmallIso"
+  "Kemeny.Face.local_cost": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.Short.tail_label": [
-    "K10",
-    "SmallIso"
+  "Kemeny.Face.centered": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.Short.orbital": [
-    "K06",
-    "SmallIso"
+  "Kemeny.Face.expansion": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.Short.max_info": [
-    "K06",
-    "SmallIso"
+  "Kemeny.Face.penalty": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.Short.min_info": [
-    "K10",
-    "SmallIso"
+  "Kemeny.Face.inactive_minima": [
+    "K07",
+    "FaceTheory"
   ],
-  "Kemeny.Short.lookup": [
-    "K06",
-    "ShortMax"
+  "Kemeny.FourOpt.breakS": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.max_bound": [
-    "K06",
-    "ShortMax"
+  "Kemeny.FourOpt.evalS": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.max_attained": [
-    "K06",
-    "ShortMax"
+  "Kemeny.FourOpt.legalS": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.max_class": [
-    "K06",
-    "ShortMax"
+  "Kemeny.FourOpt.breakP": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.sum_b": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.evalP": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.enough": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.legalP": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.ray_ok": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.breakF": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.ray_list": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.evalF": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.ray_real": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.legalF": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.ray_score": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.breakT": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.extreme": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.evalT": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.from_rays": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.legalT": [
+    "K07",
+    "FourForms"
   ],
-  "Kemeny.Short.by_marks": [
-    "K10",
-    "RowRay"
+  "Kemeny.FourOpt.boundS": [
+    "K07",
+    "FourOpt"
   ],
-  "Kemeny.Short.min_bound": [
-    "K10",
-    "ShortMin"
+  "Kemeny.FourOpt.attainS": [
+    "K07",
+    "FourOpt"
   ],
-  "Kemeny.Short.min_attained": [
-    "K10",
-    "ShortMin"
+  "Kemeny.FourOpt.boundP": [
+    "K07",
+    "FourOpt"
   ],
-  "Kemeny.Short.min_class": [
-    "K10",
-    "ShortMin"
+  "Kemeny.FourOpt.attainP": [
+    "K07",
+    "FourOpt"
   ],
-  "Kemeny.Short.tail_bound": [
-    "K10",
-    "ShortMin"
+  "Kemeny.FourOpt.boundF": [
+    "K07",
+    "FourOpt"
   ],
-  "Kemeny.Short.tail_attained": [
-    "K10",
-    "ShortMin"
+  "Kemeny.FourOpt.attainF": [
+    "K07",
+    "FourOpt"
   ],
-  "Kemeny.Short.tail_class": [
-    "K10",
-    "ShortMin"
+  "Kemeny.FourOpt.boundT": [
+    "K07",
+    "FourOpt"
   ],
-  "Kemeny.Short.transfer": [
-    "K06",
-    "Sharp4"
+  "Kemeny.FourOpt.attainT": [
+    "K07",
+    "FourOpt"
   ],
-  "Kemeny.Short.maximum": [
-    "K06",
-    "Sharp4"
+  "Kemeny.FourOpt.ceilings": [
+    "K08",
+    "FourRivals"
   ],
-  "Kemeny.Short.minimum": [
-    "K10",
-    "Sharp4"
+  "Kemeny.FourOpt.exclude": [
+    "K08",
+    "FourRivals"
   ],
-  "Kemeny.Short.minimum_tail": [
-    "K10",
-    "Sharp4"
+  "Kemeny.FourOpt.differences": [
+    "K08",
+    "FourRivals"
+  ],
+  "Kemeny.FourOpt.reversal_table": [
+    "K08",
+    "FourRivals"
+  ],
+  "Kemeny.FourOpt.windows": [
+    "K08",
+    "FourRivals"
+  ],
+  "Kemeny.FourOpt.normalizeS": [
+    "K07",
+    "FourPerm"
+  ],
+  "Kemeny.FourOpt.normalizeP": [
+    "K07",
+    "FourPerm"
+  ],
+  "Kemeny.FourOpt.normalizeF": [
+    "K07",
+    "FourPerm"
+  ],
+  "Kemeny.FourOpt.normalizeT": [
+    "K07",
+    "FourPerm"
+  ],
+  "Kemeny.FourOpt.through": [
+    "K07",
+    "FourClass"
+  ],
+  "Kemeny.FourOpt.classS": [
+    "K07",
+    "FourClass"
+  ],
+  "Kemeny.FourOpt.classP": [
+    "K07",
+    "FourClass"
+  ],
+  "Kemeny.FourOpt.classF": [
+    "K07",
+    "FourClass"
+  ],
+  "Kemeny.FourOpt.classT": [
+    "K07",
+    "FourClass"
+  ],
+  "Kemeny.FourOpt.largest": [
+    "K07",
+    "FourClass"
+  ],
+  "Kemeny.FourOpt.distinguish": [
+    "K07",
+    "FourClass"
   ]
 }
