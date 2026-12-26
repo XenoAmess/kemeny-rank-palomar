@@ -11,11 +11,10 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-For each surviving matrix the targets include the translated quadratic
-identity, the cost of deviating from inactive baselines, the exact
-residual polynomial, attainable integer bounds and equality orbits.
-They also include all candidate switches, the 525 and 526 exceptions
-and exclusion of every other row.
+The comparison starts from the nonbacktracking hitting-time functional
+on a finite simple graph. Every maximizing class receives a unique label,
+every selected label is realized, and equality of labels is equivalent to
+graph isomorphism. The class count includes both kinds of ties.
 
 No registry acceptance is claimed. OpenAI Codex assisted with the
 mathematical work, Lean and packaging. The software is distributed under
