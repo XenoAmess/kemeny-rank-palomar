@@ -2398,7 +2398,7 @@ def stretch (E : Expansion (Dart ι)) (hb : ∀ i, 0 < b i) (hl : admissible b m
     Expansion (Dart ι) where
   P := E.P
   x d := (l d.1).toNat
-  pos d := Int.toNat_pos.mpr ((hb d.1).trans_le (hl.2 d.1))
+  pos d := Int.pos_iff_toNat_pos.mp ((hb d.1).trans_le (hl.2 d.1))
   nonneg := E.nonneg
   row := E.row
   col := E.col
