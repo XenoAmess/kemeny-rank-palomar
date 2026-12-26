@@ -23,9 +23,8 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    At least 111 pairwise nonisomorphic cores of cycle rank four.
-    The proof checks each row by a return-walk invariant, realizes
-    valid codes and verifies the vertex-count distribution.
+    Exhaustion and uniqueness for all rank-four cores, including loops
+    and parallel edges, via degree profiles and checked relabelings or cuts.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -49,6 +48,42 @@ review:
 alignment:
   namespace: Kemeny
   statements:
+    - source: "K06 (RowOrder)"
+      lean: Kemeny.Census.ordered
+      module: Solution
+      status: proved
+    - source: "K06 (RowOrder)"
+      lean: Kemeny.Census.allowed
+      module: Solution
+      status: proved
+    - source: "K06 (RowGrowth)"
+      lean: Kemeny.Census.grid_cons
+      module: Solution
+      status: proved
+    - source: "K06 (RowGrowth)"
+      lean: Kemeny.Census.undo
+      module: Solution
+      status: proved
+    - source: "K06 (RowGrowth)"
+      lean: Kemeny.Census.generate
+      module: Solution
+      status: proved
+    - source: "K06 (Degrees4)"
+      lean: Kemeny.Census.split_mem
+      module: Solution
+      status: proved
+    - source: "K06 (Degrees4)"
+      lean: Kemeny.Census.profiles_mem
+      module: Solution
+      status: proved
+    - source: "K06 (Degrees4)"
+      lean: Kemeny.Census.classified
+      module: Solution
+      status: proved
+    - source: "K06 (Degrees4)"
+      lean: Kemeny.Census.list_profiles
+      module: Solution
+      status: proved
     - source: "K02 (FirstHit)"
       lean: Kemeny.FirstHit.Expansion.act_const
       module: Solution
@@ -69,20 +104,28 @@ alignment:
       lean: Kemeny.DartGraph.fundamental_exists
       module: Solution
       status: proved
-    - source: "K06 (ReturnCode)"
-      lean: Kemeny.ReturnCode.preserves
+    - source: "K06 (GraphMatrix)"
+      lean: Kemeny.Census.mult_symm
       module: Solution
       status: proved
-    - source: "K06 (ReturnCode)"
-      lean: Kemeny.ReturnCode.invariant
+    - source: "K06 (GraphMatrix)"
+      lean: Kemeny.Census.loops
       module: Solution
       status: proved
-    - source: "K06 (ReturnCode)"
-      lean: Kemeny.ReturnCode.count_eq
+    - source: "K06 (GraphMatrix)"
+      lean: Kemeny.Census.pos_of_dart
       module: Solution
       status: proved
-    - source: "K06 (ReturnCode)"
-      lean: Kemeny.ReturnCode.score_eq
+    - source: "K06 (GraphMatrix)"
+      lean: Kemeny.Census.mass
+      module: Solution
+      status: proved
+    - source: "K06 (GraphMatrix)"
+      lean: Kemeny.Census.degrees_sum
+      module: Solution
+      status: proved
+    - source: "K06 (GraphMatrix)"
+      lean: Kemeny.Census.generated
       module: Solution
       status: proved
     - source: "K06 (CheckedRows)"
@@ -93,47 +136,59 @@ alignment:
       lean: Kemeny.Four.checked
       module: Solution
       status: proved
-    - source: "K06 (ReturnTable)"
-      lean: Kemeny.ReturnCode.all_keys
+    - source: "K06 (Seals)"
+      lean: Kemeny.Census.scan_sound
       module: Solution
       status: proved
-    - source: "K06 (DistinctRows)"
-      lean: Kemeny.ReturnCode.distinct
+    - source: "K06 (AllProfiles)"
+      lean: Kemeny.Census.all_profiles
       module: Solution
       status: proved
-    - source: "K06 (DistinctRows)"
-      lean: Kemeny.ReturnCode.separate
+    - source: "K06 (FiberMatch)"
+      lean: Kemeny.Census.fiber_size
       module: Solution
       status: proved
-    - source: "K06 (DistinctRows)"
-      lean: Kemeny.ReturnCode.distribution
+    - source: "K06 (FiberMatch)"
+      lean: Kemeny.Census.matching
       module: Solution
       status: proved
-    - source: "K06 (RowCode)"
-      lean: Kemeny.ReturnCode.sizes_of_iso
+    - source: "K06 (FiberMatch)"
+      lean: Kemeny.Census.aligned
       module: Solution
       status: proved
-    - source: "K06 (RowCode)"
-      lean: Kemeny.ReturnCode.vertex_image
+    - source: "K06 (GridIso)"
+      lean: Kemeny.Census.entry_at
       module: Solution
       status: proved
-    - source: "K06 (RowCode)"
-      lean: Kemeny.ReturnCode.profile_sizes
+    - source: "K06 (GridIso)"
+      lean: Kemeny.Census.marked
       module: Solution
       status: proved
-    - source: "K06 (RowCode)"
-      lean: Kemeny.ReturnCode.vertices_eq
+    - source: "K06 (GridIso)"
+      lean: Kemeny.Census.of_grid
       module: Solution
       status: proved
-    - source: "K06 (RowCode)"
-      lean: Kemeny.ReturnCode.toCode
+    - source: "K06 (GridIso)"
+      lean: Kemeny.Census.counts
       module: Solution
       status: proved
-    - source: "K06 (RowCode)"
-      lean: Kemeny.ReturnCode.represents_unique
+    - source: "K06 (Exhaust)"
+      lean: Kemeny.Census.no_cut
       module: Solution
       status: proved
-    - source: "K06 (RowCode)"
-      lean: Kemeny.ReturnCode.family
+    - source: "K06 (Exhaust)"
+      lean: Kemeny.Census.cover
+      module: Solution
+      status: proved
+    - source: "K06 (Exhaust)"
+      lean: Kemeny.Census.exactly_one
+      module: Solution
+      status: proved
+    - source: "K06 (Exhaust)"
+      lean: Kemeny.Census.same_model
+      module: Solution
+      status: proved
+    - source: "K06 (Exhaust)"
+      lean: Kemeny.Census.census
       module: Solution
       status: proved

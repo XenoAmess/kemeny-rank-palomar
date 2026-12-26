@@ -11,10 +11,10 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-The proof realizes 111 distinct rank-four core classes. It sums the
-squares of one-step plus four-step ordinary return counts over dart
-tails. This separates the listed rows without an isomorphism search.
-Exhaustion of all core classes is a separate upper-bound problem.
+The proof enumerates adjacency matrices modulo reorderings justified
+by earlier rows. Every generated matrix has a separating cut or a
+relabeling onto a listed core. Equality of multiplicities lifts to a dart
+isomorphism. The final theorem states the exact transversal property.
 
 No registry acceptance is claimed. OpenAI Codex assisted with the
 mathematical work, Lean and packaging. The software is distributed under

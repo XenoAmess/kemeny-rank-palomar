@@ -1,5 +1,10 @@
 module
 
+public import Mathlib.Data.List.Permutation
+public import Mathlib.Data.Finset.Max
+public import Mathlib.Data.List.Lex
+public import Mathlib.Data.List.Sort
+public import Mathlib.Algebra.BigOperators.Ring.Finset
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Algebra.BigOperators.Field
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -9,7 +14,6 @@ public import Mathlib.Tactic.Ring
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Finset.Max
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Algebra.Order.Archimedean.Defs
 public import Mathlib.Algebra.Order.BigOperators.Ring.Finset
@@ -20,107 +24,238 @@ public import Mathlib.Data.Rat.BigOperators
 
 @[expose] public section
 
-noncomputable section BoundsSource
-/- Scaled integer checks on the matrices supplied by the finite computation.
-   The matrix identification and graph enumeration are separate obligations. -/
-namespace Kemeny.Bounds
+noncomputable section RowOrderSource
+namespace Kemeny.Census
+variable {V : Type}
+abbrev Color := ℕ × List ℕ
+abbrev Matrix := List (List ℕ)
+def Ordered (c : V → Color) (f : V → ℕ) (l : List V) :=
+  ∀ (p : List V) (a b : V) (s : List V), l = p ++ a::b::s → c a = c b → f b ≤ f a
 
-structure Row where
-  tag : Nat
-  b : List Nat
-  h : List (List Nat)
-  denom : Nat
-  p : List Nat
-  c : Nat
-  t : Nat
+theorem ordered (c : V → Color) (f : V → ℕ) (l : List V) :
+    ∃ w, List.Perm w l ∧ w.map c = l.map c ∧ Ordered c f w := by
+  classical
+  let S := l.permutations.toFinset.filter (fun t => t.map c = l.map c)
+  have spec (t) : t ∈ S ↔ List.Perm t l ∧ t.map c = l.map c := by
+    simp only [S,Finset.mem_filter,List.mem_toFinset,List.mem_permutations]
+  obtain ⟨w,hw,hm⟩ := Finset.exists_max_image S (List.map f)
+    ⟨l,(spec _).mpr ⟨List.Perm.refl _,rfl⟩⟩
+  obtain ⟨hp,he⟩ := (spec _).mp hw
+  refine ⟨w,hp,he,?_⟩
+  intro p a b s eq hc
+  subst w
+  have h := hm (p ++ b::a::s) ((spec _).mpr ⟨
+    ((List.Perm.swap a b s).append_left p).trans hp,by
+      rw [← he];simp only [List.map_append,List.map_cons,hc]⟩)
+  by_contra! hn
+  simp only [List.map_append,List.map_cons] at h
+  exact not_lt_of_ge h (List.Lex.append_left (· < ·) (.rel hn) _)
 
-def dot (x y : List Nat) : Nat := (List.zipWith (· * ·) x y).sum
+def update (c : Color) (x : ℕ) : Color := (c.1-x,x::c.2)
+def prev (c : Color) : Color := (c.1 + c.2.headD 0,c.2.tail)
+def value (c : Color) := c.2.headD 0
 
-/-- c and t have denominator D = denom * p.sum.
-    Each tag encodes the concatenated edge pairs with a leading 1. -/
-def top (tag c t D : Nat) : Bool :=
-  if tag == 1000112132234354455 then 12*c == 79*D && 6*t == 107*D
-  else if tag == 10001121422333444 then 81*c == 533*D && 6*t == 97*D
-  else if tag == 1000112122334354455 then 81*c == 533*D && 3*t == 56*D
-  else if tag == 100021113222333 then 2*c == 13*D && t == 12*D
-  else if tag == 10004111422243334 then 2*c == 13*D && t == 14*D
-  else 2*c <= 13*D && 32*c <= 179*D + 2*t
+def compatibleNext (c : Color) (ds : List Color) (x : ℕ) (ys : List ℕ) : Bool :=
+  match ds, ys with
+  | d::_,y::_ => c != d || y ≤ x
+  | _,_ => true
 
-/-- At 18 the minimum triple, expressed as value, slope and leading
-    coefficient, is (17038/15, 512/5, 2). -/
-def bottom (tag i den a v slope : Nat) : Bool :=
-  if tag == 1010102122334354545 && i == 4 then
-    15*v == 17038*den && 5*slope == 512*den && a == 2*den
-  else
-    15*v > 17038*den && 5*slope >= 512*den && a >= 2*den
+def options : List Color → ℕ → List (ℕ × List ℕ × List Color)
+  | [], d => if d % 2 == 0 then [(d,[],[])] else []
+  | a::t, d => (List.range (min a.1 d + 1)).flatMap fun x =>
+    ((options t (d-x)).filter (fun o => compatibleNext a t x o.2.1)).map fun o =>
+      (o.1,x::o.2.1,update a x::o.2.2)
 
-def check (r : Row) : Bool :=
-  let n := r.b.length
-  let den := r.denom
-  let D := den*r.p.sum
-  let d := 18-r.b.sum
-  let hp := r.h.map (fun row => dot row r.p)
-  let hb := r.h.map (fun row => dot row r.b)
-  let bb := dot hb r.b
-  D > 0 && r.b.sum <= 18 && r.p.length == n && r.h.length == n &&
-    r.h.all (fun row => row.length == n) &&
-    hp.all (fun v => v <= r.c) && dot hp r.p == r.c*r.p.sum &&
-    r.t + 2*dot hp r.b == 2*r.c*r.b.sum && top r.tag r.c r.t D &&
-    (List.range n).all fun i =>
-      let a := (r.h[i]?.getD [])[i]?.getD 0
-      let u := hb[i]?.getD 0
-      bottom r.tag i den a (bb+2*d*u+d*d*a) (2*(u+d*a))
+theorem allowed (l : List V) (c : V → Color) (f : V → ℕ) (loop : ℕ)
+    (he : loop % 2 = 0) (hc : ∀ v ∈ l, f v ≤ (c v).1) (hs : Ordered c f l) :
+    (loop,l.map f,l.map (fun v => update (c v) (f v))) ∈
+      options (l.map c) (loop+(l.map f).sum) := by
+  induction l with
+  | nil => simp [options,he]
+  | cons a l ih =>
+    have ht : Ordered c f l := fun p u v s h => hs (a::p) u v s (by simp [h])
+    have h0 := ih (fun v h => hc v (List.mem_cons_of_mem _ h)) ht
+    simp only [List.map_cons,List.sum_cons,options,List.mem_flatMap]
+    refine ⟨f a,List.mem_range.mpr (Nat.lt_succ_of_le (le_min
+      (hc _ List.mem_cons_self) (by omega))),?_⟩
+    rw [show loop+(f a+(l.map f).sum)-f a=loop+(l.map f).sum by omega]
+    refine List.mem_map.mpr ⟨_,List.mem_filter.mpr ⟨h0,?_⟩,rfl⟩
+    cases l with
+    | nil => rfl
+    | cons b t =>
+      simp only [List.map_cons,compatibleNext,Bool.or_eq_true,bne_iff_ne,decide_eq_true_eq]
+      exact or_iff_not_imp_left.mpr fun h => hs [] a b t rfl (not_not.mp h)
 
-end Kemeny.Bounds
-end BoundsSource
+end Kemeny.Census
+end RowOrderSource
 
-noncomputable section InverseSource
-namespace Kemeny.Bounds
+noncomputable section RowGrowthSource
+namespace Kemeny.Census
+variable {V : Type}
 
-/-- M = scale F + shift J is nonnegative.  Consecutive positions
-    2i, 2i+1 are opposite darts, recorded by their tails. -/
-structure Witness where
-  tails : List Nat
-  scale : Nat
-  shift : Nat
-  M : List (List Nat)
+def grid (M : V → V → ℕ) (l : List V) := l.map fun v => l.map (M v)
 
-def entry (m : List (List Nat)) (i j : Nat) := (m[i]?.getD [])[j]?.getD 0
+def extend (d : ℕ) (xs : List ℕ) (m : Matrix) : Matrix :=
+  (d::xs) :: List.zipWith List.cons xs m
 
-def rev (i : Nat) := if i % 2 == 0 then i+1 else i-1
+def grow : ℕ → List Color → List Matrix
+  | 0, [] => [[]]
+  | n+1, a::ds => (options ds a.1).flatMap fun p =>
+    (grow n p.2.2).map (extend p.1 p.2.1)
+  | _,_ => []
 
-def checkMatrix (r : Row) (w : Witness) : Bool :=
-  let q := w.tails.length
-  let D := w.scale
-  let ids := List.range q
-  let es := List.range r.b.length
-  let v := fun i => w.tails[i]?.getD 0
-  let f := entry w.M
-  let pair := fun i j => f (2*i) (2*j) + f (2*i) (2*j+1) +
-    f (2*i+1) (2*j) + f (2*i+1) (2*j+1)
-  let diag := fun i => f (2*i) (2*i) + f (2*i+1) (2*i+1)
-  D > 0 && q == 2*r.b.length && q > 0 &&
-    w.M.length == q && w.M.all (fun a => a.length == q) &&
-    w.tails.foldl (fun acc digit => 10*acc+digit) 1 == r.tag &&
-    w.tails.all (· < 10) &&
-    ids.all (fun i =>
-      let succ := ids.filter fun j => v j == v (rev i) && j != rev i
-      let n := succ.length
-      n >= 2 && ids.all fun j =>
-        q*n*f i j + n*D ==
-          q*(succ.map (fun k => f k j)).sum + (if i == j then q*n*D else 0)) &&
-    ids.all (fun j => (ids.map fun i => f i j).sum == D+q*w.shift) &&
-    es.all fun i =>
-      let a := v (2*i)
-      let b := v (2*i+1)
-      let repeated := (List.range i).any fun j => v (2*j) == a && v (2*j+1) == b
-      a <= b && (r.b[i]?.getD 0) == (if a == b then 3 else if repeated then 2 else 1) &&
-        es.all fun j =>
-          2*D*entry r.h i j + r.denom*(pair i j + pair j i) ==
-          2*r.denom*(diag i + diag j + (if i == j then D else 0))
+theorem grid_cons {M : V → V → ℕ} (hs : ∀ x y, M x y = M y x) (a : V) (l : List V) :
+    grid M (a::l) = extend (M a a) (l.map (M a)) (grid M l) := by
+  have aux (t : List V) : t.map (fun v => M v a :: l.map (M v)) =
+      List.zipWith List.cons (t.map (M a)) (t.map (fun v => l.map (M v))) := by
+    induction t with
+    | nil => rfl
+    | cons v t ih => simp only [List.map_cons,List.zipWith_cons_cons,hs v a,ih]
+  simp only [grid,List.map_cons,extend,aux,List.zipWith_cons_cons]
 
-end Kemeny.Bounds
-end InverseSource
+theorem undo {c : V → Color} {f : V → ℕ} {u w : List V}
+    (hw : w.Perm u) (hf : ∀ v ∈ u, f v ≤ (c v).1)
+    (he : w.map (fun v => update (c v) (f v)) = u.map (fun v => update (c v) (f v))) :
+    w.map c = u.map c ∧ w.map f = u.map f := by
+  have back (l : List V) (hl : l.Perm u) :
+      (l.map (fun v => update (c v) (f v))).map prev = l.map c := by
+    rw [List.map_map]
+    apply List.map_congr_left
+    intro v hv
+    simp [prev,update,Nat.sub_add_cancel (hf v (hl.mem_iff.mp hv))]
+  constructor
+  · rw [← back w hw,he,back u (List.Perm.refl _)]
+  · simpa [List.map_map,Function.comp_def,value,update] using congrArg (List.map value) he
+
+theorem generate {M : V → V → ℕ} (hs : ∀ x y, M x y = M y x)
+    (he : ∀ x, M x x % 2 = 0) (n : ℕ) (l : List V) (c : V → Color)
+    (hl : l.length = n) (hc : ∀ x ∈ l, (c x).1 = (l.map (M x)).sum) :
+    ∃ w, w.Perm l ∧ w.map c = l.map c ∧ grid M w ∈ grow n (l.map c) := by
+  induction n generalizing l c with
+  | zero =>
+    simp only [List.length_eq_zero_iff] at hl
+    subst l
+    exact ⟨[],.nil,rfl,List.mem_cons_self⟩
+  | succ n ih =>
+    cases l with
+    | nil => simp at hl
+    | cons a t =>
+      obtain ⟨u,hu,eu,ou⟩ := ordered c (M a) t
+      have hcu (x) (hx : x ∈ a::u) : (c x).1 = M a x + (u.map (M x)).sum := by
+        rw [hc x (((hu.cons a).mem_iff).mp hx),List.map_cons,List.sum_cons,hs x a,
+            (hu.map (M x)).sum_eq]
+      have bound (x) (hx : x ∈ u) : M a x ≤ (c x).1 := by
+        rw [hcu x (List.mem_cons_of_mem _ hx)]
+        omega
+      let d := fun v => update (c v) (M a v)
+      have hcd (x) (hx : x ∈ u) : (d x).1 = (u.map (M x)).sum := by
+        simp [d,update,hcu x (List.mem_cons_of_mem _ hx)]
+      obtain ⟨w,hw,ew,gw⟩ := ih u d (by rw [hu.length_eq];simpa using hl) hcd
+      obtain ⟨ec,ef⟩ := undo hw bound ew
+      refine ⟨a::w,(hw.trans hu).cons _,by simp [ec,eu],?_⟩
+      rw [grid_cons hs,ef,List.map_cons,grow,← eu,hcu a List.mem_cons_self]
+      exact List.mem_flatMap.mpr ⟨_,allowed u c (M a) (M a a) (he a) bound ou,
+        List.mem_map.mpr ⟨_,gw,rfl⟩⟩
+
+end Kemeny.Census
+end RowGrowthSource
+
+noncomputable section Degrees4Source
+namespace Kemeny.Census
+
+def split : ℕ → ℕ → ℕ → List (List ℕ)
+  | 0, t, _ => if t == 0 then [[]] else []
+  | n+1, t, p => ((List.range (t+1)).filter (fun a => p ≤ a+2)).flatMap fun a =>
+      (split n (t-a) (a+2)).map (List.cons (a+2))
+
+def profiles := (List.range 6).flatMap fun i => split (i+1) 6 3
+
+def arrays (d : List ℕ) := grow d.length (d.map (fun k => (k,[])))
+
+theorem split_mem (l : List ℕ) {t p : ℕ} (hp : 3 ≤ p)
+    (hl : ∀ x ∈ l, p ≤ x) (hs : l.Pairwise (· ≤ ·)) (ht : l.sum = t + 2*l.length) :
+    l ∈ split l.length t p := by
+  induction l generalizing t p with
+  | nil =>
+    simp at ht
+    subst t
+    simp [split]
+  | cons a l ih =>
+    have h := hl a List.mem_cons_self
+    have he : 2*l.length ≤ l.sum := by
+      have aux : ∀ xs : List ℕ, (∀ x ∈ xs, p ≤ x) → 2*xs.length ≤ xs.sum := by
+        intro xs
+        induction xs with
+        | nil => simp
+        | cons x xs i =>
+          intro e
+          have := e x List.mem_cons_self
+          have := i (fun w hw => e w (List.mem_cons_of_mem _ hw))
+          simp only [List.sum_cons,List.length_cons]
+          omega
+      exact aux _ fun x hx => hl x (List.mem_cons_of_mem _ hx)
+    simp only [List.sum_cons,List.length_cons] at ht
+    rw [List.length_cons,split]
+    refine List.mem_flatMap.mpr ⟨a-2,List.mem_filter.mpr
+      ⟨List.mem_range.mpr (by omega),decide_eq_true (by omega)⟩,?_⟩
+    rw [Nat.sub_add_cancel (show 2 ≤ a by omega)]
+    obtain ⟨hq,ho⟩ := List.pairwise_cons.mp hs
+    exact List.mem_map.mpr ⟨l,ih (by omega) hq ho (by omega),rfl⟩
+
+theorem profiles_mem {l : List ℕ} (hl : ∀ x ∈ l, 3 ≤ x)
+    (hs : l.Pairwise (· ≤ ·)) (ht : l.sum = 6+2*l.length) : l ∈ profiles := by
+  have h : 3*l.length ≤ l.sum := by
+    calc
+      _ = (l.map (fun _ => 3)).sum := by simp [mul_comm]
+      _ ≤ _ := by
+        have aux : ∀ xs : List ℕ, (∀ x ∈ xs, 3 ≤ x) → (xs.map (fun _ => 3)).sum ≤ xs.sum := by
+          intro xs
+          induction xs with
+          | nil => simp
+          | cons x xs ih =>
+            intro e
+            simp only [List.map_cons,List.sum_cons]
+            exact Nat.add_le_add (e _ List.mem_cons_self)
+              (ih (fun w hw => e w (List.mem_cons_of_mem _ hw)))
+        exact aux _ hl
+  have pos : 0 < l.length := by
+    cases l with
+    | nil => simp at ht
+    | cons => simp
+  refine List.mem_flatMap.mpr ⟨l.length-1,List.mem_range.mpr (by omega),?_⟩
+  rw [Nat.sub_add_cancel pos]
+  exact split_mem l le_rfl hl hs ht
+
+theorem classified {V : Type} (l : List V) (M : V → V → ℕ) (f : V → ℕ)
+    (hm : ∀ x y, M x y = M y x) (he : ∀ x, M x x % 2 = 0)
+    (hf : ∀ x ∈ l, f x = (l.map (M x)).sum) (hd : ∀ x ∈ l, 3 ≤ f x)
+    (ht : (l.map f).sum = 6+2*l.length) :
+    ∃ d ∈ profiles, ∃ w, w.Perm l ∧ grid M w ∈ arrays d := by
+  let le := fun x y => decide (f x ≤ f y)
+  let u := l.mergeSort le
+  have hu : u.Perm l := List.mergeSort_perm _ _
+  have hs : (u.map f).Pairwise (· ≤ ·) := by
+    rw [List.pairwise_map]
+    have ho := List.pairwise_mergeSort (le:=le)
+      (fun x y z h k => decide_eq_true (le_trans (of_decide_eq_true h) (of_decide_eq_true k)))
+      (fun x y => by simp [le,le_total]) l
+    simpa only [le,decide_eq_true_eq] using ho
+  have hp : u.map f ∈ profiles := by
+    apply profiles_mem _ hs
+    · rw [(hu.map f).sum_eq,ht,List.length_map,hu.length_eq]
+    intro x hx
+    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp hx
+    exact hd v (hu.mem_iff.mp hv)
+  obtain ⟨w,hw,_,gw⟩ := generate hm he u.length u (fun x => (f x,[])) rfl (fun x hx =>
+    (hf x (hu.mem_iff.mp hx)).trans (hu.map (M x)).sum_eq.symm)
+  exact ⟨u.map f,hp,w,hw.trans hu,by simpa [arrays,Function.comp_def] using gw⟩
+
+theorem list_profiles : profiles =
+    [[8],[3,7],[4,6],[5,5],[3,3,6],[3,4,5],[4,4,4],[3,3,3,5],[3,3,4,4],
+     [3,3,3,3,4],[3,3,3,3,3,3]] := by decide +kernel
+
+end Kemeny.Census
+end Degrees4Source
 
 noncomputable section EnergySource
 /-!
@@ -4319,6 +4454,184 @@ theorem covers {m : ℕ} (hr : 2 ≤ r) (hm : Fintype.card A = 2*m)
 end Kemeny.CoreCode
 end CoreCodeSource
 
+noncomputable section GraphMatrixSource
+namespace Kemeny.Census
+open CoreCode Strand DartGraph Doubling
+variable {D V : Type} [Fintype D] [DecidableEq V]
+
+def mult (G : DartGraph D V) (x y : V) :=
+  ∑ i, if G.tail i = x ∧ G.tail (G.rev i) = y then 1 else 0
+
+theorem mult_symm (G : DartGraph D V) (x y : V) : mult G x y = mult G y x := by
+  apply Fintype.sum_equiv G.rev
+  intro i
+  rw [G.invol]
+  simp only [and_comm]
+
+theorem loops {I : Type} [Fintype I] (f : Dart I → V) (x : V) :
+    mult (pairedCore f) x x % 2 = 0 := by
+  unfold mult
+  rw [Fintype.sum_prod_type]
+  have eq (i : I) :
+      (∑ b : Bool, if (pairedCore f).tail (i,b) = x ∧
+         (pairedCore f).tail ((pairedCore f).rev (i,b)) = x then 1 else 0) =
+      2 * (if f (i,false) = x ∧ f (i,true) = x then 1 else 0 : ℕ) := by
+    rw [Fintype.sum_bool]
+    change (if f (i,true) = x ∧ f (i,false) = x then 1 else 0) +
+       (if f (i,false) = x ∧ f (i,true) = x then 1 else 0) = _
+    simp only [and_comm (a:=f (i,true) = x),two_mul]
+  simp_rw [eq]
+  rw [← Finset.mul_sum]
+  omega
+
+theorem pos_of_dart (G : DartGraph D V) (i : D) :
+    0 < mult G (G.tail i) (G.tail (G.rev i)) := by
+  rw [mult,← Finset.sum_filter,Finset.sum_const,smul_eq_mul,mul_one]
+  exact Finset.card_pos.mpr ⟨i,by simp⟩
+
+theorem mass (G : DartGraph D V) (l : List V) (hl : l.Nodup)
+    (hc : ∀ i, G.tail i ∈ l) (x : V) : G.degree x = (l.map (mult G x)).sum := by
+  rw [← List.sum_toFinset _ hl]
+  unfold mult
+  rw [Finset.sum_comm]
+  have eq (i : D) : (∑ y ∈ l.toFinset, if G.tail i = x ∧ G.tail (G.rev i) = y then 1 else 0) =
+      if G.tail i = x then (1:ℕ) else 0 := by
+    by_cases h : G.tail i = x <;> simp [h,hc]
+  simp_rw [eq]
+  simp [degree,outgoing]
+
+theorem degrees_sum (G : DartGraph D V) (l : List V) (hl : l.Nodup)
+    (hc : ∀ i, G.tail i ∈ l) : (l.map G.degree).sum = Fintype.card D := by
+  rw [← List.sum_toFinset _ hl]
+  have eq (x) : G.degree x = ∑ i, if G.tail i = x then 1 else 0 := by
+    simp [degree,outgoing]
+  simp_rw [eq]
+  rw [Finset.sum_comm]
+  simp [hc]
+
+theorem generated (c : Code 4) : ∃ d ∈ profiles, ∃ l, l.Nodup ∧
+    (∀ v, v ∈ l ↔ v ∈ vertices (gr c)) ∧ grid (mult (gr c)) l ∈ arrays d := by
+  let G := gr c
+  let l := (vertices G).toList
+  have hv (v) : v ∈ l ↔ v ∈ vertices G := Finset.mem_toList
+  have hl : l.Nodup := Finset.nodup_toList _
+  have hc (i) : G.tail i ∈ l := (hv _).mpr
+    (Finset.mem_filter.mpr ⟨Finset.mem_univ _,c.prop.2.1 i⟩)
+  have hd (v) (h : v ∈ l) : 3 ≤ G.degree v := (Finset.mem_filter.mp ((hv _).mp h)).2
+  have ht : (l.map G.degree).sum = 6+2*l.length := by
+    have hr : (vertices G).card + 4 = c.val.1.val+1 := c.prop.2.2.2
+    rw [degrees_sum G l hl hc,Fintype.card_prod,Fintype.card_bool,Fintype.card_fin,
+      Finset.length_toList]
+    omega
+  obtain ⟨d,h,w,hw,g⟩ := classified l (mult G) G.degree (mult_symm G) (loops c.val.2)
+    (fun x _ => mass G l hl hc x) hd ht
+  exact ⟨d,h,w,hw.nodup_iff.mpr hl,fun v => hw.mem_iff.trans (hv v),g⟩
+
+end Kemeny.Census
+end GraphMatrixSource
+
+noncomputable section BoundsSource
+/- Scaled integer checks on the matrices supplied by the finite computation.
+   The matrix identification and graph enumeration are separate obligations. -/
+namespace Kemeny.Bounds
+
+structure Row where
+  tag : Nat
+  b : List Nat
+  h : List (List Nat)
+  denom : Nat
+  p : List Nat
+  c : Nat
+  t : Nat
+
+def dot (x y : List Nat) : Nat := (List.zipWith (· * ·) x y).sum
+
+/-- c and t have denominator D = denom * p.sum.
+    Each tag encodes the concatenated edge pairs with a leading 1. -/
+def top (tag c t D : Nat) : Bool :=
+  if tag == 1000112132234354455 then 12*c == 79*D && 6*t == 107*D
+  else if tag == 10001121422333444 then 81*c == 533*D && 6*t == 97*D
+  else if tag == 1000112122334354455 then 81*c == 533*D && 3*t == 56*D
+  else if tag == 100021113222333 then 2*c == 13*D && t == 12*D
+  else if tag == 10004111422243334 then 2*c == 13*D && t == 14*D
+  else 2*c <= 13*D && 32*c <= 179*D + 2*t
+
+/-- At 18 the minimum triple, expressed as value, slope and leading
+    coefficient, is (17038/15, 512/5, 2). -/
+def bottom (tag i den a v slope : Nat) : Bool :=
+  if tag == 1010102122334354545 && i == 4 then
+    15*v == 17038*den && 5*slope == 512*den && a == 2*den
+  else
+    15*v > 17038*den && 5*slope >= 512*den && a >= 2*den
+
+def check (r : Row) : Bool :=
+  let n := r.b.length
+  let den := r.denom
+  let D := den*r.p.sum
+  let d := 18-r.b.sum
+  let hp := r.h.map (fun row => dot row r.p)
+  let hb := r.h.map (fun row => dot row r.b)
+  let bb := dot hb r.b
+  D > 0 && r.b.sum <= 18 && r.p.length == n && r.h.length == n &&
+    r.h.all (fun row => row.length == n) &&
+    hp.all (fun v => v <= r.c) && dot hp r.p == r.c*r.p.sum &&
+    r.t + 2*dot hp r.b == 2*r.c*r.b.sum && top r.tag r.c r.t D &&
+    (List.range n).all fun i =>
+      let a := (r.h[i]?.getD [])[i]?.getD 0
+      let u := hb[i]?.getD 0
+      bottom r.tag i den a (bb+2*d*u+d*d*a) (2*(u+d*a))
+
+end Kemeny.Bounds
+end BoundsSource
+
+noncomputable section InverseSource
+namespace Kemeny.Bounds
+
+/-- M = scale F + shift J is nonnegative.  Consecutive positions
+    2i, 2i+1 are opposite darts, recorded by their tails. -/
+structure Witness where
+  tails : List Nat
+  scale : Nat
+  shift : Nat
+  M : List (List Nat)
+
+def entry (m : List (List Nat)) (i j : Nat) := (m[i]?.getD [])[j]?.getD 0
+
+def rev (i : Nat) := if i % 2 == 0 then i+1 else i-1
+
+def checkMatrix (r : Row) (w : Witness) : Bool :=
+  let q := w.tails.length
+  let D := w.scale
+  let ids := List.range q
+  let es := List.range r.b.length
+  let v := fun i => w.tails[i]?.getD 0
+  let f := entry w.M
+  let pair := fun i j => f (2*i) (2*j) + f (2*i) (2*j+1) +
+    f (2*i+1) (2*j) + f (2*i+1) (2*j+1)
+  let diag := fun i => f (2*i) (2*i) + f (2*i+1) (2*i+1)
+  D > 0 && q == 2*r.b.length && q > 0 &&
+    w.M.length == q && w.M.all (fun a => a.length == q) &&
+    w.tails.foldl (fun acc digit => 10*acc+digit) 1 == r.tag &&
+    w.tails.all (· < 10) &&
+    ids.all (fun i =>
+      let succ := ids.filter fun j => v j == v (rev i) && j != rev i
+      let n := succ.length
+      n >= 2 && ids.all fun j =>
+        q*n*f i j + n*D ==
+          q*(succ.map (fun k => f k j)).sum + (if i == j then q*n*D else 0)) &&
+    ids.all (fun j => (ids.map fun i => f i j).sum == D+q*w.shift) &&
+    es.all fun i =>
+      let a := v (2*i)
+      let b := v (2*i+1)
+      let repeated := (List.range i).any fun j => v (2*j) == a && v (2*j+1) == b
+      a <= b && (r.b[i]?.getD 0) == (if a == b then 3 else if repeated then 2 else 1) &&
+        es.all fun j =>
+          2*D*entry r.h i j + r.denom*(pair i j + pair j i) ==
+          2*r.denom*(diag i + diag j + (if i == j then D else 0))
+
+end Kemeny.Bounds
+end InverseSource
+
 noncomputable section IndexRowSource
 namespace Kemeny.Four
 open Bounds Doubling CoreCode DartGraph
@@ -4410,66 +4723,6 @@ theorem sum_flat (h : q w = 2*r.b.length) (f : ℕ → ℕ) :
 
 end Kemeny.Four
 end IndexRowSource
-
-noncomputable section ReturnCodeSource
-namespace Kemeny.ReturnCode
-open Four Bounds Strand Doubling
-variable {D V F W : Type} [Fintype D] [Fintype F] [DecidableEq V] [DecidableEq W]
-
-def walks (G : DartGraph D V) : ℕ → D → D → ℕ
-  | 0, a, b => if G.tail a = G.tail b then 1 else 0
-  | n+1, a, b => ∑ i, if G.tail i = G.tail a then walks G n (G.rev i) b else 0
-
-def score (G : DartGraph D V) : ℕ := ∑ i, (walks G 1 i i + walks G 4 i i)^2
-
-theorem preserves {G : DartGraph D V} {H : DartGraph F W} (φ : Iso G H)
-    (n : ℕ) (a b : D) : walks G n a b = walks H n (φ.toDart a) (φ.toDart b) := by
-  induction n generalizing a with
-  | zero => simp only [walks,φ.tails]
-  | succ n ih =>
-    rw [walks,walks]
-    apply Fintype.sum_equiv φ.toDart
-    intro i
-    simp only [φ.tails,ih,φ.rev]
-
-theorem invariant {G : DartGraph D V} {H : DartGraph F W} (φ : Iso G H) :
-    score G = score H := by
-  apply Fintype.sum_equiv φ.toDart
-  intro i
-  rw [preserves φ,preserves φ]
-
-def count (l : List ℕ) : ℕ → ℕ → ℕ → ℕ
-  | 0, a, b => if a = b then 1 else 0
-  | n+1, a, b => ((List.range l.length).map fun i =>
-      if readAt l i = a then count l n (readAt l (Bounds.rev i)) b else 0).sum
-
-def key (l : List ℕ) := ((List.range l.length).map fun i =>
-  let v := readAt l i
-  (count l 1 v v + count l 4 v v)^2).sum
-
-variable {r : Row} {w : Witness} (h : q w = 2*r.b.length)
-include h
-theorem count_eq (n : ℕ) (a b : Dart (E r)) :
-    count w.tails n (readAt w.tails (flat a)) (readAt w.tails (flat b)) =
-      walks (model r w) n a b := by
-  induction n generalizing a with
-  | zero => rw [count,walks];rfl
-  | succ n ih =>
-    rw [count,walks,sum_flat h]
-    apply Finset.sum_congr rfl
-    intro i _
-    rw [← flip (r:=r) (w:=w),ih]
-    rfl
-
-theorem score_eq : key w.tails = score (model r w) := by
-  rw [key,score,sum_flat h]
-  apply Finset.sum_congr rfl
-  intro i _
-  dsimp only
-  rw [count_eq h,count_eq h]
-
-end Kemeny.ReturnCode
-end ReturnCodeSource
 
 noncomputable section MatrixProofSource
 namespace Kemeny.Four
@@ -6394,6 +6647,838 @@ theorem checked : ∀ d ∈ ids, Verified d := by
 end Kemeny.Four
 end CheckedRowsSource
 
+noncomputable section SealsSource
+namespace Kemeny.Census
+open Four Bounds
+
+def tally (l : List ℕ) (x y : ℕ) : ℕ :=
+  ((List.range l.length).map fun i =>
+    if readAt l i = x ∧ readAt l (Bounds.rev i) = y then 1 else 0).sum
+
+inductive Seal where
+  | cut (s : List ℕ)
+  | keep (d : ℕ × List ℕ) (p : List ℕ)
+
+def approve (m : Matrix) : Seal → Bool
+  | .cut s =>
+    (List.range m.length).any (fun i => i ∈ s) &&
+    (List.range m.length).any (fun j => j ∉ s) &&
+    (List.range m.length).all (fun i => (List.range m.length).all fun j =>
+      (i ∉ s) || j ∈ s || entry m i j == 0)
+  | .keep d p =>
+    decide (d ∈ ids) && decide p.Nodup && d.2.all (fun x => x ∈ p) &&
+    p.length == m.length && grid (tally d.2) p == m
+
+def scan : List Matrix → List Seal → Bool
+  | [], [] => true
+  | m::ms,t::ts => approve m t && scan ms ts
+  | _,_ => false
+
+def done (d : List ℕ) := ∀ m ∈ arrays d, ∃ s, approve m s = true
+
+theorem scan_sound {d : List ℕ} (ts : List Seal) (ht : scan (arrays d) ts = true) : done d := by
+  unfold done
+  generalize arrays d = ms at *
+  induction ms generalizing ts with
+  | nil => simp
+  | cons m ms ih =>
+    cases ts with
+    | nil => simp [scan] at ht
+    | cons t ts =>
+      simp only [scan,Bool.and_eq_true] at ht
+      intro a ha
+      rcases List.mem_cons.mp ha with rfl|h
+      · exact ⟨t,ht.1⟩
+      exact ih _ ht.2 a h
+
+end Kemeny.Census
+end SealsSource
+
+noncomputable section SealPart0Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover0 : done [8] := by
+  apply scan_sound [
+    .keep (100000000, [0, 0, 0, 0, 0, 0, 0, 0]) [0]]
+  decide +kernel
+end Kemeny.Census
+end SealPart0Source
+
+noncomputable section SealPart1Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover1 : done [3, 7] := by
+  apply scan_sound [
+    .keep (10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1]) [0, 1],
+    .keep (10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1]) [0, 1]]
+  decide +kernel
+end Kemeny.Census
+end SealPart1Source
+
+noncomputable section SealPart2Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover2 : done [4, 6] := by
+  apply scan_sound [
+    .cut [0],
+    .keep (10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1]) [0, 1],
+    .keep (10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1]) [0, 1]]
+  decide +kernel
+end Kemeny.Census
+end SealPart2Source
+
+noncomputable section SealPart3Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover3 : done [5, 5] := by
+  apply scan_sound [
+    .keep (10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]) [1, 0],
+    .keep (10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1]) [1, 0],
+    .keep (10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]) [1, 0]]
+  decide +kernel
+end Kemeny.Census
+end SealPart3Source
+
+noncomputable section SealPart4Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover4 : done [3, 3, 6] := by
+  apply scan_sound [
+    .keep (1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2]) [1, 0, 2],
+    .keep (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2]) [0, 1, 2],
+    .keep (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2]) [1, 0, 2],
+    .keep (1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]) [1, 0, 2],
+    .cut [0, 1],
+    .keep (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2]) [0, 1, 2],
+    .keep (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2]) [1, 0, 2],
+    .keep (1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2]) [1, 0, 2],
+    .keep (1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2]) [1, 0, 2],
+    .cut [0, 1]]
+  decide +kernel
+end Kemeny.Census
+end SealPart4Source
+
+noncomputable section SealPart5Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover5 : done [3, 4, 5] := by
+  apply scan_sound [
+    .cut [0, 2],
+    .keep (1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2]) [0, 1, 2],
+    .keep (1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2]) [0, 1, 2],
+    .cut [0, 2],
+    .keep (1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2]) [0, 1, 2],
+    .keep (1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2]) [0, 1, 2],
+    .keep (1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2]) [0, 1, 2],
+    .keep (1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2]) [0, 1, 2],
+    .keep (1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]) [0, 1, 2],
+    .keep (1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2]) [0, 1, 2],
+    .keep (1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2]) [0, 1, 2],
+    .keep (1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2]) [0, 1, 2]]
+  decide +kernel
+end Kemeny.Census
+end SealPart5Source
+
+noncomputable section SealPart6Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover6 : done [4, 4, 4] := by
+  apply scan_sound [
+    .cut [0],
+    .cut [0],
+    .cut [0],
+    .keep (1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2]) [2, 1, 0],
+    .keep (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2]) [0, 2, 1],
+    .cut [0, 1],
+    .keep (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2]) [2, 1, 0],
+    .keep (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2]) [1, 2, 0],
+    .keep (1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2]) [2, 1, 0],
+    .keep (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2]) [2, 1, 0],
+    .cut [0, 1]]
+  decide +kernel
+end Kemeny.Census
+end SealPart6Source
+
+noncomputable section SealPart7Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover7 : done [3, 3, 3, 5] := by
+  apply scan_sound [
+    .keep (100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]) [2, 1, 0, 3],
+    .keep (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]) [1, 0, 2, 3],
+    .keep (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]) [1, 2, 0, 3],
+    .cut [0, 3],
+    .keep (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3]) [2, 0, 1, 3],
+    .keep (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3]) [2, 1, 0, 3],
+    .keep (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]) [0, 2, 1, 3],
+    .keep (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]) [0, 2, 1, 3],
+    .cut [0, 3],
+    .keep (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]) [2, 1, 0, 3],
+    .cut [0, 3],
+    .keep (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3]) [2, 0, 1, 3],
+    .keep (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3]) [2, 1, 0, 3],
+    .keep (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3]) [2, 1, 0, 3],
+    .cut [0, 3],
+    .cut [0, 1],
+    .cut [0, 1],
+    .keep (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3]) [0, 1, 2, 3],
+    .keep (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3]) [0, 1, 2, 3],
+    .keep (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3]) [2, 1, 0, 3],
+    .keep (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3]) [0, 1, 2, 3],
+    .keep (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3]) [0, 1, 2, 3],
+    .keep (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3]) [1, 0, 2, 3],
+    .keep (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3]) [1, 0, 2, 3],
+    .keep (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]) [2, 1, 0, 3],
+    .keep (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3]) [2, 1, 0, 3],
+    .keep (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3]) [2, 0, 1, 3],
+    .keep (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3]) [2, 0, 1, 3],
+    .keep (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3]) [1, 2, 0, 3],
+    .keep (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3]) [1, 0, 2, 3],
+    .keep (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3]) [1, 2, 0, 3],
+    .keep (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3]) [0, 2, 1, 3],
+    .keep (101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3]) [2, 1, 0, 3],
+    .keep (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3]) [2, 1, 0, 3],
+    .keep (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]) [2, 1, 0, 3],
+    .keep (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3]) [1, 0, 2, 3],
+    .keep (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3]) [2, 1, 0, 3],
+    .keep (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3]) [1, 0, 2, 3],
+    .keep (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3]) [1, 2, 0, 3],
+    .keep (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3]) [0, 1, 2, 3],
+    .keep (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3]) [1, 0, 2, 3],
+    .cut [0, 1],
+    .cut [0, 1]]
+  decide +kernel
+end Kemeny.Census
+end SealPart7Source
+
+noncomputable section SealPart8Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover8 : done [3, 3, 4, 4] := by
+  apply scan_sound [
+    .keep (100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]) [1, 0, 3, 2],
+    .keep (100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]) [1, 0, 3, 2],
+    .keep (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3]) [0, 1, 2, 3],
+    .cut [0, 1, 2],
+    .keep (100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3]) [1, 0, 2, 3],
+    .keep (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3]) [0, 1, 2, 3],
+    .keep (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]) [0, 1, 2, 3],
+    .keep (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]) [0, 1, 2, 3],
+    .cut [0, 1, 2],
+    .keep (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3]) [1, 0, 3, 2],
+    .keep (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]) [1, 0, 3, 2],
+    .keep (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3]) [1, 0, 3, 2],
+    .keep (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]) [1, 0, 2, 3],
+    .keep (102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3]) [1, 0, 3, 2],
+    .keep (102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3]) [1, 0, 2, 3],
+    .keep (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3]) [1, 0, 3, 2],
+    .keep (102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3]) [1, 0, 3, 2],
+    .cut [0, 1, 2],
+    .keep (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3]) [0, 1, 2, 3],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .keep (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3]) [0, 1, 3, 2],
+    .keep (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3]) [0, 1, 3, 2],
+    .cut [0, 1, 2],
+    .keep (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3]) [0, 1, 2, 3],
+    .keep (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3]) [1, 0, 3, 2],
+    .keep (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3]) [1, 0, 3, 2],
+    .keep (101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3]) [1, 0, 3, 2],
+    .keep (101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3]) [1, 0, 3, 2],
+    .keep (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3]) [1, 0, 2, 3],
+    .cut [0, 1, 2],
+    .keep (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3]) [1, 0, 2, 3],
+    .keep (101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3]) [1, 0, 3, 2],
+    .keep (101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3]) [1, 0, 3, 2],
+    .keep (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3]) [0, 1, 2, 3],
+    .cut [0, 1, 2],
+    .keep (101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3]) [1, 0, 3, 2],
+    .keep (101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3]) [1, 0, 3, 2],
+    .cut [0, 1, 2],
+    .keep (101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3]) [1, 0, 2, 3],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1]]
+  decide +kernel
+end Kemeny.Census
+end SealPart8Source
+
+noncomputable section SealPart9Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover9 : done [3, 3, 3, 3, 4] := by
+  apply scan_sound [
+    .keep (10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]) [3, 2, 1, 0, 4],
+    .cut [0, 1, 4],
+    .keep (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]) [3, 2, 0, 1, 4],
+    .keep (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]) [1, 0, 3, 2, 4],
+    .cut [0, 1, 4],
+    .cut [0, 1, 4],
+    .cut [0, 1, 4],
+    .cut [0, 3, 4],
+    .cut [0, 3, 4],
+    .keep (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]) [3, 0, 1, 2, 4],
+    .keep (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]) [3, 0, 1, 2, 4],
+    .keep (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]) [3, 0, 1, 2, 4],
+    .keep (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]) [3, 1, 0, 2, 4],
+    .keep (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]) [0, 3, 1, 2, 4],
+    .keep (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4]) [3, 1, 2, 0, 4],
+    .keep (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]) [3, 1, 0, 2, 4],
+    .keep (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]) [3, 1, 2, 0, 4],
+    .keep (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]) [0, 3, 2, 1, 4],
+    .keep (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4]) [0, 3, 2, 1, 4],
+    .keep (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]) [1, 3, 2, 0, 4],
+    .keep (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]) [0, 2, 1, 3, 4],
+    .keep (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]) [3, 1, 2, 0, 4],
+    .keep (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]) [0, 1, 2, 3, 4],
+    .keep (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4]) [0, 2, 1, 3, 4],
+    .cut [0, 3, 4],
+    .cut [0, 3, 4],
+    .cut [0, 1, 4],
+    .cut [0, 1, 4],
+    .cut [0, 3, 4],
+    .keep (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [3, 0, 1, 2, 4],
+    .keep (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4]) [3, 1, 2, 0, 4],
+    .keep (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [3, 1, 2, 0, 4],
+    .keep (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [3, 1, 0, 2, 4],
+    .cut [0, 3, 4],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .keep (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]) [0, 1, 3, 2, 4],
+    .cut [0, 1, 4],
+    .keep (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4]) [2, 3, 0, 1, 4],
+    .keep (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4]) [2, 3, 1, 0, 4],
+    .keep (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]) [0, 1, 3, 2, 4],
+    .cut [0, 1, 4],
+    .keep (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4]) [2, 1, 0, 3, 4],
+    .keep (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4]) [2, 1, 0, 3, 4],
+    .keep (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]) [0, 1, 2, 3, 4],
+    .keep (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [0, 1, 2, 3, 4],
+    .keep (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]) [0, 1, 2, 3, 4],
+    .cut [0, 1, 2, 3],
+    .keep (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]) [2, 1, 0, 3, 4],
+    .keep (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]) [2, 1, 3, 0, 4],
+    .keep (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]) [0, 1, 3, 2, 4],
+    .keep (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]) [0, 1, 3, 2, 4],
+    .cut [0, 1, 2, 3],
+    .keep (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]) [0, 1, 2, 3, 4],
+    .keep (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [0, 1, 2, 3, 4],
+    .cut [0, 1, 2, 3],
+    .keep (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]) [0, 1, 2, 3, 4],
+    .keep (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]) [1, 0, 3, 2, 4],
+    .cut [0, 1, 4],
+    .keep (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4]) [3, 2, 0, 1, 4],
+    .keep (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]) [1, 0, 3, 2, 4],
+    .cut [0, 1, 4],
+    .cut [0, 1, 4],
+    .cut [0, 1, 4],
+    .keep (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]) [2, 1, 0, 3, 4],
+    .keep (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [3, 2, 0, 1, 4],
+    .keep (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]) [3, 1, 2, 0, 4],
+    .keep (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]) [3, 1, 0, 2, 4],
+    .keep (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]) [3, 1, 2, 0, 4],
+    .keep (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]) [3, 0, 2, 1, 4],
+    .keep (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]) [3, 1, 2, 0, 4],
+    .keep (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]) [3, 1, 0, 2, 4],
+    .keep (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4]) [1, 2, 0, 3, 4],
+    .keep (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4]) [1, 2, 0, 3, 4],
+    .keep (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]) [1, 0, 2, 3, 4],
+    .keep (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4]) [2, 3, 1, 0, 4],
+    .keep (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [1, 0, 2, 3, 4],
+    .keep (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]) [1, 0, 2, 3, 4],
+    .keep (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]) [1, 2, 0, 3, 4],
+    .keep (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [2, 3, 1, 0, 4],
+    .keep (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [2, 3, 0, 1, 4],
+    .keep (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4]) [2, 1, 3, 0, 4],
+    .keep (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [1, 2, 0, 3, 4],
+    .keep (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [2, 1, 3, 0, 4],
+    .keep (10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]) [1, 2, 0, 3, 4],
+    .keep (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [2, 0, 3, 1, 4],
+    .keep (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]) [3, 1, 2, 0, 4],
+    .keep (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]) [2, 1, 0, 3, 4],
+    .keep (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]) [3, 1, 2, 0, 4],
+    .keep (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]) [2, 0, 1, 3, 4],
+    .keep (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4]) [3, 1, 0, 2, 4],
+    .keep (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [2, 1, 0, 3, 4],
+    .cut [0, 1, 2, 3],
+    .keep (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]) [1, 2, 0, 3, 4],
+    .keep (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]) [1, 2, 3, 0, 4],
+    .keep (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]) [1, 0, 3, 2, 4],
+    .keep (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]) [1, 0, 3, 2, 4],
+    .cut [0, 1, 2, 3],
+    .keep (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]) [1, 3, 2, 0, 4],
+    .keep (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]) [1, 3, 0, 2, 4],
+    .keep (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]) [1, 3, 2, 0, 4],
+    .keep (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]) [0, 3, 2, 1, 4],
+    .keep (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]) [2, 3, 1, 0, 4],
+    .keep (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]) [1, 3, 2, 0, 4],
+    .keep (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]) [0, 2, 1, 3, 4],
+    .keep (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4]) [1, 3, 0, 2, 4],
+    .keep (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4]) [1, 0, 3, 2, 4],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .keep (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]) [2, 1, 0, 3, 4],
+    .keep (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .cut [0, 1, 4],
+    .keep (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]) [3, 2, 0, 1, 4],
+    .keep (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .keep (10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]) [3, 2, 1, 0, 4],
+    .cut [0, 1, 4],
+    .keep (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]) [2, 1, 0, 3, 4],
+    .keep (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [2, 1, 0, 3, 4],
+    .keep (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]) [2, 1, 3, 0, 4],
+    .keep (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]) [3, 2, 1, 0, 4],
+    .keep (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [1, 0, 2, 3, 4],
+    .keep (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]) [3, 2, 0, 1, 4],
+    .keep (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]) [1, 2, 0, 3, 4],
+    .keep (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [1, 2, 0, 3, 4],
+    .keep (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]) [1, 2, 3, 0, 4],
+    .keep (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]) [2, 3, 1, 0, 4],
+    .keep (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]) [0, 1, 2, 3, 4],
+    .keep (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]) [2, 3, 0, 1, 4],
+    .cut [0, 1, 2, 3],
+    .keep (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]) [1, 2, 0, 3, 4],
+    .keep (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]) [2, 1, 3, 0, 4],
+    .keep (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]) [1, 0, 3, 2, 4],
+    .keep (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]) [1, 0, 3, 2, 4],
+    .cut [0, 1, 2, 3],
+    .keep (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4]) [2, 1, 3, 0, 4],
+    .keep (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]) [1, 0, 2, 3, 4],
+    .cut [0, 1, 2, 3],
+    .keep (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]) [1, 0, 2, 3, 4],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1]]
+  decide +kernel
+end Kemeny.Census
+end SealPart9Source
+
+noncomputable section SealPart10Source
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem cover10 : done [3, 3, 3, 3, 3, 3] := by
+  apply scan_sound [
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .keep (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]) [5, 3, 4, 1, 2, 0],
+    .keep (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]) [2, 1, 0, 3, 5, 4],
+    .keep (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]) [5, 3, 4, 2, 1, 0],
+    .keep (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]) [5, 3, 1, 4, 2, 0],
+    .keep (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]) [2, 1, 3, 0, 5, 4],
+    .keep (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [0, 1, 3, 2, 5, 4],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [5, 3, 1, 4, 2, 0],
+    .keep (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]) [5, 3, 2, 4, 1, 0],
+    .keep (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]) [0, 1, 3, 2, 5, 4],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [5, 3, 4, 1, 2, 0],
+    .keep (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5]) [5, 3, 2, 1, 4, 0],
+    .keep (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [0, 1, 3, 2, 5, 4],
+    .keep (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]) [5, 4, 3, 2, 1, 0],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .keep (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]) [0, 1, 2, 3, 5, 4],
+    .keep (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [0, 1, 2, 3, 5, 4],
+    .keep (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5]) [5, 4, 3, 2, 1, 0],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .keep (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]) [3, 5, 4, 1, 2, 0],
+    .keep (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]) [1, 2, 0, 3, 5, 4],
+    .keep (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]) [3, 5, 4, 2, 1, 0],
+    .keep (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]) [3, 5, 1, 4, 2, 0],
+    .keep (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]) [1, 2, 3, 0, 5, 4],
+    .keep (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [1, 0, 3, 2, 5, 4],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [3, 5, 1, 4, 2, 0],
+    .keep (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]) [3, 5, 2, 4, 1, 0],
+    .keep (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]) [1, 0, 3, 2, 5, 4],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [3, 5, 4, 1, 2, 0],
+    .keep (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5]) [3, 5, 2, 1, 4, 0],
+    .keep (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [1, 0, 3, 2, 5, 4],
+    .keep (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]) [4, 5, 3, 2, 1, 0],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .keep (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]) [3, 1, 5, 4, 2, 0],
+    .keep (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]) [1, 3, 2, 0, 5, 4],
+    .keep (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [1, 3, 0, 2, 5, 4],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [3, 1, 5, 4, 2, 0],
+    .keep (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [1, 3, 2, 0, 5, 4],
+    .keep (1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5]) [5, 3, 2, 1, 4, 0],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [3, 1, 4, 5, 2, 0],
+    .keep (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [3, 2, 5, 1, 4, 0],
+    .keep (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [5, 2, 4, 3, 1, 0],
+    .keep (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [3, 1, 5, 4, 2, 0],
+    .keep (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]) [3, 1, 5, 4, 2, 0],
+    .keep (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [3, 2, 5, 4, 1, 0],
+    .keep (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]) [3, 2, 5, 4, 1, 0],
+    .keep (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]) [1, 3, 0, 2, 5, 4],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [3, 4, 5, 1, 2, 0],
+    .keep (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]) [1, 3, 2, 0, 5, 4],
+    .keep (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [3, 5, 1, 2, 4, 0],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [3, 4, 1, 5, 2, 0],
+    .keep (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [3, 5, 2, 1, 4, 0],
+    .keep (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [3, 1, 5, 4, 0, 2],
+    .keep (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [3, 5, 1, 2, 4, 0],
+    .keep (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [3, 5, 2, 1, 4, 0],
+    .keep (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [3, 2, 5, 4, 1, 0],
+    .keep (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5]) [3, 2, 1, 5, 4, 0],
+    .keep (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [1, 3, 2, 0, 5, 4],
+    .keep (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [3, 1, 2, 5, 0, 4],
+    .keep (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [5, 4, 3, 2, 1, 0],
+    .keep (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [3, 2, 1, 5, 4, 0],
+    .keep (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]) [4, 3, 2, 5, 1, 0],
+    .keep (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [3, 5, 4, 1, 2, 0],
+    .keep (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [3, 5, 4, 1, 2, 0],
+    .keep (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]) [3, 4, 2, 1, 5, 0],
+    .keep (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [5, 3, 4, 2, 1, 0],
+    .keep (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [5, 3, 4, 2, 1, 0],
+    .keep (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]) [3, 2, 4, 1, 5, 0],
+    .keep (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [5, 4, 3, 2, 1, 0],
+    .keep (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [5, 4, 3, 2, 1, 0],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .keep (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]) [3, 5, 4, 1, 2, 0],
+    .keep (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [3, 5, 4, 2, 1, 0],
+    .keep (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [3, 5, 4, 2, 1, 0],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .keep (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]) [1, 2, 0, 3, 5, 4],
+    .keep (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [1, 2, 0, 3, 5, 4],
+    .keep (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5]) [4, 3, 5, 2, 1, 0],
+    .keep (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]) [2, 1, 3, 0, 5, 4],
+    .keep (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [2, 1, 3, 0, 5, 4],
+    .keep (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]) [1, 0, 3, 2, 5, 4],
+    .keep (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]) [3, 5, 1, 4, 2, 0],
+    .keep (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5]) [3, 4, 2, 5, 1, 0],
+    .keep (1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]) [5, 3, 4, 1, 2, 0],
+    .keep (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]) [5, 3, 4, 1, 2, 0],
+    .keep (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]) [4, 2, 3, 1, 5, 0],
+    .keep (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [5, 4, 3, 2, 1, 0],
+    .keep (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]) [5, 4, 3, 2, 1, 0],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .cut [0, 1, 2, 3],
+    .keep (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]) [5, 4, 3, 1, 2, 0],
+    .keep (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [5, 4, 3, 2, 1, 0],
+    .keep (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]) [5, 4, 3, 2, 1, 0],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1],
+    .cut [0, 1]]
+  decide +kernel
+end Kemeny.Census
+end SealPart10Source
+
+noncomputable section AllProfilesSource
+namespace Kemeny.Census
+set_option maxRecDepth 8192
+set_option maxHeartbeats 16000000
+
+theorem all_profiles : ∀ d ∈ profiles, done d := by
+  rw [list_profiles]
+  simp only [List.forall_mem_cons]
+  exact ⟨cover0, cover1, cover2, cover3, cover4, cover5, cover6, cover7, cover8, cover9, cover10,by simp⟩
+end Kemeny.Census
+end AllProfilesSource
+
+noncomputable section FiberMatchSource
+namespace Kemeny.Census
+open Strand Doubling CoreCode
+variable {I J : Type} [Fintype I] [Fintype J]
+
+def pair (f : Dart I → ℕ) (i : I) :=
+  (min (f (i,false)) (f (i,true)), max (f (i,false)) (f (i,true)))
+
+theorem fiber_size (f : Dart I → ℕ) (x y : ℕ) :
+    2 * Fintype.card {i // pair f i = (x,y)} =
+      if x ≤ y then mult (pairedCore f) x y + (if x=y then 0 else mult (pairedCore f) y x) else 0 := by
+  rw [Fintype.card_subtype,Finset.card_filter]
+  by_cases h : x ≤ y
+  · rw [ite_eq_left h]
+    by_cases hx : x = y
+    · subst y
+      rw [ite_eq_left rfl,add_zero,mult,Fintype.sum_prod_type,Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [Fintype.sum_bool]
+      simp only [pair,Prod.mk.injEq]
+      change 2 * (if _ then 1 else 0) =
+        (if f (i,true)=x ∧ f (i,false)=x then 1 else 0) +
+        (if f (i,false)=x ∧ f (i,true)=x then 1 else 0)
+      split_ifs <;> omega
+    rw [ite_eq_right hx,mult,mult,Fintype.sum_prod_type,Fintype.sum_prod_type,
+        Finset.mul_sum,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    rw [Fintype.sum_bool,Fintype.sum_bool]
+    let a := f (i,false)
+    let b := f (i,true)
+    change 2 * (if (min a b,max a b) = (x,y) then 1 else 0) =
+      ((if b=x ∧ a=y then 1 else 0) + if a=x ∧ b=y then 1 else 0) +
+      ((if b=y ∧ a=x then 1 else 0) + if a=y ∧ b=x then 1 else 0)
+    simp only [Prod.mk.injEq]
+    by_cases hab : a ≤ b
+    · simp only [min_eq_left hab,max_eq_right hab];split_ifs <;> omega
+    · have hba := le_of_not_ge hab
+      simp only [min_eq_right hba,max_eq_left hba];split_ifs <;> omega
+  · rw [ite_eq_right h]
+    have ne (i : I) : pair f i ≠ (x,y) := by
+      intro e
+      simp only [pair,Prod.mk.injEq] at e
+      omega
+    simp [ne]
+
+theorem matching {f : Dart I → ℕ} {g : Dart J → ℕ}
+    (eq : ∀ x y, mult (pairedCore f) x y = mult (pairedCore g) x y) :
+    ∃ σ : I ≃ J, ∀ i, pair f i = pair g (σ i) := by
+  have cards (p : ℕ × ℕ) :
+      Fintype.card {i // pair f i = p} = Fintype.card {j // pair g j = p} := by
+    rcases p with ⟨x,y⟩
+    have h := fiber_size f x y
+    rw [eq,eq,← fiber_size g] at h
+    omega
+  let e := fun p => Fintype.equivOfCardEq (cards p)
+  let σ := ((Equiv.sigmaFiberEquiv (pair f)).symm.trans
+    (Equiv.sigmaCongrRight e)).trans (Equiv.sigmaFiberEquiv (pair g))
+  exact ⟨σ,fun i => (e (pair f i) ⟨i,rfl⟩).prop.symm⟩
+
+theorem aligned {f : Dart I → ℕ} {g : Dart J → ℕ}
+    (eq : ∀ x y, mult (pairedCore f) x y = mult (pairedCore g) x y) :
+    Nonempty (Iso (pairedCore f) (pairedCore g)) := by
+  obtain ⟨σ,hσ⟩ := matching eq
+  let flip := fun i => decide (f (i,false) ≠ g (σ i,false))
+  let perm (i : I) : Bool ≃ Bool := if flip i then ⟨Bool.not,Bool.not,Bool.not_not,Bool.not_not⟩ else Equiv.refl Bool
+  let φ : Dart I ≃ Dart J := (Equiv.prodCongrRight perm).trans (Equiv.prodCongr σ (Equiv.refl _))
+  have val (i : I) (b : Bool) : φ (i,b) = (σ i,if flip i then !b else b) := by
+    simp only [φ,Equiv.trans_apply,Equiv.prodCongrRight_apply,Equiv.prodCongr_apply,
+      perm]
+    split <;> rfl
+  have preserves (d : Dart I) : f d = g (φ d) := by
+    rcases d with ⟨i,b⟩
+    have h := hσ i
+    simp only [pair,Prod.mk.injEq] at h
+    rw [val]
+    simp only [flip,decide_eq_true_eq]
+    cases b <;> split <;> (try simp only [Bool.not_false,Bool.not_true]) <;> omega
+  refine ⟨⟨φ,?_,?_⟩⟩
+  · rintro ⟨i,b⟩
+    change φ (i,!b) = ((φ (i,b)).1,!(φ (i,b)).2)
+    rw [val,val]
+    split <;> rfl
+  · intro a b
+    exact show f a = f b ↔ g (φ a) = g (φ b) from by rw [preserves a,preserves b]
+
+end Kemeny.Census
+end FiberMatchSource
+
+noncomputable section GridIsoSource
+namespace Kemeny.Census
+open Four Bounds CoreCode Doubling Strand
+variable {V W I J : Type} [DecidableEq V] [DecidableEq W] [Fintype I] [Fintype J]
+  {f : Dart I → V} {g : Dart J → W} {l : List V} {s : List W}
+
+def label (l : List V) (f : Dart I → V) := fun d => l.idxOf (f d)
+
+def relabel (hf : ∀ d, f d ∈ l) : Iso (pairedCore f) (pairedCore (label l f)) where
+  toDart := Equiv.refl _
+  rev _ := rfl
+  tails i j := (List.idxOf_inj (y:=f j) (hf i)).symm
+
+omit [DecidableEq V] in
+theorem entry_at (M : V → V → ℕ) (i j : ℕ) (hi : i < l.length) (hj : j < l.length) :
+    entry (grid M l) i j = M l[i] l[j] := by
+  simp only [entry,grid,List.getElem?_map,List.getElem?_eq_getElem hi,
+    List.getElem?_eq_getElem hj,Option.map_some,Option.getD_some]
+
+theorem marked (hl : l.Nodup) (hf : ∀ d, f d ∈ l) (i j : ℕ) :
+    mult (pairedCore (label l f)) i j = entry (grid (mult (pairedCore f)) l) i j := by
+  have lt (d) : l.idxOf (f d) < l.length := List.idxOf_lt_length_iff.mpr (hf d)
+  have test (d) (a) (ha : a < l.length) : l.idxOf (f d) = a ↔ f d = l[a] :=
+    by
+      have e := List.idxOf_inj (y:=l[a]) (hf d)
+      rw [hl.idxOf_getElem a ha] at e
+      exact e
+  by_cases hi : i < l.length
+  · by_cases hj : j < l.length
+    · rw [entry_at _ _ _ hi hj,mult,mult]
+      apply Finset.sum_congr rfl
+      intro d _
+      change (if l.idxOf (f d) = i ∧ l.idxOf (f ((pairedCore f).rev d)) = j then 1 else 0) =
+        if f d = l[i] ∧ f ((pairedCore f).rev d) = l[j] then 1 else 0
+      simp only [test _ _ hi,test _ _ hj]
+    · have ne (d) : l.idxOf (f d) ≠ j := by have := lt d; omega
+      simp only [entry,grid,List.getElem?_map,List.getElem?_eq_getElem hi,
+        List.getElem?_eq_none (not_lt.mp hj),Option.map_some,Option.getD_some,
+        Option.map_none,Option.getD_none]
+      apply Finset.sum_eq_zero
+      intro d _
+      exact ite_eq_right (fun h => ne _ h.2)
+  · have ne (d) : l.idxOf (f d) ≠ i := by have := lt d; omega
+    simp only [entry,grid,List.getElem?_map,List.getElem?_eq_none (not_lt.mp hi),
+      Option.map_none,Option.getD_none,List.getElem?_nil]
+    apply Finset.sum_eq_zero
+    intro d _
+    exact ite_eq_right (fun h => ne _ h.1)
+
+theorem of_grid (hl : l.Nodup) (hf : ∀ d, f d ∈ l) (hs : s.Nodup) (hg : ∀ d, g d ∈ s)
+    (eq : grid (mult (pairedCore f)) l = grid (mult (pairedCore g)) s) :
+    Nonempty (Iso (pairedCore f) (pairedCore g)) := by
+  have h (i j) : mult (pairedCore (label l f)) i j = mult (pairedCore (label s g)) i j := by
+    rw [marked hl hf,eq,marked hs hg]
+  obtain ⟨φ⟩ := aligned h
+  exact ⟨join (relabel hf) (join φ (invert (relabel hg)))⟩
+
+theorem counts {r : Row} {w : Witness} (h : checkMatrix r w = true) :
+    tally w.tails = mult (model r w) := by
+  funext x y
+  rw [tally,mult,sum_flat (sizes h).2.1]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [← flip (r:=r) (w:=w)]
+  rfl
+
+end Kemeny.Census
+end GridIsoSource
+
+noncomputable section ReturnCodeSource
+namespace Kemeny.ReturnCode
+open Four Bounds Strand Doubling
+variable {D V F W : Type} [Fintype D] [Fintype F] [DecidableEq V] [DecidableEq W]
+
+def walks (G : DartGraph D V) : ℕ → D → D → ℕ
+  | 0, a, b => if G.tail a = G.tail b then 1 else 0
+  | n+1, a, b => ∑ i, if G.tail i = G.tail a then walks G n (G.rev i) b else 0
+
+def score (G : DartGraph D V) : ℕ := ∑ i, (walks G 1 i i + walks G 4 i i)^2
+
+theorem preserves {G : DartGraph D V} {H : DartGraph F W} (φ : Iso G H)
+    (n : ℕ) (a b : D) : walks G n a b = walks H n (φ.toDart a) (φ.toDart b) := by
+  induction n generalizing a with
+  | zero => simp only [walks,φ.tails]
+  | succ n ih =>
+    rw [walks,walks]
+    apply Fintype.sum_equiv φ.toDart
+    intro i
+    simp only [φ.tails,ih,φ.rev]
+
+theorem invariant {G : DartGraph D V} {H : DartGraph F W} (φ : Iso G H) :
+    score G = score H := by
+  apply Fintype.sum_equiv φ.toDart
+  intro i
+  rw [preserves φ,preserves φ]
+
+def count (l : List ℕ) : ℕ → ℕ → ℕ → ℕ
+  | 0, a, b => if a = b then 1 else 0
+  | n+1, a, b => ((List.range l.length).map fun i =>
+      if readAt l i = a then count l n (readAt l (Bounds.rev i)) b else 0).sum
+
+def key (l : List ℕ) := ((List.range l.length).map fun i =>
+  let v := readAt l i
+  (count l 1 v v + count l 4 v v)^2).sum
+
+variable {r : Row} {w : Witness} (h : q w = 2*r.b.length)
+include h
+theorem count_eq (n : ℕ) (a b : Dart (E r)) :
+    count w.tails n (readAt w.tails (flat a)) (readAt w.tails (flat b)) =
+      walks (model r w) n a b := by
+  induction n generalizing a with
+  | zero => rw [count,walks];rfl
+  | succ n ih =>
+    rw [count,walks,sum_flat h]
+    apply Finset.sum_congr rfl
+    intro i _
+    rw [← flip (r:=r) (w:=w),ih]
+    rfl
+
+theorem score_eq : key w.tails = score (model r w) := by
+  rw [key,score,sum_flat h]
+  apply Finset.sum_congr rfl
+  intro i _
+  dsimp only
+  rw [count_eq h,count_eq h]
+
+end Kemeny.ReturnCode
+end ReturnCodeSource
+
 noncomputable section ReturnPart0Source
 namespace Kemeny.ReturnCode
 open Four
@@ -6869,3 +7954,101 @@ theorem family : Fintype.card Index = 111 ∧ ∃ f : Index → Code 4, (∀ i, 
 
 end Kemeny.ReturnCode
 end RowCodeSource
+
+noncomputable section ExhaustSource
+namespace Kemeny.Census
+open Four Bounds Strand Doubling CoreCode ReturnCode
+
+theorem no_cut (c : Code 4) {l : List (Finset (Dart (Ed c)))} (hl : l.Nodup)
+    (h : ∀ v, v ∈ l ↔ v ∈ vertices (gr c)) (s : List ℕ) :
+    approve (grid (mult (gr c)) l) (.cut s) ≠ true := by
+  intro he
+  let G := gr c
+  have ht (d) : G.tail d ∈ l := (h _).mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _,c.prop.2.1 d⟩)
+  have len : (grid (mult (gr c)) l).length = l.length := List.length_map _
+  simp only [approve,len,Bool.and_eq_true,List.any_eq_true,List.all_eq_true,
+    Bool.or_eq_true,decide_eq_true_eq,beq_iff_eq,List.mem_range] at he
+  obtain ⟨⟨⟨i,hi,hs⟩,⟨j,hj,hn⟩⟩,eq⟩ := he
+  obtain ⟨a,ha⟩ := vertex_dart ((h _).mp (List.getElem_mem hi))
+  obtain ⟨b,hb⟩ := vertex_dart ((h _).mp (List.getElem_mem hj))
+  have propagate (v) (hv : Relation.ReflTransGen
+      (fun v w => ∃ k, G.tail k = v ∧ G.tail (G.rev k) = w) (G.tail a) v) :
+      l.idxOf v ∈ s := by
+    induction hv with
+    | refl =>
+      change l.idxOf ((gr c).tail a) ∈ s
+      rw [ha,hl.idxOf_getElem i hi]
+      exact hs
+    | tail _ edge ih =>
+      obtain ⟨k,rfl,rfl⟩ := edge
+      have hk := List.idxOf_lt_length_iff.mpr (ht k)
+      have hk' := List.idxOf_lt_length_iff.mpr (ht (G.rev k))
+      rcases eq _ hk _ hk' with (z|z)|z
+      · exact (z ih).elim
+      · exact z
+      rw [entry_at _ _ _ hk hk',List.getElem_idxOf hk,List.getElem_idxOf hk'] at z
+      exact ((pos_of_dart G k).ne' z).elim
+  have hh := propagate _ (c.prop.2.2.1 a b)
+  change l.idxOf ((gr c).tail b) ∈ s at hh
+  rw [hb,hl.idxOf_getElem j hj] at hh
+  exact hn hh
+
+theorem cover (c : Code 4) : ∃ d ∈ ids, ∀ (r : Row) (w : Witness),
+    checkMatrix r w = true → w.tails = d.2 → Nonempty (Iso (gr c) (model r w)) := by
+  obtain ⟨d,hd,l,hl,h,hm⟩ := generated c
+  obtain ⟨s,hs⟩ := all_profiles d hd _ hm
+  cases s with
+  | cut t => exact (no_cut c hl h t hs).elim
+  | keep k p =>
+    simp only [approve,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq,beq_iff_eq] at hs
+    obtain ⟨⟨⟨⟨hk,hp⟩,ht⟩,_⟩,eq⟩ := hs
+    refine ⟨k,hk,?_⟩
+    intro r w hw he
+    have hg (i) : (model r w).tail i ∈ p := by
+      apply ht
+      rw [← he,← List.mem_toFinset,← vertices_eq hw]
+      exact Finset.mem_image_of_mem _ (Finset.mem_univ _)
+    rw [← he,counts hw] at eq
+    exact of_grid (f:=c.val.2) (g:=(model r w).tail) hl
+      (fun i => (h _).mpr (Finset.mem_filter.mpr ⟨Finset.mem_univ _,c.prop.2.1 i⟩))
+      hp hg eq.symm
+
+theorem exactly_one (c : Code 4) : ∃! i : Index, Represents i c := by
+  obtain ⟨d,hd,h⟩ := cover c
+  obtain ⟨r,w,_,ht,_,hw,_⟩ := checked d hd
+  obtain ⟨φ⟩ := h r w hw ht
+  let i : Index := ⟨d,List.mem_toFinset.mpr hd⟩
+  have hi : Represents i c := ⟨r,w,hw,ht,⟨invert φ⟩⟩
+  exact ⟨i,hi,fun j hj => represents_unique hj hi
+    ⟨Equiv.refl _,fun _ => rfl,fun _ _ => Iff.rfl⟩⟩
+
+
+theorem same_model {r s : Row} {u v : Witness} (hu : checkMatrix r u = true)
+    (hv : checkMatrix s v = true) (ht : u.tails = v.tails) :
+    Nonempty (Iso (model r u) (model s v)) := by
+  have he := (sizes hu).2.1
+  have hf := (sizes hv).2.1
+  unfold q at he hf
+  rw [ht] at he
+  have hn : r.b.length = s.b.length := by omega
+  let σ : E r ≃ E s := finCongr hn
+  refine ⟨⟨Equiv.prodCongr σ (Equiv.refl _),fun _ => rfl,?_⟩⟩
+  intro i j
+  change readAt u.tails (flat i) = readAt u.tails (flat j) ↔ _
+  rw [ht]
+  exact Iff.rfl
+
+theorem census : ∃ f : Index → Code 4, Fintype.card Index = 111 ∧
+    (∀ i, Represents i (f i)) ∧ ∀ c : Code 4, ∃! i, Nonempty (Iso (gr c) (gr (f i))) := by
+  obtain ⟨hc,f,hf,_⟩ := family
+  refine ⟨f,hc,hf,?_⟩
+  intro c
+  obtain ⟨i,hi,_⟩ := exactly_one c
+  refine ⟨i,?_,fun j ⟨φ⟩ => represents_unique (hf j) hi (invert φ)⟩
+  obtain ⟨_,_,hu,ht,⟨ψ⟩⟩ := hi
+  obtain ⟨_,_,hv,hs,⟨ξ⟩⟩ := hf i
+  obtain ⟨φ⟩ := same_model hu hv (ht.trans hs.symm)
+  exact ⟨join (invert ψ) (join φ ξ)⟩
+
+end Kemeny.Census
+end ExhaustSource
