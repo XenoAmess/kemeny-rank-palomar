@@ -23,8 +23,8 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    Fixed-rank maximum, rational near-maximum windows, explicit cutoff,
-    periodic corrections and isomorphism classes.
+    Integer certificate verification and graph interpretation,
+    simplex bounds, finite extremes and the marked-edge tail test.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -68,211 +68,223 @@ alignment:
       lean: Kemeny.DartGraph.fundamental_exists
       module: Solution
       status: proved
-    - source: "K02 (Rational)"
-      lean: Kemeny.Doubling.H_rational
+    - source: "K06 (IndexRow)"
+      lean: Kemeny.Four.flat_inj
       module: Solution
       status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.mindeg
+    - source: "K06 (IndexRow)"
+      lean: Kemeny.Four.flip
       module: Solution
       status: proved
-    - source: "K09 (Catalog)"
-      lean: Kemeny.Catalog.conn
+    - source: "K06 (IndexRow)"
+      lean: Kemeny.Four.flat_lt
       module: Solution
       status: proved
-    - source: "K09 (MarkedIso)"
-      lean: Kemeny.Catalog.edge_image
+    - source: "K06 (IndexRow)"
+      lean: Kemeny.Four.flat_onto
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.curved
+    - source: "K06 (IndexRow)"
+      lean: Kemeny.Four.after_mem
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.optimum
+    - source: "K06 (IndexRow)"
+      lean: Kemeny.Four.length_after
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.simple
+    - source: "K06 (IndexRow)"
+      lean: Kemeny.Four.sum_after
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.nonneg
+    - source: "K06 (IndexRow)"
+      lean: Kemeny.Four.sum_flat
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.zero_product
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.sizes
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.zero_sum
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.numeric
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.expansion
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.column
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.cost_nonneg
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.dimension
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.costs
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.out_card
       module: Solution
       status: proved
-    - source: "K05 (Leader)"
-      lean: Kemeny.Window.best
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.min_three
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.clears_own
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.sum_over
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.multiple
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.unit_col
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.period
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.kernel_row_sum
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.price_eq
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.inverse_column
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.support_exists
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.fundamental
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.floor_le
+    - source: "K06 (MatrixProof)"
+      lean: Kemeny.Four.coefficient
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.trial_valid
+    - source: "K06 (RowSums)"
+      lean: Kemeny.Four.read_eq
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.translate
+    - source: "K06 (RowSums)"
+      lean: Kemeny.Four.list_sum
       module: Solution
       status: proved
-    - source: "K05 (Seed)"
-      lean: Kemeny.Window.seed
+    - source: "K06 (RowSums)"
+      lean: Kemeny.Four.dot_nat
       module: Solution
       status: proved
-    - source: "K05 (Cutoff)"
-      lean: Kemeny.Window.budget_max
+    - source: "K06 (RowSums)"
+      lean: Kemeny.Four.dot_real
       module: Solution
       status: proved
-    - source: "K05 (Cutoff)"
-      lean: Kemeny.Window.rising
+    - source: "K06 (RowSums)"
+      lean: Kemeny.Four.shape
       module: Solution
       status: proved
-    - source: "K05 (Cutoff)"
-      lean: Kemeny.Window.grows
+    - source: "K06 (RowSums)"
+      lean: Kemeny.Four.mul_len
       module: Solution
       status: proved
-    - source: "K05 (Cutoff)"
-      lean: Kemeny.Window.finite_cut
+    - source: "K06 (RowSums)"
+      lean: Kemeny.Four.action_eq
       module: Solution
       status: proved
-    - source: "K05 (Cutoff)"
-      lean: Kemeny.Window.test_exists
+    - source: "K06 (RowSums)"
+      lean: Kemeny.Four.quad_eq
       module: Solution
       status: proved
-    - source: "K05 (WindowBox)"
-      lean: Kemeny.Window.integral
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.mass
       module: Solution
       status: proved
-    - source: "K05 (WindowBox)"
-      lean: Kemeny.Window.shift
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.den_pos
       module: Solution
       status: proved
-    - source: "K05 (WindowBox)"
-      lean: Kemeny.Window.select
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.simplex
       module: Solution
       status: proved
-    - source: "K05 (WindowBox)"
-      lean: Kemeny.Window.fill
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.arithmetic
       module: Solution
       status: proved
-    - source: "K05 (WindowList)"
-      lean: Kemeny.Window.alloc_offset
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.scaled_entry
       module: Solution
       status: proved
-    - source: "K05 (WindowList)"
-      lean: Kemeny.Window.large
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.row_curvature
       module: Solution
       status: proved
-    - source: "K05 (WindowList)"
-      lean: Kemeny.Window.finite_box
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.eval_row
       module: Solution
       status: proved
-    - source: "K05 (WindowList)"
-      lean: Kemeny.Window.floor_score
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.eval_quad
       module: Solution
       status: proved
-    - source: "K05 (WindowList)"
-      lean: Kemeny.Window.box_min
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.action_vec
       module: Solution
       status: proved
-    - source: "K05 (WindowList)"
-      lean: Kemeny.Window.exact_list
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.leading_eq
       module: Solution
       status: proved
-    - source: "K05 (WindowIso)"
-      lean: Kemeny.Window.fund_iso
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.support_ineq
       module: Solution
       status: proved
-    - source: "K05 (WindowIso)"
-      lean: Kemeny.Window.real_iso
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.linear_eq
       module: Solution
       status: proved
-    - source: "K05 (WindowIso)"
-      lean: Kemeny.Window.form_iso
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.optimizer
       module: Solution
       status: proved
-    - source: "K05 (WindowIso)"
-      lean: Kemeny.Window.fixes
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.bounded
       module: Solution
       status: proved
-    - source: "K05 (WindowIso)"
-      lean: Kemeny.Window.orbit_equiv
+    - source: "K06 (RowSupport)"
+      lean: Kemeny.Four.discrete_bound
       module: Solution
       status: proved
-    - source: "K05 (WindowIso)"
-      lean: Kemeny.Window.offset_orbit
+    - source: "K06 (SmallProof)"
+      lean: Kemeny.Four.covers_cons
       module: Solution
       status: proved
-    - source: "K05 (WindowIso)"
-      lean: Kemeny.Window.representatives
+    - source: "K06 (SmallProof)"
+      lean: Kemeny.Four.alloc_mem
       module: Solution
       status: proved
-    - source: "K05 (MaxGraph)"
-      lean: Kemeny.Window.same_value
+    - source: "K06 (SmallProof)"
+      lean: Kemeny.Four.above
       module: Solution
       status: proved
-    - source: "K05 (MaxGraph)"
-      lean: Kemeny.Window.quotient
+    - source: "K06 (SmallProof)"
+      lean: Kemeny.Four.cost_comm
       module: Solution
       status: proved
-    - source: "K05 (MaxGraph)"
-      lean: Kemeny.Window.maximum
+    - source: "K06 (SmallProof)"
+      lean: Kemeny.Four.quad_def
       module: Solution
       status: proved
-    - source: "K05 (MaxGraph)"
-      lean: Kemeny.Window.periodic
+    - source: "K06 (SmallProof)"
+      lean: Kemeny.Four.short_max
       module: Solution
       status: proved
-    - source: "K05 (MaxGraph)"
-      lean: Kemeny.Window.time_bound
+    - source: "K10 (MinRow)"
+      lean: Kemeny.Four.ray_value
       module: Solution
       status: proved
-    - source: "K05 (MaxGraph)"
-      lean: Kemeny.Window.lenEquivalence
+    - source: "K10 (MinRow)"
+      lean: Kemeny.Four.short_min
       module: Solution
       status: proved
-    - source: "K05 (MaxGraph)"
-      lean: Kemeny.Window.small_table
+    - source: "K10 (MinRow)"
+      lean: Kemeny.Four.shift18
+      module: Solution
+      status: proved
+    - source: "K10 (MinRow)"
+      lean: Kemeny.Four.tail_min
+      module: Solution
+      status: proved
+    - source: "K06 (CheckedRows)"
+      lean: Kemeny.Four.recordCount
+      module: Solution
+      status: proved
+    - source: "K06 (CheckedRows)"
+      lean: Kemeny.Four.checked
       module: Solution
       status: proved

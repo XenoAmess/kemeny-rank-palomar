@@ -17,6 +17,96 @@ public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
 public import Mathlib.Data.Rat.BigOperators
 @[expose] public section
+noncomputable section BoundsSource
+namespace Kemeny.Bounds
+/-- Nonnegative integral data for one scaled quadratic matrix and a simplex certificate. -/
+structure Row where
+  tag : Nat
+  b : List Nat
+  h : List (List Nat)
+  denom : Nat
+  p : List Nat
+  c : Nat
+  t : Nat
+/-- Integer dot product with paired list positions. -/
+def dot (x y : List Nat) : Nat := (List.zipWith (· * ·) x y).sum
+/-- Five special coefficient pairs or the general exclusion inequalities. -/
+def top (tag c t D : Nat) : Bool :=
+  if tag == 1000112132234354455 then 12*c == 79*D && 6*t == 107*D
+  else if tag == 10001121422333444 then 81*c == 533*D && 6*t == 97*D
+  else if tag == 1000112122334354455 then 81*c == 533*D && 3*t == 56*D
+  else if tag == 100021113222333 then 2*c == 13*D && t == 12*D
+  else if tag == 10004111422243334 then 2*c == 13*D && t == 14*D
+  else 2*c <= 13*D && 32*c <= 179*D + 2*t
+/-- The exact winning mark at eighteen and inequalities for the other marks. -/
+def bottom (tag i den a v slope : Nat) : Bool :=
+  if tag == 1010102122334354545 && i == 4 then
+    15*v == 17038*den && 5*slope == 512*den && a == 2*den
+  else
+    15*v > 17038*den && 5*slope >= 512*den && a >= 2*den
+/-- Support, dimensions, leading terms and marked-edge tests. -/
+def check (r : Row) : Bool :=
+  let n := r.b.length
+  let den := r.denom
+  let D := den*r.p.sum
+  let d := 18-r.b.sum
+  let hp := r.h.map (fun row => dot row r.p)
+  let hb := r.h.map (fun row => dot row r.b)
+  let bb := dot hb r.b
+  D > 0 && r.b.sum <= 18 && r.p.length == n && r.h.length == n &&
+    r.h.all (fun row => row.length == n) &&
+    hp.all (fun v => v <= r.c) && dot hp r.p == r.c*r.p.sum &&
+    r.t + 2*dot hp r.b == 2*r.c*r.b.sum && top r.tag r.c r.t D &&
+    (List.range n).all fun i =>
+      let a := (r.h[i]?.getD [])[i]?.getD 0
+      let u := hb[i]?.getD 0
+      bottom r.tag i den a (bb+2*d*u+d*d*a) (2*(u+d*a))
+end Kemeny.Bounds
+end BoundsSource
+noncomputable section InverseSource
+namespace Kemeny.Bounds
+/-- Tails in dart order and a shifted integral fundamental matrix. -/
+structure Witness where
+  tails : List Nat
+  scale : Nat
+  shift : Nat
+  M : List (List Nat)
+/-- A matrix lookup. Dimensions are checked separately. -/
+def entry (m : List (List Nat)) (i j : Nat) := (m[i]?.getD [])[j]?.getD 0
+/-- Consecutive pairs represent opposite darts. -/
+def rev (i : Nat) := if i % 2 == 0 then i+1 else i-1
+/-- Scaled inverse identities, lower bounds and edge coefficient reconstruction. -/
+def checkMatrix (r : Row) (w : Witness) : Bool :=
+  let q := w.tails.length
+  let D := w.scale
+  let ids := List.range q
+  let es := List.range r.b.length
+  let v := fun i => w.tails[i]?.getD 0
+  let f := entry w.M
+  let pair := fun i j => f (2*i) (2*j) + f (2*i) (2*j+1) +
+    f (2*i+1) (2*j) + f (2*i+1) (2*j+1)
+  let diag := fun i => f (2*i) (2*i) + f (2*i+1) (2*i+1)
+  D > 0 && q == 2*r.b.length && q > 0 &&
+    w.M.length == q && w.M.all (fun a => a.length == q) &&
+    w.tails.foldl (fun acc digit => 10*acc+digit) 1 == r.tag &&
+    w.tails.all (· < 10) &&
+    ids.all (fun i =>
+      let succ := ids.filter fun j => v j == v (rev i) && j != rev i
+      let n := succ.length
+      n >= 2 && ids.all fun j =>
+        q*n*f i j + n*D ==
+          q*(succ.map (fun k => f k j)).sum + (if i == j then q*n*D else 0)) &&
+    ids.all (fun j => (ids.map fun i => f i j).sum == D+q*w.shift) &&
+    es.all fun i =>
+      let a := v (2*i)
+      let b := v (2*i+1)
+      let repeated := (List.range i).any fun j => v (2*j) == a && v (2*j+1) == b
+      a <= b && (r.b[i]?.getD 0) == (if a == b then 3 else if repeated then 2 else 1) &&
+        es.all fun j =>
+          2*D*entry r.h i j + r.denom*(pair i j + pair j i) ==
+          2*r.denom*(diag i + diag j + (if i == j then D else 0))
+end Kemeny.Bounds
+end InverseSource
 noncomputable section EnergySource
 namespace Kemeny
 /-- An undirected multigraph given by tails and a fixed-point-free reversal of darts. -/
@@ -203,67 +293,6 @@ def fundamental (hd : G.MinThree) (hconn : G.Connected) : D → D → ℝ :=
 end DartGraph
 end Kemeny
 end KernelSource
-noncomputable section StrandSource
-namespace Kemeny.Strand
-open DartGraph
-variable {D V : Type*} [Fintype D] [DecidableEq V] {G : DartGraph D V}
-/-- The tail of this dart has degree at least three. -/
-def branch (G : DartGraph D V) (a : D) := 3 ≤ G.degree (G.tail a)
-/-- A permitted continuation through a vertex of degree two. -/
-def step (G : DartGraph D V) (a b : D) :=
-  G.tail (G.rev a) = G.tail b ∧ G.degree (G.tail b) = 2 ∧ G.rev a ≠ b
-/-- A strand prefix indexed by the number of continuations. -/
-inductive Path (G : DartGraph D V) (a : D) : ℕ → D → Prop
-  | nil : Path G a 0 a
-  | snoc {n b c} : Path G a n b → step G b c → Path G a (n+1) c
-namespace Path
-variable {a b c e : D} {n m : ℕ}
-end Path
-variable {a b c : D} {n : ℕ}
-/-- Every vertex has degree at least two. -/
-def MinTwo (G : DartGraph D V) := ∀ v, 2 ≤ G.degree v
-/-- Some branch dart leads to the given dart along a strand. -/
-def reached (G : DartGraph D V) (d : D) := ∃ a n, branch G a ∧ Path G a n d
-end Kemeny.Strand
-end StrandSource
-noncomputable section CompressSource
-namespace Kemeny.Strand
-open DartGraph
-variable {D V : Type*} [Fintype D] [DecidableEq V] {G : DartGraph D V}
-/-- Darts leaving the branch vertices. -/
-abbrev Start (G : DartGraph D V) :=
-  {a // branch G a}
-instance (G : DartGraph D V) : DecidablePred (branch G) :=
-  fun a => inferInstanceAs (Decidable (3 ≤ G.degree (G.tail a)))
-/-- The set of branch vertices. -/
-def vertices [Fintype V] (G : DartGraph D V) := Finset.univ.filter (fun v => 3 ≤ G.degree v)
-end Kemeny.Strand
-end CompressSource
-noncomputable section LegalStrandSource
-namespace Kemeny.Strand
-variable {D V : Type*} [Fintype D] [DecidableEq V] {G : DartGraph D V}
-/-- No loops and at most one dart per ordered pair of endpoints. -/
-def Simple (C : DartGraph D V) :=
-  (∀ i, C.tail i ≠ C.tail (C.rev i)) ∧
-  ∀ i j, C.tail i = C.tail j → C.tail (C.rev i) = C.tail (C.rev j) → i = j
-/-- A loop has depth at least two. At most one parallel edge has depth zero. -/
-def Legal (C : DartGraph D V) (l : D → ℕ) :=
-  (∀ a, C.tail a = C.tail (C.rev a) → 2 ≤ l a) ∧
-  ∀ a b, C.tail a = C.tail b → C.tail (C.rev a) = C.tail (C.rev b) →
-    l a = 0 → l b = 0 → a = b
-variable (hd : MinTwo G)
-variable {i j : D}
-end Kemeny.Strand
-end LegalStrandSource
-noncomputable section StrandIsoSource
-namespace Kemeny.Strand
-/-- A dart bijection preserving reversal and the tail partition. -/
-structure Iso {D V F W : Type*} (G : DartGraph D V) (H : DartGraph F W) where
-  toDart : D ≃ F
-  rev : ∀ d, toDart (G.rev d) = H.rev (toDart d)
-  tails : ∀ i j, G.tail i = G.tail j ↔ H.tail (toDart i) = H.tail (toDart j)
-end Kemeny.Strand
-end StrandIsoSource
 noncomputable section OffsetsSource
 namespace Kemeny.Offsets
 variable {R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R] [Archimedean R]
@@ -404,370 +433,354 @@ def extend (A : ι → ι → ℚ) (i j : ι) : K := A i j
 def liftRat (p : ι → ℚ) (i : ι) : K := p i
 end Kemeny.Support
 end SupportSource
-noncomputable section RationalSource
-namespace Kemeny
-open FirstHit
-section Descent
-variable {I J : Type*}
-end Descent
-namespace DartGraph
-variable {D V : Type*} [Fintype D] [DecidableEq D] [DecidableEq V] (G : DartGraph D V)
-/-- Rational entries of the nonbacktracking matrix. -/
-def kernelQ (i j : D) : ℚ :=
-  if j ∈ (G.outgoing (G.tail (G.rev i))).erase (G.rev i) then
-    1 / ((G.degree (G.tail (G.rev i)) : ℚ) - 1)
-  else 0
-/-- Rational entries of identity minus transition plus uniform projection. -/
-def centeredQ (i j : D) : ℚ :=
-  (if i = j then 1 else 0) - G.kernelQ i j + 1 / (Fintype.card D : ℚ)
-end DartGraph
-namespace Doubling
-variable {ι : Type*} [DecidableEq ι]
-/-- The unsymmetrized rational length coefficient. -/
-def rawQ (B : Dart ι → Dart ι → ℚ) (i j : ι) : ℚ :=
-  2 * (∑ a : Bool, B (i, a) (i, a)) - (∑ a : Bool, ∑ c : Bool, B (i, a) (j, c)) +
-    if i = j then 1 else 0
-/-- The symmetric rational length coefficient. -/
-def HQ (B : Dart ι → Dart ι → ℚ) (i j : ι) : ℚ := (rawQ B i j + rawQ B j i) / 2
-variable [Fintype ι] {V : Type*} [DecidableEq V]
-theorem H_rational (G : DartGraph (ι × Bool) V) (hd : G.MinThree) (hconn : G.Connected) : ∃ A : ι → ι → ℚ, ∀ i j, H (G.fundamental hd hconn) i j = (A i j : ℝ) := by sorry
-end Doubling
-end Kemeny
-end RationalSource
 noncomputable section CoreCodeSource
 namespace Kemeny.CoreCode
-open Strand Doubling
-variable {A V B W : Type} {G : DartGraph A V} {H : DartGraph B W}
-/-- Reverse the dart bijection. -/
-def invert (φ : Iso G H) : Iso H G where
-  toDart := φ.toDart.symm
-  rev i := by
-    obtain ⟨a,rfl⟩ := φ.toDart.surjective i
-    rw [← φ.rev,Equiv.symm_apply_apply,Equiv.symm_apply_apply]
-  tails i j := by
-    rw [φ.tails,Equiv.apply_symm_apply,Equiv.apply_symm_apply]
-/-- Compose two relabellings. -/
-def join {T U : Type} {K : DartGraph T U} (φ : Iso G H) (ψ : Iso H K) : Iso G K where
-  toDart := φ.toDart.trans ψ.toDart
-  rev i := by simp only [Equiv.trans_apply,φ.rev,ψ.rev]
-  tails i j := (φ.tails i j).trans (ψ.tails _ _)
+open Doubling
+variable {V : Type}
 /-- A graph whose reversal flips the Boolean orientation. -/
 def pairedCore {I : Type} (f : Dart I → V) : DartGraph (Dart I) V where
   tail := f
   rev := Equiv.prodCongr (Equiv.refl _) (⟨Bool.not,Bool.not,Bool.not_not,Bool.not_not⟩ : Bool ≃ Bool)
   invol := by rintro ⟨d,b⟩; cases b <;> rfl
   fixedFree := by rintro ⟨d,b⟩ h; cases b <;> cases h
-/-- Finite descriptions using outgoing fibers as vertex names. -/
-abbrev Raw (r : ℕ) := Σ k : Fin (3*r+1), Dart (Fin k.val) → Finset (Dart (Fin k.val))
-variable {r : ℕ}
-/-- The graph of a description. -/
-abbrev base (c : Raw r) := pairedCore c.2
-/-- A nonempty connected core of the required rank and minimum degree. -/
-def valid (c : Raw r) := 0 < c.1.val ∧ (base c).MinThree ∧ (base c).Connected ∧
-  (vertices (base c)).card + r = c.1.val + 1
-/-- The finite catalogue before forgetting labels. -/
-abbrev Code (r : ℕ) := {c : Raw r // valid c}
-/-- The edge labels of a core. -/
-abbrev Ed (c : Code r) := Fin c.val.1.val
-/-- Underlying paired graph. -/
-abbrev gr (c : Code r) := base c.val
-instance finiteCodes (r : ℕ) : Fintype (Code r) := by
-  classical
-  exact Fintype.ofFinite _
-instance nonemptyEdges (c : Code r) : Nonempty (Ed c) :=
-  ⟨⟨0,c.prop.1⟩⟩
-variable {I : Type} [Fintype I] [DecidableEq V] (C : DartGraph (Dart I) V)
-/-- Record the outgoing dart fiber at each vertex. -/
-def labels {k : ℕ} (σ : I ≃ Fin k) (d : Dart (Fin k)) : Finset (Dart (Fin k)) :=
-  Finset.univ.filter (fun i => C.tail (σ.symm i.1,i.2) = C.tail (σ.symm d.1,d.2))
-/-- Assign vertex labels by outgoing dart fibers. -/
-def encodeIso {k : ℕ} (σ : I ≃ Fin k) (hr : ∀ d, C.rev d = (d.1,!d.2)) :
-    Iso C (pairedCore (labels C σ)) where
-  toDart := Equiv.prodCongr σ (Equiv.refl _)
-  rev d := by rw [hr]; rfl
-  tails i j := by
-    let u := (σ i.1,i.2)
-    let v := (σ j.1,j.2)
-    change _ ↔ labels C σ u = labels C σ v
-    constructor
-    · intro e
-      ext d
-      simp [labels,u,v,e]
-    · intro h
-      have hu : u ∈ labels C σ u := by simp [labels]
-      rw [h] at hu
-      simpa [labels,u,v] using hu
-variable [Fintype V]
-variable [Fintype A] {P : DartGraph A V}
 end Kemeny.CoreCode
 end CoreCodeSource
-noncomputable section GraphKSource
-namespace Kemeny.GraphK
-open FirstHit Strand DartGraph
-variable {D V A W : Type*} [Fintype D] [DecidableEq D] [DecidableEq V]
-  [Fintype A] [DecidableEq A] (G : DartGraph D V)
-/-- First-hit survival probability after the specified number of transitions. -/
-def avoid (t : D) : ℕ → D → ℝ
-  | 0, s => if s = t then 0 else 1
-  | n+1, s => if s = t then 0 else act G.kernel (avoid t n) s
-/-- Expected first-hit time averaged over a uniform target dart. -/
-def value (s : D) : ℝ :=
-  (∑ t, sSup (Set.range fun n => ∑ k ∈ Finset.range n, avoid G t k s)) / Fintype.card D
-end Kemeny.GraphK
-end GraphKSource
-noncomputable section ProfileSource
-namespace Kemeny.Profile
-open Strand CoreCode Doubling Offsets
-variable {I V : Type} [DecidableEq V] (f : Dart I → V)
-/-- The unordered set of endpoint labels. -/
-def endsOf (i : I) : Finset V := {f (i,false), f (i,true)}
-/-- Realized endpoint classes. -/
-abbrev ClassOf := Set.range (endsOf f)
-/-- Parallel class of a given edge. -/
-def cls (i : I) : ClassOf f := ⟨_,i,rfl⟩
-/-- A single distinct endpoint means a loop. -/
-def loopClass (c : ClassOf f) := c.val.card = 1
-instance loopDec : DecidablePred (loopClass f) := fun c =>
-  inferInstanceAs (Decidable (c.val.card = 1))
-/-- A chosen representative of each parallel class. -/
-def rep (c : ClassOf f) : I := c.prop.choose
-variable [DecidableEq I]
-/-- Three on loops, one on designated nonloops, two otherwise. -/
-def lower (i : I) : ℤ :=
-  if loopClass f (cls f i) then 3 else if i = rep f (cls f i) then 1 else 2
-variable {r : ℕ} (c : Code r)
-/-- The lower bound function on a code. -/
-abbrev bound := lower c.val.2
-end Kemeny.Profile
-end ProfileSource
-noncomputable section CatalogSource
-namespace Kemeny.Catalog
-open Strand CoreCode GraphK Doubling Offsets Profile FirstHit
-variable {r m : ℕ} (c : Code r)
-theorem mindeg : (gr c).MinThree := by sorry
-theorem conn : (gr c).Connected := by sorry
-/-- Fundamental matrix of the core chain. -/
-def fund := (gr c).fundamental (mindeg c) (conn c)
-/-- Real quadratic coefficient matrix on undirected edges. -/
-def mat := H (fund c)
-/-- Rational coefficients for the same quadratic form. -/
-def rat := (H_rational (gr c) (mindeg c) (conn c)).choose
-/-- Exact rational numerator for integer lengths. -/
-def score (l : Ed c → ℤ) := form (rat c) (liftInt l)
-variable {D V : Type} [Fintype D] [DecidableEq D] [DecidableEq V] {G : DartGraph D V}
-/-- Numerator obtained directly from the original graph walk. -/
-def num (G : DartGraph D V) (m : ℕ) (s : D) : ℝ := 2 * m * (value G s + 1/2)
-end Kemeny.Catalog
-end CatalogSource
-noncomputable section MarkedIsoSource
-namespace Kemeny.Catalog
-open Strand CoreCode Doubling Offsets Profile
-variable {r : ℕ} {c d : Code r} (φ : Iso (gr c) (gr d))
-/-- Forget orientation after relabelling. -/
-def edgeMap (i : Ed c) : Ed d := (φ.toDart (i,false)).1
-theorem edge_image (x : Dart (Ed c)) : (φ.toDart x).1 = edgeMap φ x.1 := by sorry
-/-- The induced edge bijection. -/
-def edgeIso : Ed c ≃ Ed d where
-  toFun := edgeMap φ
-  invFun := edgeMap (invert φ)
-  left_inv i := by
-    exact (edge_image (invert φ) (φ.toDart (i,false))).symm.trans
-      (congrArg Prod.fst (φ.toDart.symm_apply_apply (i,false)))
-  right_inv i := by
-    exact (edge_image φ (φ.toDart.symm (i,false))).symm.trans
-      (congrArg Prod.fst (φ.toDart.apply_symm_apply (i,false)))
-/-- A length-preserving core isomorphism. -/
-def congruent (l : Ed c → ℤ) (t : Ed d → ℤ) :=
-  ∃ ψ : Iso (gr c) (gr d), ∀ i, l i = t (edgeIso ψ i)
-end Kemeny.Catalog
-end MarkedIsoSource
-noncomputable section MinGraphSource
-namespace Kemeny.Catalog
-open Strand CoreCode Profile Offsets Doubling
-variable {r m : ℕ}
-/-- Attainment of a numerator by a graph of given rank and size. -/
-def occurs (r m : ℕ) (x : ℝ) :=
-  ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_w : DecidableEq V)
-    (G : DartGraph D V), MinTwo G ∧ G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧
-      m+1 = Fintype.card V + r ∧ ∃ i, num G m i = x
-end Kemeny.Catalog
-end MinGraphSource
-noncomputable section LeaderSource
-namespace Kemeny.Window
-open CoreCode Profile Catalog Offsets Support
-variable {r m : ℕ} (c : Code r)
-theorem curved : Curved (rat c) := by sorry
-theorem optimum : ∃ p : Ed c → ℚ, simplex p ∧ (∀ x, simplex x → form (rat c) x ≤ form (rat c) p) ∧ (∀ x, simplex x → form (rat c) x = form (rat c) p → x = p) ∧ ∃ q : Ed c → ℤ, ∀ i, (q i : ℚ) = denominator p * p i := by sorry
-/-- Unique rational maximum point on the unit simplex. -/
-def slope := (optimum c).choose
-/-- Quadratic coefficient of the optimized numerator. -/
-def leading := form (rat c) (slope c)
-/-- Coordinate penalties at the simplex optimum. -/
-def g := gap (rat c) (slope c)
-/-- Linear cost of the lower bounds. -/
-def linear := dot (g c) (liftInt (bound c))
-/-- Signed displacement from the scaled optimum. -/
-def offset (m : ℕ) (l : Ed c → ℤ) := fun i => (l i : ℚ) - m * slope c i
-/-- The negative quadratic form on displacements of sum zero. -/
-def loss (y : Ed c → ℚ) := -form (rat c) y
-/-- Cost above the prescribed lower bounds. -/
-def penalty (l : Ed c → ℤ) := ∑ i, g c i * ((l i : ℚ) - bound c i)
-theorem simple : simplex (slope c) := by sorry
-theorem nonneg (i : Ed c) : 0 ≤ g c i := by sorry
-theorem zero_product (i : Ed c) : g c i * slope c i = 0 := by sorry
-theorem zero_sum {l : Ed c → ℤ} (h : admissible (bound c) m l) : ∑ i, offset c m l i = 0 := by sorry
-theorem expansion {l : Ed c → ℤ} (h : admissible (bound c) m l) : score c l = leading c * m^2 - linear c * m - m * penalty c l - loss c (offset c m l) := by sorry
-theorem cost_nonneg {y : Ed c → ℚ} (h : ∑ i, y i = 0) : 0 ≤ loss c y := by sorry
-theorem costs {l : Ed c → ℤ} (h : admissible (bound c) m l) : 0 ≤ penalty c l ∧ 0 ≤ loss c (offset c m l) ∧ ∀ i, g c i * ((l i : ℚ) - bound c i) ≤ penalty c l := by sorry
-/-- Cores agreeing in both leading coefficients. -/
-def Leader (p : Code r) := leading c = leading p ∧ linear c = linear p
-/-- Maximize the quadratic coefficient, breaking ties by least linear cost. -/
-def Top := ∀ d : Code r, leading d ≤ leading c ∧ (leading d = leading c → linear c ≤ linear d)
-theorem best (hr : 2 ≤ r) : ∃ p : Code r, Top p := by sorry
-end Kemeny.Window
-end LeaderSource
-noncomputable section SeedSource
-namespace Kemeny.Window
-open Profile CoreCode Offsets Support Catalog
-variable {r : ℕ} (c : Code r)
-/-- Sum of all prescribed minimum lengths. -/
-def price := (∑ i, bound c i).toNat
-/-- Multiplication by d makes each slope integral. -/
-def Clears (d : ℕ) := ∀ i, ∃ z : ℤ, (z : ℚ) = d * slope c i
-/-- A positive common period on all leaders. -/
-def Common (p : Code r) (L : ℕ) := 0 < L ∧ ∀ d : Code r, Leader d p → Clears d L
-theorem clears_own : Clears c (denominator (slope c)) := by sorry
-theorem multiple {d : ℕ} (h : Clears c d) (k : ℕ) : Clears c (d*k) := by sorry
-theorem period (p : Code r) : ∃ L, Common p L ∧ ∀ n, Common p n → L ≤ n := by sorry
-theorem price_eq : (price c : ℤ) = ∑ i, bound c i := by sorry
-theorem support_exists : ∃ i, 0 < slope c i := by sorry
-/-- Componentwise floor of the scaled slope. -/
-def floorPart (j : ℕ) (i : Ed c) : ℤ := ⌊(j : ℚ) * slope c i⌋
-/-- Place leftover units on a positive coordinate. -/
-def trial (j : ℕ) (i : Ed c) : ℤ := bound c i + floorPart c j i +
-  if i = (support_exists c).choose then (j : ℤ) - ∑ k, floorPart c j k else 0
-theorem floor_le (j : ℕ) : ∑ i, floorPart c j i ≤ (j : ℤ) := by sorry
-theorem trial_valid (j : ℕ) : admissible (bound c) (price c + j) (trial c j) ∧ penalty c (trial c j) = 0 := by sorry
-theorem translate {m n : ℕ} {l : Ed c → ℤ} (h : admissible (bound c) m l) (hz : Clears c n) : ∃ t, admissible (bound c) (m+n) t ∧ penalty c t = penalty c l ∧ offset c (m+n) t = offset c m l := by sorry
-/-- Loss of the initial rounded vector. -/
-def seedLoss (j : ℕ) := loss c (offset c (price c+j) (trial c j))
-theorem seed (m : ℕ) (hm : price c ≤ m) : ∃ l, admissible (bound c) m l ∧ penalty c l = 0 ∧ loss c (offset c m l) = seedLoss c ((m-price c) % denominator (slope c)) := by sorry
-end Kemeny.Window
-end SeedSource
-noncomputable section CutoffSource
-namespace Kemeny.Window
-open Profile CoreCode Offsets Support Catalog
-variable {r : ℕ} (p : Code r)
-/-- Bound on the finitely many trial losses. -/
-def Budget (B : ℚ) := 0 ≤ B ∧ ∀ c : Code r, Leader c p →
-  ∀ j < denominator (slope c), seedLoss c j ≤ B
-theorem budget_max : ∃ B, Budget p B ∧ ∃ c : Code r, Leader c p ∧ ∃ j < denominator (slope c), seedLoss c j = B := by sorry
-/-- The common first two terms for the leaders. -/
-def topLine (m : ℕ) := leading p * m^2 - linear p * m
-/-- Difference from the leading baseline. -/
-def dropBy (c : Code r) (m : ℕ) :=
-  (leading p - leading c) * m^2 + (linear c - linear p) * m
-/-- Finite threshold inequalities for leaders and discarded cores. -/
-def Test (T : ℚ) (J M : ℕ) :=
-  0 < M ∧ 3*T < (J : ℚ)^2 ∧ ∀ c : Code r,
-   (Leader c p → price c ≤ M ∧ ∀ i,
-     (0 < g c i → T < M * g c i) ∧
-     (0 < slope c i → (bound c i : ℚ) + J ≤ M * slope c i)) ∧
-   (¬ Leader c p → T < dropBy p c M ∧
-     0 < 2 * (leading p - leading c) * M + (linear c - linear p))
-theorem rising (a b : ℚ) (ha : 0 ≤ a) {n m : ℕ} (hn : n ≤ m) (h : 0 < 2*a*n + b) : a * n^2 + b * n ≤ a * m^2 + b * m := by sorry
-theorem grows (a b T : ℚ) (ha : 0 ≤ a) (hp : a = 0 → 0 < b) : ∃ N : ℕ, ∀ m ≥ N, T < a*m^2 + b*m ∧ 0 < 2*a*m + b := by sorry
-theorem finite_cut {I : Type} [Fintype I] {f : I → ℕ → Prop} (h : ∀ i, ∃ n, ∀ m ≥ n, f i m) : ∃ n, ∀ m ≥ n, ∀ i, f i m := by sorry
-theorem test_exists (hp : Top p) (T : ℚ) : ∃ J M, Test p T J M := by sorry
-end Kemeny.Window
-end CutoffSource
-noncomputable section WindowBoxSource
-namespace Kemeny.Window
-open Profile CoreCode Offsets Support Catalog
-variable {r m J M L : ℕ} {T : ℚ} (p c : Code r)
-/-- The finite lattice window including zero-gap coordinates. -/
-def Box (J a : ℕ) (y : Ed c → ℚ) :=
-  Leader c p ∧ ∑ i, y i = 0 ∧ ∀ i,
-    (∃ z : ℤ, (z : ℚ) = a * slope c i + y i) ∧
-    -(J : ℚ) ≤ y i ∧ y i ≤ J ∧
-    (slope c i = 0 → (bound c i : ℚ) ≤ y i) ∧
-    (0 < g c i → y i = bound c i)
-/-- Reconstruct lengths from the offset, integral in its residue class. -/
-def alloc (m : ℕ) (y : Ed c → ℚ) (i : Ed c) := ⌊(m : ℚ) * slope c i + y i⌋
-theorem integral {a : ℕ} {y : Ed c → ℚ} (h : Box p c J a y) (i : Ed c) : (alloc c a y i : ℚ) = a * slope c i + y i := by sorry
-theorem shift (hl : Common p L) (m : ℕ) {y : Ed c → ℚ} (i : Ed c) (h : Leader c p) : (∃ z : ℤ, (z : ℚ) = (m%L : ℕ) * slope c i + y i) ↔ (∃ z : ℤ, (z : ℚ) = m * slope c i + y i) := by sorry
-theorem select (hp : Top p) (ht : Test p T J M) (hl : Common p L) (hm : M ≤ m) {l : Ed c → ℤ} (h : admissible (bound c) m l) (v : topLine p m - T ≤ score c l) : Box p c J (m%L) (offset c m l) ∧ penalty c l = 0 := by sorry
-theorem fill (ht : Test p T J M) (hl : Common p L) (hm : M ≤ m) {y : Ed c → ℚ} (h : Box p c J (m%L) y) : admissible (bound c) m (alloc c m y) ∧ offset c m (alloc c m y) = y ∧ score c (alloc c m y) = topLine p m - loss c y := by sorry
-end Kemeny.Window
-end WindowBoxSource
-noncomputable section WindowListSource
-namespace Kemeny.Window
-open CoreCode Profile Offsets Catalog
-variable {r m a M L J : ℕ} {T B A : ℚ} (p : Code r)
-/-- A labelled core and a rational displacement. -/
-abbrev Cell (r : ℕ) := Σ c : Code r, Ed c → ℚ
-/-- The constant loss attached to an offset. -/
-def cost (s : Cell r) := loss s.1 s.2
-/-- Conditions for an entry in the box. -/
-def valid (J a : ℕ) (s : Cell r) := Box p s.1 J a s.2
-/-- Length vector for a given family and edge count. -/
-def candidates (m : ℕ) (s : Cell r) := alloc s.1 m s.2
-theorem alloc_offset (c : Code r) (m : ℕ) (l : Ed c → ℤ) : alloc c m (offset c m l) = l := by sorry
-theorem large (hL : 0 < L) (ha : a < L) (M : ℕ) : ∃ n ≥ M, n % L = a := by sorry
-theorem finite_box (ht : Test p T J M) (hl : Common p L) (ha : a < L) : ∃ S : Finset (Cell r), ∀ s, s ∈ S ↔ valid p J a s := by sorry
-theorem floor_score (hb : Budget p B) (ht : Test p T J M) (hm : M ≤ m) : ∃ l, admissible (bound p) m l ∧ topLine p m - B ≤ score p l := by sorry
-theorem box_min (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A) (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) : ∃ δ : ℚ, 0 ≤ δ ∧ δ ≤ B ∧ (∃ s, valid p J a s ∧ cost s = δ) ∧ ∀ s, valid p J a s → δ ≤ cost s := by sorry
-/-- Offsets whose losses are within A of the best. -/
-def Listed (J a : ℕ) (δ A : ℚ) (s : Cell r) := valid p J a s ∧ cost s ≤ δ+A
-theorem exact_list (hr : 2 ≤ r) (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A) (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) : ∃ (δ : ℚ) (S : Finset (Cell r)), 0 ≤ δ ∧ δ ≤ B ∧ (∀ s, s ∈ S ↔ Listed p J a δ A s) ∧ ∀ m ≥ M, m%L = a → IsGreatest {x | occurs r m x} ((topLine p m - δ : ℚ) : ℝ) ∧ (∀ s ∈ S, admissible (bound s.1) m (candidates m s) ∧ score s.1 (candidates m s) = topLine p m - cost s ∧ 0 ≤ cost s - δ ∧ cost s - δ ≤ A) ∧ ∀ c : Code r, ∀ l, admissible (bound c) m l → (topLine p m - δ - score c l ≤ A ↔ ∃ y, (⟨c,y⟩ : Cell r) ∈ S ∧ alloc c m y = l) := by sorry
-end Kemeny.Window
-end WindowListSource
-noncomputable section WindowIsoSource
-namespace Kemeny.Window
-open Strand CoreCode Catalog Offsets FirstHit Doubling
-variable {r : ℕ} {c d : Code r} (φ : Iso (gr c) (gr d))
-theorem fund_iso (i j : Dart (Ed c)) : fund d (φ.toDart i) (φ.toDart j) = fund c i j := by sorry
-theorem real_iso (x : Ed d → ℝ) : form (mat c) (x ∘ (edgeIso φ)) = form (mat d) x := by sorry
-theorem form_iso (x : Ed d → ℚ) : form (rat c) (x ∘ (edgeIso φ)) = form (rat d) x := by sorry
-theorem fixes (i : Ed c) : slope d (edgeIso φ i) = slope c i := by sorry
-/-- Equivalence by an isomorphism transporting offsets. -/
-def orbit (a b : Cell r) :=
-  ∃ ψ : Iso (gr a.1) (gr b.1), ∀ i, a.2 i = b.2 (edgeIso ψ i)
-theorem orbit_equiv : Equivalence (@orbit r) := by sorry
-theorem offset_orbit {p : Code r} {J a m : ℕ} (s t : Cell r) (hs : valid p J a s) (ht : valid p J a t) {T : ℚ} {M L : ℕ} (h : Test p T J M) (hl : Common p L) (hm : M ≤ m) (he : m%L = a) : congruent (c:=s.1) (d:=t.1) (candidates m s) (candidates m t) ↔ orbit s t := by sorry
-theorem representatives {X : Type} (R : X → X → Prop) (h : Equivalence R) (S : Finset X) : ∃ U : Finset X, U ⊆ S ∧ (∀ x ∈ S, ∃ y ∈ U, R x y) ∧ ∀ x ∈ U, ∀ y ∈ U, R x y → x = y := by sorry
-end Kemeny.Window
-end WindowIsoSource
-noncomputable section MaxGraphSource
-namespace Kemeny.Window
-open Catalog Profile CoreCode Strand Offsets
-variable {r m M L J a : ℕ} {p c d : Code r} {A B : ℚ}
-theorem same_value {l : Ed c → ℤ} {t : Ed d → ℤ} (h : congruent (c:=c) (d:=d) l t) : score c l = score d t := by sorry
-/-- Exact optimization and near-optimization list in one residue class. -/
-def Spec (p : Code r) (M L a : ℕ) (A δ : ℚ) (U : Finset (Cell r)) :=
-  0 ≤ δ ∧ ∀ m ≥ M, m%L = a →
-    IsGreatest {x | occurs r m x} ((topLine p m - δ : ℚ) : ℝ) ∧
-    (∀ s ∈ U, admissible (bound s.1) m (candidates m s) ∧
-      (∀ i, (candidates m s i : ℚ) = m * slope s.1 i + s.2 i) ∧
-      topLine p m - δ - score s.1 (candidates m s) = cost s - δ ∧
-      0 ≤ cost s - δ ∧ cost s - δ ≤ A) ∧
-    (∀ s ∈ U, ∀ t ∈ U, congruent (c:=s.1) (d:=t.1) (candidates m s) (candidates m t) → s = t) ∧
-    ∀ c : Code r, ∀ l, admissible (bound c) m l →
-      (topLine p m - δ - score c l ≤ A ↔
-        ∃ t ∈ U, congruent (c:=c) (d:=t.1) l (candidates m t))
-theorem quotient (hr : 2 ≤ r) (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A) (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) : ∃ (δ : ℚ) (U : Finset (Cell r)), Spec p M L a A δ U := by sorry
-theorem maximum (hr : 2 ≤ r) (ha : 0 ≤ A) : ∃ (p : Code r) (B : ℚ) (M L J : ℕ) (δ : Fin L → ℚ) (U : Fin L → Finset (Cell r)), Top p ∧ Budget p B ∧ Test p (B+A) J M ∧ Common p L ∧ (∀ n, Common p n → L ≤ n) ∧ ∀ a, Spec p M L a.val A (δ a) (U a) := by sorry
-/-- Number of representatives in the current residue. -/
-def representativeCount {L : ℕ} (h : 0 < L) (U : Fin L → Finset (Cell r)) (m : ℕ) :=
-  (U ⟨m%L,Nat.mod_lt _ h⟩).card
-theorem periodic (h : 0 < L) (U : Fin L → Finset (Cell r)) (n : ℕ) : representativeCount h U (n+L) = representativeCount h U n := by sorry
-theorem time_bound {l : Ed c → ℤ} (hm : 0 < m) (hl : Leader c p) (h : admissible (bound c) m l) (i : Ed c) (hi : bound c i < l i) {q : ℚ} (hq : topLine p m - B ≤ q) : g c i / 2 - B / (2*m) ≤ (q / (2*m) - 1/2) - (score c l / (2*m) - 1/2) := by sorry
-/-- A core with integer edge labels. -/
-abbrev Vector (r : ℕ) := Σ d : Code r, Ed d → ℤ
-/-- Isomorphism preserving the integer length vectors. -/
-def equivLen (x y : Vector r) :=
-  congruent (c:=x.1) (d:=y.1) x.2 y.2
-theorem lenEquivalence : Equivalence (@equivLen r) := by sorry
-theorem small_table (r m : ℕ) : ∃ U : Finset (Vector r), (∀ x ∈ U, admissible (bound x.1) m x.2) ∧ (∀ x : Vector r, admissible (bound x.1) m x.2 → ∃ y ∈ U, equivLen x y) ∧ ∀ x ∈ U, ∀ y ∈ U, equivLen x y → x = y := by sorry
-end Kemeny.Window
-end MaxGraphSource
+noncomputable section IndexRowSource
+namespace Kemeny.Four
+open Bounds Doubling CoreCode DartGraph
+/-- Edge labels for a row. -/
+abbrev E (r : Row) := Fin r.b.length
+/-- List entry with a default for out-of-bounds indices. -/
+def readAt (l : List ℕ) (i : ℕ) := l[i]?.getD 0
+/-- Number each edge twice in opposite orientations. -/
+def flat {k : ℕ} (d : Dart (Fin k)) : ℕ := 2*d.1.val + d.2.toNat
+/-- Paired graph encoded by the tail array. -/
+def model (r : Row) (w : Witness) : DartGraph (Dart (E r)) ℕ :=
+  pairedCore (fun d => readAt w.tails (flat d))
+theorem flat_inj {k : ℕ} : Function.Injective (@flat k) := by sorry
+theorem flip {r : Row} {w : Witness} (d : Dart (E r)) : flat ((model r w).rev d) = Bounds.rev (flat d) := by sorry
+variable {r : Row} {w : Witness}
+/-- Number of oriented edges. -/
+abbrev q (w : Witness) := w.tails.length
+/-- Successors as a list of positions. -/
+def after (w : Witness) (i : ℕ) := (List.range (q w)).filter fun j =>
+  readAt w.tails j == readAt w.tails (Bounds.rev i) && j != Bounds.rev i
+/-- The corresponding finite set of outgoing darts. -/
+def out (r : Row) (w : Witness) (d : Dart (E r)) :=
+  ((model r w).outgoing ((model r w).tail ((model r w).rev d))).erase ((model r w).rev d)
+theorem flat_lt (h : q w = 2*r.b.length) (d : Dart (E r)) : flat d < q w := by sorry
+theorem flat_onto (h : q w = 2*r.b.length) (i) (hi : i < q w) : ∃ d : Dart (E r), flat d = i := by sorry
+theorem after_mem (h : q w = 2*r.b.length) (a b : Dart (E r)) : flat b ∈ after w (flat a) ↔ b ∈ out r w a := by sorry
+theorem length_after (h : q w = 2*r.b.length) (a : Dart (E r)) : (after w (flat a)).length = (out r w a).card := by sorry
+theorem sum_after (h : q w = 2*r.b.length) (a : Dart (E r)) (f : ℕ → ℕ) : ((after w (flat a)).map f).sum = ∑ b ∈ out r w a, f (flat b) := by sorry
+theorem sum_flat (h : q w = 2*r.b.length) (f : ℕ → ℕ) : ((List.range (q w)).map f).sum = ∑ d : Dart (E r), f (flat d) := by sorry
+end Kemeny.Four
+end IndexRowSource
+noncomputable section MatrixProofSource
+namespace Kemeny.Four
+open Bounds Doubling FirstHit DartGraph
+variable {r : Row} {w : Witness}
+/-- Shifted and scaled inverse in paired indexing. -/
+def rawM (r : Row) (w : Witness) (a b : Dart (E r)) := entry w.M (flat a) (flat b)
+/-- Undo the scalar shift and scale. -/
+def inverse (r : Row) (w : Witness) (a b : Dart (E r)) : ℝ :=
+  ((rawM r w a b : ℝ) - w.shift) / w.scale
+variable (h : checkMatrix r w = true)
+include h
+theorem sizes : 0 < w.scale ∧ q w = 2*r.b.length ∧ 0 < q w := by sorry
+theorem numeric (a b : Dart (E r)) :
+    let n := (out r w a).card
+    2 ≤ n ∧ q w * n * rawM r w a b + n*w.scale =
+      q w * (∑ k ∈ out r w a, rawM r w k b) + if a = b then q w * n * w.scale else 0 := by sorry
+theorem column (b : Dart (E r)) : ∑ a, rawM r w a b = w.scale + q w * w.shift := by sorry
+theorem dimension : Fintype.card (Dart (E r)) = q w := by sorry
+omit h in
+theorem out_card (a : Dart (E r)) : (out r w a).card + 1 = (model r w).degree ((model r w).tail ((model r w).rev a)) := by sorry
+theorem min_three : (model r w).MinThree := by sorry
+omit h in
+theorem sum_over (a : Dart (E r)) (f : Dart (E r) → ℝ) : ∑ k ∈ out r w a, (f k - w.shift) / w.scale = ((∑ k ∈ out r w a, f k) - (out r w a).card * (w.shift : ℝ)) / w.scale := by sorry
+theorem unit_col (b : Dart (E r)) : ∑ a, inverse r w a b = 1 := by sorry
+omit h in
+theorem kernel_row_sum (a b : Dart (E r)) : act (model r w).kernel (fun i => inverse r w i b) a = (((∑ k ∈ out r w a, rawM r w k b : ℕ) : ℝ) - (out r w a).card * (w.shift : ℝ)) / w.scale / (out r w a).card := by sorry
+theorem inverse_column (a b : Dart (E r)) : inverse r w a b - act (model r w).kernel (fun i => inverse r w i b) a + (∑ k, inverse r w k b) / Fintype.card (Dart (E r)) = if a = b then 1 else 0 := by sorry
+theorem fundamental (hc : (model r w).Connected) : (model r w).fundamental (min_three h) hc = inverse r w := by sorry
+theorem coefficient (hc : (model r w).Connected) (i j : E r) : (r.denom : ℝ) * H ((model r w).fundamental (min_three h) hc) i j = entry r.h i.val j.val := by sorry
+end Kemeny.Four
+end MatrixProofSource
+noncomputable section SmallSource
+namespace Kemeny.Bounds
+/-- Ordered distributions of extra length over the baseline. -/
+def allocations : List Nat → Nat → List (List Nat)
+  | [], n => if n == 0 then [[]] else []
+  | a :: tail, n => (List.range (n+1)).flatMap fun i =>
+    (allocations tail (n-i)).map fun xs => (a+i)::xs
+/-- Numerators and maximizing lengths at edge counts eight through fifteen. -/
+def maxima : List (Nat × Nat × Nat × Nat × List (List Nat)) := [
+  (8,14569,60,101020312132323,[[1,1,1,1,1,1,2]]),
+  (9,4128,13,101020312132333,[[1,1,1,1,1,1,3]]),
+  (10,8540,19,10004121314232434,[[3,1,1,1,1,1,1,1]]),
+  (11,10629,19,10004121314232434,[[4,1,1,1,1,1,1,1]]),
+  (12,12908,19,10004121314232434,[[5,1,1,1,1,1,1,1]]),
+  (13,10153,12,10004111423232434,[[3,1,3,1,1,2,1,1]]),
+  (14,6991,7,100031113232323,[[3,1,4,1,1,2,2],[4,1,3,1,1,2,2]]),
+  (15,1218,1,100031113222333,[[3,1,3,1,3,1,3]])]
+/-- Numerators and minimizing marks at edge counts eight through seventeen. -/
+def minima : List (Nat × Nat × Nat × Nat × List Nat) := [
+  (8,5084,21,10102041314232434,[0,1,2,3,4,5,6,7]),
+  (9,7333,24,10102041314232434,[0,1,3,5]),
+  (10,15775,42,10102041314232434,[0,1,3,5]),
+  (11,75979,168,10102041314232434,[0,1,3,5]),
+  (12,11246,21,10102041314232434,[0,1,3,5]),
+  (13,59238,95,10102031214243434,[2]),
+  (14,749792,1045,10102031214243434,[2]),
+  (15,854426,1045,10102031214243434,[2]),
+  (16,193104,209,10102031214243434,[2]),
+  (17,14477,14,1010102132425343545,[2,3])]
+/-- The finite maximum test including the exclusion branch. -/
+def shortMax (r : Row) : Bool :=
+  let d := r.denom * r.p.sum
+  maxima.all fun (m, num, den, tag, xs) =>
+    if m < r.b.sum || m*m*r.c*den < num*d + m*r.t*den then tag != r.tag
+    else
+      let ys := allocations r.b (m-r.b.sum)
+      let val := fun y => den * dot y (r.h.map (dot y))
+      let goal := num*r.denom
+      ys.all (fun y => val y <= goal) &&
+        (ys.filter (fun y => val y == goal)) == (if tag == r.tag then xs else [])
+/-- The finite minimum test evaluated at marked edges. -/
+def shortMin (r : Row) : Bool :=
+  let hb := r.h.map (dot r.b)
+  let base := dot r.b hb
+  let ids := List.range r.b.length
+  minima.all fun (m, num, den, tag, idx) =>
+    if m < r.b.sum then tag != r.tag
+    else
+      let x := m - r.b.sum
+      let val := fun i => den * (base + 2*x*(hb[i]?.getD 0) +
+        x*x*((r.h[i]?.getD [])[i]?.getD 0))
+      let goal := num*r.denom
+      ids.all (fun i => val i >= goal) &&
+        (ids.filter (fun i => val i == goal)) == (if tag == r.tag then idx else [])
+end Kemeny.Bounds
+end SmallSource
+noncomputable section RowSumsSource
+namespace Kemeny.Four
+open Bounds Doubling
+variable {k : ℕ} {x y : List ℕ}
+theorem read_eq (hi : x.length = k) (i : Fin k) : readAt x i.val = x[i.val]'(hi.symm ▸ i.isLt) := by sorry
+theorem list_sum (hi : x.length = k) : x.sum = ∑ i : Fin k, readAt x i.val := by sorry
+theorem dot_nat (hx : x.length = k) (hy : y.length = k) : dot x y = ∑ i : Fin k, readAt x i.val * readAt y i.val := by sorry
+variable {r : Row} {w : Witness}
+/-- A list as a real vector indexed by a core edge. -/
+def valAt (r : Row) (x : List ℕ) (i : E r) : ℝ := readAt x i.val
+/-- Apply the integer matrix to a column. -/
+def mulRow (r : Row) (x : List ℕ) := r.h.map fun a => dot a x
+/-- The scaled integer numerator. -/
+def quad (r : Row) (x : List ℕ) := dot x (mulRow r x)
+/-- Scaled matrix as a real array. -/
+def nmat (r : Row) (i j : E r) : ℝ := entry r.h i.val j.val
+theorem dot_real (hx : x.length = r.b.length) (hy : y.length = r.b.length) : (dot x y : ℝ) = Offsets.dot (valAt r x) (valAt r y) := by sorry
+theorem shape (h : check r = true) : 0 < r.denom ∧ 0 < r.p.sum ∧ r.b.sum ≤ 18 ∧ r.p.length = r.b.length ∧ r.h.length = r.b.length ∧ ∀ a ∈ r.h, a.length = r.b.length := by sorry
+theorem mul_len (h : check r = true) (x : List ℕ) : (mulRow r x).length = r.b.length := by sorry
+theorem action_eq (h : check r = true) (hx : x.length = r.b.length) : valAt r (mulRow r x) = Offsets.action (nmat r) (valAt r x) := by sorry
+theorem quad_eq (h : check r = true) (hx : x.length = r.b.length) : (quad r x : ℝ) = Offsets.form (nmat r) (valAt r x) := by sorry
+end Kemeny.Four
+end RowSumsSource
+noncomputable section RowSupportSource
+namespace Kemeny.Four
+open Bounds Doubling
+variable {r : Row} {w : Witness}
+/-- The row probability vector. -/
+def vec (r : Row) (i : E r) := valAt r r.p i / r.p.sum
+/-- Common denominator for the leading coefficients. -/
+def den (r : Row) : ℝ := (r.denom : ℝ) * r.p.sum
+/-- The edge form associated with the shifted-inverse witness. -/
+def table (r : Row) (w : Witness) := H (inverse r w)
+variable (h : check r = true) (hw : checkMatrix r w = true)
+include h
+omit h in
+theorem mass {x : List ℕ} (hx : x.length = r.b.length) : ∑ i, valAt r x i = (x.sum : ℝ) := by sorry
+theorem den_pos : 0 < den r := by sorry
+theorem simplex : Offsets.simplex (vec r) := by sorry
+theorem arithmetic : (∀ i, valAt r (mulRow r r.p) i ≤ r.c) ∧ Offsets.dot (valAt r (mulRow r r.p)) (valAt r r.p) = (r.c : ℝ) * r.p.sum ∧ r.t + 2 * Offsets.dot (valAt r (mulRow r r.p)) (valAt r r.b) = 2 * (r.c : ℝ) * r.b.sum := by sorry
+include hw
+variable (hc : (model r w).Connected)
+include hc
+omit h in
+theorem scaled_entry (i j : E r) : nmat r i j = r.denom * table r w i j := by sorry
+omit h in
+theorem row_curvature : Support.Curved (table r w) := by sorry
+theorem eval_row {x : List ℕ} (hx : x.length = r.b.length) : valAt r (mulRow r x) = fun i => (r.denom : ℝ) * Offsets.action (table r w) (valAt r x) i := by sorry
+theorem eval_quad {x : List ℕ} (hx : x.length = r.b.length) : (quad r x : ℝ) = r.denom * Offsets.form (table r w) (valAt r x) := by sorry
+theorem action_vec (i : E r) : den r * Offsets.action (table r w) (vec r) i = valAt r (mulRow r r.p) i := by sorry
+theorem leading_eq : den r * Offsets.form (table r w) (vec r) = r.c := by sorry
+theorem support_ineq (i : E r) : 0 ≤ Offsets.gap (table r w) (vec r) i := by sorry
+theorem linear_eq : den r * Offsets.dot (Offsets.gap (table r w) (vec r)) (valAt r r.b) = r.t := by sorry
+theorem optimizer (x : E r → ℝ) (hx : Offsets.simplex x) : ∑ i, (x i - vec r i)^2 ≤ 3 * (Offsets.form (table r w) (vec r) - Offsets.form (table r w) x) := by sorry
+theorem bounded {x : E r → ℝ} {m : ℕ} (hs : ∑ i, x i = m) (hx : ∀ i, valAt r r.b i ≤ x i) : den r * Offsets.form (table r w) x ≤ m^2 * (r.c : ℝ) - m * (r.t : ℝ) := by sorry
+theorem discrete_bound {x : List ℕ} {m : ℕ} (hn : x.length = r.b.length) (hs : x.sum = m) (hx : ∀ i, valAt r r.b i ≤ valAt r x i) : r.p.sum * quad r x + m*r.t ≤ m*m*r.c := by sorry
+end Kemeny.Four
+end RowSupportSource
+noncomputable section SmallProofSource
+namespace Kemeny.Four
+open Bounds
+/-- Lengths satisfying the coordinate bounds in a fixed order. -/
+def covers (b x : List ℕ) :=
+  x.length = b.length ∧ ∀ i < b.length, readAt b i ≤ readAt x i
+theorem covers_cons (a t : ℕ) (b x : List ℕ) : covers (a::b) (t::x) ↔ a ≤ t ∧ covers b x := by sorry
+theorem alloc_mem (b x : List ℕ) (n : ℕ) : x ∈ allocations b n ↔ covers b x ∧ x.sum = b.sum+n := by sorry
+variable {r : Row} {w : Witness} {x : List ℕ}
+theorem above (h : covers r.b x) (i : E r) : valAt r r.b i ≤ valAt r x i := by sorry
+theorem cost_comm (u v : List ℕ) : dot u v = dot v u := by sorry
+theorem quad_def (r : Row) (x : List ℕ) : dot x (r.h.map (dot x)) = quad r x := by sorry
+theorem short_max (h : check r = true) (hw : checkMatrix r w = true) (hc : (model r w).Connected) (ht : shortMax r = true) {m num den tag : ℕ} {xs : List (List ℕ)} (e : (m,num,den,tag,xs) ∈ maxima) (hx : covers r.b x) (hm : x.sum = m) : den * quad r x ≤ num * r.denom ∧ (den * quad r x = num * r.denom ↔ tag = r.tag ∧ x ∈ xs) := by sorry
+end Kemeny.Four
+end SmallProofSource
+noncomputable section MinRowSource
+namespace Kemeny.Four
+open Bounds Doubling
+variable {r : Row} {w : Witness}
+/-- Evaluate the scaled polynomial on one marked edge. -/
+def rayValue (r : Row) (m i : ℕ) :=
+  let x := m-r.b.sum
+  let u := mulRow r r.b
+  dot u r.b + 2*x*readAt u i + x*x*entry r.h i i
+/-- The derivative of the scaled numerator at eighteen. -/
+def gradient (r : Row) (i : ℕ) :=
+  2*(readAt (mulRow r r.b) i+(18-r.b.sum)*entry r.h i i)
+/-- Real length vector on a mark. -/
+def point (r : Row) (m : ℕ) (i j : E r) :=
+  valAt r r.b j + (↑(m-r.b.sum) : ℝ) * if j = i then 1 else 0
+theorem ray_value (h : check r = true) (hw : checkMatrix r w = true) (hc : (model r w).Connected) (m : ℕ) (i : E r) : (r.denom : ℝ) * Offsets.form (table r w) (point r m i) = rayValue r m i.val := by sorry
+theorem short_min (ht : shortMin r = true) {m num den tag : ℕ} {idx : List ℕ} (e : (m,num,den,tag,idx) ∈ minima) (hm : r.b.sum ≤ m) (i : E r) : num * r.denom ≤ den * rayValue r m i.val ∧ (den * rayValue r m i.val = num * r.denom ↔ tag = r.tag ∧ i.val ∈ idx) := by sorry
+theorem shift18 (h : check r = true) (x i : ℕ) : rayValue r (18+x) i = rayValue r 18 i + gradient r i*x + entry r.h i i*x*x := by sorry
+theorem tail_min (h : check r = true) (m : ℕ) (hm : 18 ≤ m) (i : E r) : (30*m*m+456*m)*r.denom ≤ 15*rayValue r m i.val + 890*r.denom ∧ ((30*m*m+456*m)*r.denom = 15*rayValue r m i.val + 890*r.denom ↔ r.tag = 1010102122334354545 ∧ i.val = 4) := by sorry
+end Kemeny.Four
+end MinRowSource
+noncomputable section CheckedRowsSource
+namespace Kemeny.Four
+open Bounds
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+/-- The complete input list of identifiers and dart tails used in this test. -/
+def ids : List (ℕ × List ℕ) := [
+  (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]),
+  (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4]),
+  (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]),
+  (100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]),
+  (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]),
+  (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5]),
+  (100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]),
+  (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5]),
+  (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4]),
+  (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2]),
+  (100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]),
+  (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]),
+  (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4]),
+  (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]),
+  (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]),
+  (100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3]),
+  (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]),
+  (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3]),
+  (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]),
+  (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4]),
+  (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3]),
+  (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]),
+  (1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2]),
+  (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4]),
+  (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3]),
+  (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]),
+  (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3]),
+  (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]),
+  (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3]),
+  (1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2]),
+  (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]),
+  (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]),
+  (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]),
+  (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]),
+  (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]),
+  (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]),
+  (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]),
+  (1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2]),
+  (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3]),
+  (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2]),
+  (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]),
+  (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1]),
+  (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]),
+  (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]),
+  (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2]),
+  (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]),
+  (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]),
+  (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]),
+  (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]),
+  (1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2]),
+  (101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3]),
+  (1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2]),
+  (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]),
+  (1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2]),
+  (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3]),
+  (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2]),
+  (10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]),
+  (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3]),
+  (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]),
+  (101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3]),
+  (101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2]),
+  (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]),
+  (101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3]),
+  (102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3]),
+  (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]),
+  (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]),
+  (10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1]),
+  (1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2]),
+  (10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]),
+  (1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2]),
+  (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3]),
+  (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]),
+  (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2]),
+  (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4]),
+  (102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3]),
+  (1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]),
+  (1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2]),
+  (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3]),
+  (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1]),
+  (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]),
+  (101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]),
+  (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]),
+  (1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2]),
+  (101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3]),
+  (102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3]),
+  (101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3]),
+  (100000000, [0, 0, 0, 0, 0, 0, 0, 0]),
+  (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]),
+  (10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1]),
+  (1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2]),
+  (10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1]),
+  (1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]),
+  (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5]),
+  (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3]),
+  (1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]),
+  (10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]),
+  (1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2]),
+  (101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3]),
+  (10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]),
+  (1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5])
+]
+/-- Existence of all three integral certificates on the same input. -/
+def Verified (d : ℕ × List ℕ) :=
+  ∃ (r : Row) (w : Witness), r.tag = d.1 ∧ w.tails = d.2 ∧ check r = true ∧
+    checkMatrix r w = true ∧ (shortMax r && shortMin r) = true
+theorem recordCount : ids.length = 111 ∧ (ids.map Prod.fst).Nodup ∧ (ids.map (fun d => d.2.length / 2)).sum = 804 := by sorry
+theorem checked : ∀ d ∈ ids, Verified d := by sorry
+end Kemeny.Four
+end CheckedRowsSource

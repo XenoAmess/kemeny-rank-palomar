@@ -20,6 +20,108 @@ public import Mathlib.Data.Rat.BigOperators
 
 @[expose] public section
 
+noncomputable section BoundsSource
+/- Scaled integer checks on the matrices supplied by the finite computation.
+   The matrix identification and graph enumeration are separate obligations. -/
+namespace Kemeny.Bounds
+
+structure Row where
+  tag : Nat
+  b : List Nat
+  h : List (List Nat)
+  denom : Nat
+  p : List Nat
+  c : Nat
+  t : Nat
+
+def dot (x y : List Nat) : Nat := (List.zipWith (· * ·) x y).sum
+
+/-- c and t have denominator D = denom * p.sum.
+    Each tag encodes the concatenated edge pairs with a leading 1. -/
+def top (tag c t D : Nat) : Bool :=
+  if tag == 1000112132234354455 then 12*c == 79*D && 6*t == 107*D
+  else if tag == 10001121422333444 then 81*c == 533*D && 6*t == 97*D
+  else if tag == 1000112122334354455 then 81*c == 533*D && 3*t == 56*D
+  else if tag == 100021113222333 then 2*c == 13*D && t == 12*D
+  else if tag == 10004111422243334 then 2*c == 13*D && t == 14*D
+  else 2*c <= 13*D && 32*c <= 179*D + 2*t
+
+/-- At 18 the minimum triple, expressed as value, slope and leading
+    coefficient, is (17038/15, 512/5, 2). -/
+def bottom (tag i den a v slope : Nat) : Bool :=
+  if tag == 1010102122334354545 && i == 4 then
+    15*v == 17038*den && 5*slope == 512*den && a == 2*den
+  else
+    15*v > 17038*den && 5*slope >= 512*den && a >= 2*den
+
+def check (r : Row) : Bool :=
+  let n := r.b.length
+  let den := r.denom
+  let D := den*r.p.sum
+  let d := 18-r.b.sum
+  let hp := r.h.map (fun row => dot row r.p)
+  let hb := r.h.map (fun row => dot row r.b)
+  let bb := dot hb r.b
+  D > 0 && r.b.sum <= 18 && r.p.length == n && r.h.length == n &&
+    r.h.all (fun row => row.length == n) &&
+    hp.all (fun v => v <= r.c) && dot hp r.p == r.c*r.p.sum &&
+    r.t + 2*dot hp r.b == 2*r.c*r.b.sum && top r.tag r.c r.t D &&
+    (List.range n).all fun i =>
+      let a := (r.h[i]?.getD [])[i]?.getD 0
+      let u := hb[i]?.getD 0
+      bottom r.tag i den a (bb+2*d*u+d*d*a) (2*(u+d*a))
+
+end Kemeny.Bounds
+end BoundsSource
+
+noncomputable section InverseSource
+namespace Kemeny.Bounds
+
+/-- M = scale F + shift J is nonnegative.  Consecutive positions
+    2i, 2i+1 are opposite darts, recorded by their tails. -/
+structure Witness where
+  tails : List Nat
+  scale : Nat
+  shift : Nat
+  M : List (List Nat)
+
+def entry (m : List (List Nat)) (i j : Nat) := (m[i]?.getD [])[j]?.getD 0
+
+def rev (i : Nat) := if i % 2 == 0 then i+1 else i-1
+
+def checkMatrix (r : Row) (w : Witness) : Bool :=
+  let q := w.tails.length
+  let D := w.scale
+  let ids := List.range q
+  let es := List.range r.b.length
+  let v := fun i => w.tails[i]?.getD 0
+  let f := entry w.M
+  let pair := fun i j => f (2*i) (2*j) + f (2*i) (2*j+1) +
+    f (2*i+1) (2*j) + f (2*i+1) (2*j+1)
+  let diag := fun i => f (2*i) (2*i) + f (2*i+1) (2*i+1)
+  D > 0 && q == 2*r.b.length && q > 0 &&
+    w.M.length == q && w.M.all (fun a => a.length == q) &&
+    w.tails.foldl (fun acc digit => 10*acc+digit) 1 == r.tag &&
+    w.tails.all (· < 10) &&
+    ids.all (fun i =>
+      let succ := ids.filter fun j => v j == v (rev i) && j != rev i
+      let n := succ.length
+      n >= 2 && ids.all fun j =>
+        q*n*f i j + n*D ==
+          q*(succ.map (fun k => f k j)).sum + (if i == j then q*n*D else 0)) &&
+    ids.all (fun j => (ids.map fun i => f i j).sum == D+q*w.shift) &&
+    es.all fun i =>
+      let a := v (2*i)
+      let b := v (2*i+1)
+      let repeated := (List.range i).any fun j => v (2*j) == a && v (2*j+1) == b
+      a <= b && (r.b[i]?.getD 0) == (if a == b then 3 else if repeated then 2 else 1) &&
+        es.all fun j =>
+          2*D*entry r.h i j + r.denom*(pair i j + pair j i) ==
+          2*r.denom*(diag i + diag j + (if i == j then D else 0))
+
+end Kemeny.Bounds
+end InverseSource
+
 noncomputable section EnergySource
 /-!
 # Energy of the nonbacktracking chain
@@ -4217,2438 +4319,2017 @@ theorem covers {m : ℕ} (hr : 2 ≤ r) (hm : Fintype.card A = 2*m)
 end Kemeny.CoreCode
 end CoreCodeSource
 
-noncomputable section GraphKSource
-/- Direct first-hit expectations on the uncompressed graph. -/
+noncomputable section IndexRowSource
+namespace Kemeny.Four
+open Bounds Doubling CoreCode DartGraph
+abbrev E (r : Row) := Fin r.b.length
 
-namespace Kemeny.GraphK
-open FirstHit Strand DartGraph
+def readAt (l : List ℕ) (i : ℕ) := l[i]?.getD 0
 
-variable {D V A W : Type*} [Fintype D] [DecidableEq D] [DecidableEq V]
-  [Fintype A] [DecidableEq A] (G : DartGraph D V)
+def flat {k : ℕ} (d : Dart (Fin k)) : ℕ := 2*d.1.val + d.2.toNat
 
-def avoid (t : D) : ℕ → D → ℝ
-  | 0, s => if s = t then 0 else 1
-  | n+1, s => if s = t then 0 else act G.kernel (avoid t n) s
+def model (r : Row) (w : Witness) : DartGraph (Dart (E r)) ℕ :=
+  pairedCore (fun d => readAt w.tails (flat d))
 
-def value (s : D) : ℝ :=
-  (∑ t, sSup (Set.range fun n => ∑ k ∈ Finset.range n, avoid G t k s)) / Fintype.card D
+theorem flat_inj {k : ℕ} : Function.Injective (@flat k) := by
+  rintro ⟨i,b⟩ ⟨j,c⟩ h
+  cases b <;> cases c <;> simp [flat] at h ⊢ <;> omega
 
-variable (E : Expansion A) (φ : E.State ≃ D)
-  (hp : ∀ i j, G.kernel (φ i) (φ j) = E.transition i j)
-
-include hp in
-theorem survival (t s : E.State) (k : ℕ) :
-    avoid G (φ t) k (φ s) = E.chain.survival t k s := by
-  induction k generalizing s with
-  | zero => simp [avoid,Chain.survival]
-  | succ k ih =>
-    rw [avoid,Chain.survival,← E.transition_step]
-    simp only [φ.injective.eq_iff,act]
-    rw [← Equiv.sum_comp φ (fun j => G.kernel (φ s) j * avoid G (φ t) k j)]
-    simp only [hp,ih]
-
-include hp in
-theorem value_eq (s : E.State) : value G (φ s) = E.kemeny s := by
-  unfold value Expansion.kemeny
-  rw [← Fintype.card_congr φ,E.total_eq_card]
-  congr 1
-  rw [← Equiv.sum_comp φ]
-  simp only [survival G E φ hp,Chain.meanHit,Chain.trunc]
-
-variable [DecidableEq W] {G} {C : DartGraph A W}
-
-theorem kernel_iso (ψ : Iso C G) (i j : A) :
-    G.kernel (ψ.toDart i) (ψ.toDart j) = C.kernel i j := by
-  simp only [kernel_explicit,← ψ.rev,← ψ.tails,← ψ.degree,ne_eq,ψ.toDart.injective.eq_iff]
-
-
-variable {hd : MinTwo G} (ψ : Iso C (core hd))
-  (hx : ∀ i, E.x i = depth hd (ψ.toDart i) + 1)
-  (hP : ∀ i j, E.P i j = C.kernel i j)
-
-def reindex : E.State ≃ Pos hd :=
-  Equiv.sigmaCongr ψ.toDart (fun i => finCongr (hx i))
-
-include hx hP in
-theorem represent (s t : E.State) :
-    G.kernel (pos hd (reindex E ψ hx s)) (pos hd (reindex E ψ hx t)) = E.transition s t := by
-  rw [kernel_positions]
-  unfold Expansion.transition
-  have u : (reindex E ψ hx s).2.val = s.2.val := rfl
-  have v : (reindex E ψ hx t).2.val = t.2.val := rfl
-  have hs : (reindex E ψ hx s).1 = ψ.toDart s.1 := rfl
-  split
-  next h =>
-    change (reindex E ψ hx s).2.val + 1 < depth hd (reindex E ψ hx s).1 + 1 at h
-    have h' : s.2.val + 1 < E.x s.1 := by rwa [u,hs,← hx] at h
-    rw [dite_eq_left h']
-    let r : E.State := ⟨s.1,⟨s.2.val+1,h'⟩⟩
-    have e : (⟨(reindex E ψ hx s).1,⟨(reindex E ψ hx s).2.val+1,h⟩⟩ : Pos hd)
-        = reindex E ψ hx r := same rfl rfl
-    split
-    next ht => exact (ite_eq_left ((reindex E ψ hx).injective (e.symm.trans ht))).symm
-    next ht =>
-      have ne : r ≠ t := fun k => ht (e.trans (congrArg (reindex E ψ hx) k))
-      exact (ite_eq_right ne).symm
-  next h =>
-    change ¬ (reindex E ψ hx s).2.val + 1 < depth hd (reindex E ψ hx s).1 + 1 at h
-    have h' : ¬ s.2.val + 1 < E.x s.1 := by rwa [u,hs,← hx] at h
-    rw [dite_eq_right h']
-    exact if_congr (by rfl) ((kernel_iso ψ s.1 t.1).trans (hP _ _).symm) rfl
-
-include hx hP in
-theorem realizes (hc : G.Connected) (a : A) :
-    ∃ f : E.State ≃ D, ∀ s, value G (f s) = E.kemeny s := by
-  let f := (reindex E ψ hx).trans (index hd hc (ψ.toDart a))
-  exact ⟨f,value_eq G E f (represent E ψ hx hP)⟩
-
-end Kemeny.GraphK
-end GraphKSource
-
-noncomputable section RealizeSource
-namespace Kemeny.GraphK
-open FirstHit Strand DartGraph Doubling Offsets Subdivide
-
-/-- A comparison over all connected simple graphs of a specified size and
-order. Both starting darts are arbitrary. -/
-def Best {D V : Type} [Fintype D] [Fintype V] [DecidableEq D] [DecidableEq V]
-    (G : DartGraph D V) :=
-  ∀ (F W : Type) [Fintype F] [Fintype W] [DecidableEq F] [DecidableEq W]
-    (H : DartGraph F W), MinTwo H → H.Connected → Simple H →
-    Fintype.card F = Fintype.card D → Fintype.card W = Fintype.card V →
-    ∀ i j, value H i ≤ value G j
-
-variable {ι V D W : Type} [Fintype ι] [DecidableEq ι] [DecidableEq V]
-  [Fintype D] [DecidableEq D] [DecidableEq W]
-  {G : DartGraph D W} {hd : MinTwo G} {C : DartGraph (Dart ι) V}
-  (ψ : Iso C (core hd)) (hr : ∀ d, (C.rev d).1 = d.1)
-
-def dep (l : ι → ℤ) (d : Dart ι) := (l d.1).toNat - 1
-
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
-include hr in
-theorem dep_symm (l : ι → ℤ) (d) : dep l (C.rev d) = dep l d := by
-  simp [dep,hr]
-
-def lengths (i : ι) : ℤ := depth hd (ψ.toDart (i,false)) + (1 : ℤ)
-
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
-theorem length_pos (i : ι) : 0 < lengths ψ i := by unfold lengths; omega
-
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
-include hr in
-theorem dart_length (d : Dart ι) :
-    (lengths ψ d.1).toNat = depth hd (ψ.toDart d) + 1 := by
+theorem flip {r : Row} {w : Witness} (d : Dart (E r)) :
+    flat ((model r w).rev d) = Bounds.rev (flat d) := by
   rcases d with ⟨i,b⟩
-  have h : C.rev (i,false) = (i,true) := by
-    refine Prod.ext (hr _) ?_
-    cases he : (C.rev (i,false)).2
-    · exact (C.fixedFree (i,false) (Prod.ext (hr _) he)).elim
-    rfl
-  cases b
-  · simp [lengths]
-  · change (lengths ψ i).toNat = depth hd (ψ.toDart (i,true)) + 1
-    rw [← h,ψ.rev]
-    change _ = depth hd (back hd (ψ.toDart (i,false))) + 1
-    rw [(backwards hd _).2]
-    simp [lengths]
+  change flat (i,!b) = _
+  cases b <;> simp [flat,Bounds.rev]
 
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
-include hr in
-theorem original_legal (hs : Simple G) : Legal C (dep (lengths ψ)) := by
-  apply (ψ.legal _ (depth hd) (fun i => by simp [dep,dart_length ψ hr])).mpr
-  exact legal_of_simple hd hs
+variable {r : Row} {w : Witness}
+abbrev q (w : Witness) := w.tails.length
+def after (w : Witness) (i : ℕ) := (List.range (q w)).filter fun j =>
+  readAt w.tails j == readAt w.tails (Bounds.rev i) && j != Bounds.rev i
 
-omit [DecidableEq ι] [DecidableEq V] [DecidableEq D] in
-include hr in
-theorem length_sum (hc : G.Connected) (e : ι) {m : ℕ} (hm : Fintype.card D = 2*m) :
-    ∑ i, lengths ψ i = (m : ℤ) := by
-  have he := Fintype.card_congr (index hd hc (ψ.toDart (e,false)))
-  rw [hm] at he
-  have eq : ∑ d : Dart ι, (lengths ψ d.1).toNat = 2*m := by
-    simp only [dart_length ψ hr,← he,Pos,Fintype.card_sigma,Fintype.card_fin]
-    exact Equiv.sum_comp ψ.toDart (fun i => depth hd i + 1)
-  have ep : 2 * ∑ i, (lengths ψ i).toNat = 2*m := by
-    rw [← eq,Fintype.sum_prod_type]
-    simp [two_mul,Finset.sum_add_distrib]
-  have en : ∑ i, (lengths ψ i).toNat = m := by omega
-  rw [← en, Nat.cast_sum]
-  exact Finset.sum_congr rfl (fun i _ => (Int.toNat_of_nonneg (length_pos ψ i).le).symm)
+def out (r : Row) (w : Witness) (d : Dart (E r)) :=
+  ((model r w).outgoing ((model r w).tail ((model r w).rev d))).erase ((model r w).rev d)
 
-variable [Fintype V] [Fintype W] (h3 : C.MinThree) (cc : C.Connected)
-variable {b l : ι → ℤ} {m : ℕ} (hb : ∀ i, 0 < b i)
+theorem flat_lt (h : q w = 2*r.b.length) (d : Dart (E r)) : flat d < q w := by
+  have hi : d.1.val < r.b.length := d.1.isLt
+  rw [h,flat]
+  cases d.2 <;> simp; omega
 
-include hr cc in
-theorem compare (hg : G.Connected) (hm : Fintype.card D = 2*m)
-    (best : Best G) (e : ι) (hL : admissible b m (lengths ψ))
-    (hl : admissible b m l) (leg : Legal C (dep l))
-    (i : (stretch (unitExpansion C h3) hb hl).State)
-    (j : (stretch (unitExpansion C h3) hb hL).State) :
-    (stretch (unitExpansion C h3) hb hl).kemeny i ≤
-      (stretch (unitExpansion C h3) hb hL).kemeny j := by
-  let hw := dep_symm hr l
-  let H := graph hw
-  let : Fintype (Set.range (label hw)) :=
-    Fintype.ofSurjective H.tail (by rintro ⟨_,s,rfl⟩; exact ⟨s,rfl⟩)
-  have hs : Simple H := (roundtrip hw h3 cc (e,false)).mpr leg
-  have ch : H.Connected := connected hw cc
-  let E := stretch (unitExpansion C h3) hb hl
-  have hx (d : Dart ι) : E.x d = dep l d + 1 := by
-    have := (hb d.1).trans_le (hl.2 d.1)
-    change (l d.1).toNat = (l d.1).toNat - 1 + 1
-    omega
-  have edges : Fintype.card (Site (dep l)) = Fintype.card D := by
-    have ht : E.total = 2*(m : ℝ) := stretch_total hb _ hl
-    rw [Expansion.total_eq_card] at ht
-    have hn : Fintype.card E.State = 2*m := by exact_mod_cast ht
-    rw [hm,← hn,total,Fintype.card_sigma]
-    simp only [Fintype.card_fin,hx]
-  have verts : Fintype.card (Set.range (label hw)) = Fintype.card W := by
-    have ta := expanded_count hw h3
-    have tb := card_balance hd
-    have card : Fintype.card (Dart ι) = Fintype.card (Start G) := Fintype.card_congr ψ.toDart
-    rw [ψ.count,vertex_core,card,edges] at ta
-    omega
-  obtain ⟨f,hf⟩ := realizes E (recoverIso hw h3)
-    (fun d => by rw [hx]; exact congrArg Nat.succ (recover hw h3 d).2.symm)
-    (fun _ _ => rfl) ch (e,false)
-  obtain ⟨g,hg'⟩ := realizes (stretch (unitExpansion C h3) hb hL) ψ
-    (dart_length ψ hr) (fun _ _ => rfl) hg (e,false)
-  rw [← hf,← hg']
-  exact best _ _ H (min_two hw h3) ch hs edges verts (f i) (g j)
+theorem flat_onto (h : q w = 2*r.b.length) (i) (hi : i < q w) :
+    ∃ d : Dart (E r), flat d = i := by
+  let j : E r := ⟨i/2,by omega⟩
+  by_cases e : i % 2 = 0
+  · exact ⟨(j,false),by simp [flat,j]; omega⟩
+  exact ⟨(j,true),by simp [flat,j]; omega⟩
 
-end Kemeny.GraphK
-end RealizeSource
+theorem after_mem (h : q w = 2*r.b.length) (a b : Dart (E r)) :
+    flat b ∈ after w (flat a) ↔ b ∈ out r w a := by
+  have eq : flat b = Bounds.rev (flat a) ↔ b = (model r w).rev a := by
+    rw [← flip (w:=w) (r:=r),flat_inj.eq_iff]
+  simp only [after,List.mem_filter,List.mem_range,flat_lt h, true_and,Bool.and_eq_true,
+    beq_iff_eq,bne_iff_ne,ne_eq,eq,out,Finset.mem_erase,outgoing,Finset.mem_filter,
+    Finset.mem_univ]
+  rw [← flip (r:=r) (w:=w),and_comm]
+  rfl
 
-noncomputable section OrbitSource
-/- Relabelling of parallel edges and coincidences among affine families. -/
-
-namespace Kemeny.Orbit
-section Parallel
-variable {E C : Type*} (cls : E → C) (loop : C → Prop)
-  (rep : C → E) (hrep : ∀ c, cls (rep c) = c)
-  (l : E → ℕ)
-
-/-- Classes include loops. The parallel restriction only matters on nonloops. -/
-def legal : Prop :=
-  (∀ e, 1 ≤ l e) ∧ (∀ e, loop (cls e) → 3 ≤ l e) ∧
-  (∀ i j, cls i = cls j → l i = 1 → l j = 1 → i = j)
-
-def normalized : Prop :=
-  (∀ e, 1 ≤ l e) ∧ (∀ e, loop (cls e) → 3 ≤ l e) ∧
-  (∀ e, e ≠ rep (cls e) → 2 ≤ l e)
-
-theorem normalized_legal (h : normalized cls loop rep l) : legal cls loop l := by
-  refine ⟨h.1, h.2.1, ?_⟩
-  have hp (i) (hi : l i = 1) : i = rep (cls i) := by
-    by_contra hn
-    have := h.2.2 i hn
-    omega
-  intro i j he hi hj
-  exact (hp i hi).trans ((congrArg rep he).trans (hp j hj).symm)
-
-include hrep in
-theorem normalize (h : legal cls loop l) :
-    ∃ σ : E ≃ E, (∀ i, cls (σ i) = cls i) ∧ normalized cls loop rep (l ∘ σ) := by
-  classical
-  have hex (c : C) : ∃ a, cls a = c ∧ ∀ i, cls i = c → l i = 1 → a = i := by
-    by_cases hx : ∃ e, cls e = c ∧ l e = 1
-    · obtain ⟨e,he,hl⟩ := hx
-      exact ⟨e, he, fun i hi ht => h.2.2 e i (he.trans hi.symm) hl ht⟩
-    · exact ⟨rep c, hrep c, fun i hi ht => (hx ⟨i,hi,ht⟩).elim⟩
-  choose a ha hu using hex
-  let s := fun i => Equiv.swap (rep (cls i)) (a (cls i)) i
-  have hc (i) : cls (s i) = cls i := by
-    by_cases hr : i = rep (cls i)
-    · unfold s
-      conv => lhs; arg 1; arg 2; rw [hr]
-      rw [Equiv.swap_apply_left, ha]
-    by_cases hx : i = a (cls i)
-    · unfold s
-      conv => lhs; arg 1; arg 2; rw [hx]
-      rw [Equiv.swap_apply_right, hrep]
-    exact congrArg cls (Equiv.swap_apply_of_ne_of_ne hr hx)
-  have hinv : Function.Involutive s := by
-    intro i
-    change Equiv.swap (rep (cls (s i))) (a (cls (s i))) (s i) = i
-    rw [hc]
-    unfold s
-    simp
-  refine ⟨⟨s,s,hinv,hinv⟩,hc,fun i => h.1 (s i),
-    fun i hl => h.2.1 (s i) (by rwa [hc]), ?_⟩
+theorem length_after (h : q w = 2*r.b.length) (a : Dart (E r)) :
+    (after w (flat a)).length = (out r w a).card := by
+  rw [← List.toFinset_card_of_nodup (show (after w (flat a)).Nodup from List.nodup_range.filter _)]
+  symm
+  apply Finset.card_bij (fun b _ => flat b)
+  · exact fun b hb => List.mem_toFinset.mpr ((after_mem h a b).mpr hb)
+  · exact fun _ _ _ _ e => flat_inj e
   intro i hi
-  change 2 ≤ l (s i)
-  by_contra hlt
-  have hpos := h.1 (s i)
-  have hh := hu (cls i) (s i) (hc i) (by omega)
-  have hs := hinv i
-  change Equiv.swap (rep (cls (s i))) (a (cls (s i))) (s i) = i at hs
-  rw [hc, ← hh, Equiv.swap_apply_right] at hs
-  exact hi hs.symm
+  have t := List.mem_toFinset.mp hi
+  obtain ⟨d,rfl⟩ := flat_onto h i (List.mem_range.mp (List.mem_filter.mp t).1)
+  exact ⟨d,(after_mem h a d).mp t,rfl⟩
 
-theorem legal_iff (hrep' : ∀ c, cls (rep c) = c) :
-    legal cls loop l ↔ ∃ σ : E ≃ E, (∀ i, cls (σ i) = cls i) ∧
-      normalized cls loop rep (l ∘ σ) := by
-  refine ⟨normalize cls loop rep hrep' l, ?_⟩
-  rintro ⟨σ,hσ,h⟩
-  have ht := normalized_legal cls loop rep _ h
-  have hc (i) : cls (σ.symm i) = cls i := by simpa using (hσ (σ.symm i)).symm
-  refine ⟨fun i => by simpa using ht.1 (σ.symm i), ?_, ?_⟩
+theorem sum_after (h : q w = 2*r.b.length) (a : Dart (E r)) (f : ℕ → ℕ) :
+    ((after w (flat a)).map f).sum = ∑ b ∈ out r w a, f (flat b) := by
+  rw [← List.sum_toFinset f (show (after w (flat a)).Nodup from List.nodup_range.filter _)]
+  symm
+  apply Finset.sum_bij (fun b _ => flat b)
+  · exact fun b hb => List.mem_toFinset.mpr ((after_mem h a b).mpr hb)
+  · exact fun _ _ _ _ e => flat_inj e
   · intro i hi
-    simpa using ht.2.1 (σ.symm i) (by rwa [hc])
-  intro i j he hi hj
-  apply σ.symm.injective
-  exact ht.2.2 _ _ (by rw [hc, hc, he]) (by simpa using hi) (by simpa using hj)
-end Parallel
-
-theorem coordinate (a b u v : ℤ) (k : ℕ) (hk : (a - b).natAbs < k) :
-    a + k * u = b + k * v ↔ a = b ∧ u = v := by
-  refine ⟨fun h => ?_, by rintro ⟨rfl,rfl⟩; rfl⟩
-  have hm : a - b = (k : ℤ) * (v - u) := by linarith only [h]
-  have he : u = v := by
-    by_contra hn
-    rw [hm, Int.natAbs_mul, Int.natAbs_natCast] at hk
-    have hp : 0 < (v-u).natAbs := Int.natAbs_pos.mpr (sub_ne_zero.mpr (Ne.symm hn))
-    exact (Nat.not_lt_of_le (Nat.le_mul_of_pos_right k hp)) hk
-  rw [he] at h
-  exact ⟨add_right_cancel h, he⟩
-
-/-- Relabellings may include permutations exchanging a designated short
-representative with another member of the same parallel class. -/
-theorem stable {E F : Type*} [Fintype E] [Fintype F]
-    (S : Set (E ≃ F)) (a u : E → ℤ) (b v : F → ℤ)
-    (k : ℕ) (hk : (Finset.univ : Finset (E × F)).sup
-      (fun p => (a p.1 - b p.2).natAbs) < k) :
-    (∃ σ ∈ S, ∀ i, a i + k * u i = b (σ i) + k * v (σ i)) ↔
-    (∃ σ ∈ S, ∀ i, a i = b (σ i) ∧ u i = v (σ i)) := by
-  have h (i j) := coordinate (a i) (b j) (u i) (v j) k
-    (lt_of_le_of_lt (Finset.le_sup (f := fun p : E × F => (a p.1 - b p.2).natAbs)
-      (Finset.mem_univ (i,j))) hk)
-  simp only [h]
-
-end Kemeny.Orbit
-end OrbitSource
-
-noncomputable section ProfileSource
-namespace Kemeny.Profile
-open Strand CoreCode GraphK Doubling Offsets
-
-variable {I V : Type} [DecidableEq V] (f : Dart I → V)
-
-def endsOf (i : I) : Finset V := {f (i,false), f (i,true)}
-abbrev ClassOf := Set.range (endsOf f)
-def cls (i : I) : ClassOf f := ⟨_,i,rfl⟩
-def loopClass (c : ClassOf f) := c.val.card = 1
-instance loopDec : DecidablePred (loopClass f) := fun c =>
-  inferInstanceAs (Decidable (c.val.card = 1))
-def rep (c : ClassOf f) : I := c.prop.choose
-
-theorem rep_spec (c : ClassOf f) : cls f (rep f c) = c :=
-  Subtype.ext c.prop.choose_spec
-
-theorem loop_iff (i : I) : loopClass f (cls f i) ↔ f (i,false) = f (i,true) := by
-  change ({f (i,false),f (i,true)} : Finset V).card = 1 ↔ _
-  by_cases h : f (i,false) = f (i,true)
-  · simp [h]
-  simp [Finset.card_pair h,h]
-
-theorem same_class {i j : I} (h : cls f i = cls f j) :
-    (f (i,false) = f (j,false) ∧ f (i,true) = f (j,true)) ∨
-    (f (i,false) = f (j,true) ∧ f (i,true) = f (j,false)) := by
-  have e : endsOf f i = endsOf f j := congrArg Subtype.val h
-  have a : f (i,false) ∈ endsOf f j := by rw [← e]; simp [endsOf]
-  have b : f (i,true) ∈ endsOf f j := by rw [← e]; simp [endsOf]
-  have c : f (j,false) ∈ endsOf f i := by rw [e]; simp [endsOf]
-  have d : f (j,true) ∈ endsOf f i := by rw [e]; simp [endsOf]
-  simp [endsOf] at a b c d
-  grind
-
-theorem orient {i j : Dart I} (h : f i = f j) (k : f (i.1,!i.2) = f (j.1,!j.2)) :
-    cls f i.1 = cls f j.1 := by
-  have u (d : Dart I) : endsOf f d.1 = {f d, f (d.1,!d.2)} := by
-    rcases d with ⟨a,b⟩
-    cases b
-    · rfl
-    exact Finset.pair_comm _ _
-  apply Subtype.ext
-  change endsOf f i.1 = endsOf f j.1
-  rw [u i,u j,h,k]
-
-theorem legal (l : I → ℤ) (hp : ∀ i, 0 < l i) :
-    Legal (pairedCore f) (dep l) ↔ Orbit.legal (cls f) (loopClass f) (fun i => (l i).toNat) := by
-  simp only [Orbit.legal]
-  constructor
-  · intro h
-    refine ⟨fun i => by have := hp i; omega,?_,?_⟩
-    · intro i hi
-      have hu := h.1 (i,false) ((loop_iff f i).mp hi)
-      change 2 ≤ (l i).toNat - 1 at hu
-      omega
-    intro i j a b c
-    have x : dep l (i,false) = 0 := by simp [dep,b]
-    rcases same_class f a with ⟨u,v⟩|⟨u,v⟩
-    · exact congrArg Prod.fst (h.2 (i,false) (j,false) u v x (by simp [dep,c]))
-    · exact congrArg Prod.fst (h.2 (i,false) (j,true) u v x (by simp [dep,c]))
-  intro h
-  have hl (i : I) (e : f (i,false) = f (i,true)) : 3 ≤ (l i).toNat :=
-    h.2.1 i ((loop_iff f i).mpr e)
-  constructor
-  · rintro ⟨i,b⟩ e
-    have he : f (i,false) = f (i,true) := by cases b; exact e; exact e.symm
-    change 2 ≤ (l i).toNat - 1
-    have := hl i he
-    omega
-  intro i j a b c d
-  have x := h.1 i.1
-  have y := h.1 j.1
-  unfold dep at c d
-  have e := h.2.2 i.1 j.1 (orient f a b) (by omega) (by omega)
-  rcases i with ⟨p,u⟩
-  rcases j with ⟨q,v⟩
-  cases show p = q from e
-  change f (p,u) = f (p,v) at a
-  change (l p).toNat - 1 = 0 at c
-  cases u <;> cases v
-  · rfl
-  · have := hl p a; omega
-  · have := hl p a.symm; omega
-  · rfl
-
-theorem permutes (σ : I ≃ I) (h : ∀ i, cls f (σ i) = cls f i) :
-    ∃ φ : Iso (pairedCore f) (pairedCore f), ∀ d, (φ.toDart d).1 = σ d.1 := by
-  have local_perm (i : I) : ∃ e : Bool ≃ Bool, (∀ b, e (!b) = !(e b)) ∧
-      ∀ b, f (σ i,e b) = f (i,b) := by
-    rcases same_class f (h i) with ⟨x,y⟩|⟨x,y⟩
-    · exact ⟨Equiv.refl _,fun _ => rfl,by intro b; cases b; exact x; exact y⟩
-    exact ⟨⟨Bool.not,Bool.not,Bool.not_not,Bool.not_not⟩,fun _ => rfl,
-      by intro b; cases b; exact y; exact x⟩
-  choose e he ht using local_perm
-  let τ := (Equiv.prodCongrRight e).trans (Equiv.prodCongr σ (Equiv.refl _))
-  have hh (d : Dart I) : f (τ d) = f d := ht _ _
-  refine ⟨⟨τ,?_,?_⟩,fun _ => rfl⟩
-  · intro d
-    exact Prod.ext rfl (he _ _)
-  intro d i
-  change f d = f i ↔ f (τ d) = f (τ i)
-  rw [hh,hh]
-
-variable [DecidableEq I]
-
-def lower (i : I) : ℤ :=
-  if loopClass f (cls f i) then 3 else if i = rep f (cls f i) then 1 else 2
-
-theorem between (i : I) : 0 < lower f i ∧ lower f i ≤ 3 := by
-  unfold lower
-  split_ifs <;> decide
-
-theorem lower_iff (l : I → ℤ) :
-    (∀ i, lower f i ≤ l i) ↔
-    Orbit.normalized (cls f) (loopClass f) (rep f) (fun i => (l i).toNat) := by
-  simp only [Orbit.normalized]
-  constructor
-  · intro h
-    refine ⟨fun i => by have := h i; have := (between f i).1; omega,?_,?_⟩
-    · intro i hi
-      have hu := h i
-      rw [lower,ite_eq_left hi] at hu
-      omega
-    intro i hi
-    have hu := h i
-    unfold lower at hu
-    split at hu
-    · omega
-    omega
-  intro h i
-  unfold lower
-  split
-  next hl => have := h.2.1 i hl; omega
-  split
-  · have := h.1 i; omega
-  next hi => have := h.2.2 i hi; omega
-
-
-theorem legal_of_lower (l : I → ℤ) (h : ∀ i, lower f i ≤ l i) :
-    Legal (pairedCore f) (dep l) :=
-  (legal f l (fun i => lt_of_lt_of_le (between f i).1 (h i))).mpr
-    (Orbit.normalized_legal _ _ _ _ ((lower_iff f l).mp h))
-
-variable {r : ℕ} (c : Code r)
-
-abbrev bound := lower c.val.2
-
-theorem positive (i : Ed c) : 0 < bound c i := (between _ _).1
-
-variable {D W : Type} [Fintype D] [DecidableEq W] {G : DartGraph D W} {hd : MinTwo G}
-
-theorem normalizedIso (ψ : Iso (gr c) (core hd)) (hs : Simple G) :
-    ∃ φ : Iso (gr c) (core hd), ∀ i, bound c i ≤ lengths φ i := by
-  have h := (legal c.val.2 (lengths ψ) (length_pos ψ)).mp (original_legal ψ (rev c) hs)
-  obtain ⟨σ,u,v⟩ := Orbit.normalize _ _ (rep c.val.2) (rep_spec _) _ h
-  obtain ⟨ρ,w⟩ := permutes c.val.2 σ u
-  let φ : Iso (gr c) (core hd) := join ρ ψ
-  have he (i : Ed c) : (lengths φ i).toNat = (lengths ψ (σ i)).toNat := by
-    have t := dart_length ψ (rev c) (ρ.toDart (i,false))
-    rw [w] at t
-    exact (dart_length φ (rev c) (i,false)).trans t.symm
-  refine ⟨φ,(lower_iff c.val.2 (lengths φ)).mpr ?_⟩
-  exact (show (fun i => (lengths φ i).toNat) =
-    (fun i => (lengths ψ i).toNat) ∘ σ from funext he).symm ▸ v
-
-theorem complete [Fintype W] {m : ℕ} (hr : 2 ≤ r) (hm : Fintype.card D = 2*m)
-    (hn : m + 1 = Fintype.card W + r) (hd : MinTwo G) (hc : G.Connected) (hs : Simple G) :
-    ∃ c : Code r, ∃ φ : Iso (gr c) (core hd), admissible (bound c) m (lengths φ) := by
-  obtain ⟨c,⟨ψ⟩⟩ := covers hr hm hn hd hc
-  obtain ⟨φ,h⟩ := normalizedIso c ψ hs
-  exact ⟨c,φ,length_sum φ (rev c) hc (Classical.arbitrary _) hm,h⟩
-
-end Kemeny.Profile
-end ProfileSource
-
-noncomputable section BridgeSource
-/-!
-# Diagonal entries and bridges
-
-The signed unit source on the two darts of one edge has zero sum. Its
-Poisson potential yields a nonnegative norm loss exactly twice the excess
-of the corresponding diagonal entry over two. The zero-loss potentials
-are constant on outgoing fibers and produce a cut across the chosen edge.
--/
-
-
-namespace Kemeny.Doubling
-
-open FirstHit
-
-variable {ι V : Type*} (G : DartGraph (Dart ι) V)
-
-/-- A cut whose only crossing edge is e, oriented from false to true. -/
-def Bridge (e : ι) : Prop :=
-  ∃ S : Set V, G.tail (e, false) ∈ S ∧ G.tail (e, true) ∉ S ∧
-    ∀ d, d.1 ≠ e → (G.tail d ∈ S ↔ G.tail (G.rev d) ∈ S)
-
-/-- A walk between the endpoints after deleting both darts of e.
-For a loop the length-zero walk is allowed. -/
-def Bypass (e : ι) : Prop :=
-  Relation.ReflTransGen
-    (fun v w => ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w)
-    (G.tail (e, false)) (G.tail (e, true))
-
-theorem bridge_iff_no_bypass (hr : ∀ d, (G.rev d).1 = d.1) (e : ι) :
-    Bridge G e ↔ ¬ Bypass G e := by
-  let R : V → V → Prop := fun v w =>
-    ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w
-  constructor
-  · rintro ⟨S, ha, hb, hs⟩ hp
-    have hstep (v w : V) (h : R v w) : v ∈ S → w ∈ S := by
-      obtain ⟨d, hd, rfl, rfl⟩ := h
-      exact (hs d hd).mp
-    have hw (w : V) (h : Relation.ReflTransGen R (G.tail (e, false)) w) : w ∈ S := by
-      induction h with
-      | refl => exact ha
-      | tail _ h ih => exact hstep _ _ h ih
-    exact hb (hw _ hp)
-  · intro hp
-    refine ⟨{v | Relation.ReflTransGen R (G.tail (e, false)) v}, .refl, hp, ?_⟩
-    intro d hd
-    constructor
-    · intro h
-      exact Relation.ReflTransGen.tail h ⟨d, hd, rfl, rfl⟩
-    · intro h
-      exact Relation.ReflTransGen.tail h ⟨G.rev d, by rw [hr]; exact hd, rfl, by rw [G.invol]⟩
-
-variable [Fintype ι] [DecidableEq ι] [DecidableEq V]
-
-def edgeCharge (e : ι) (d : Dart ι) : ℝ :=
-  (if d = (e, false) then 1 else 0) - (if d = (e, true) then 1 else 0)
-
-omit [DecidableEq V] in
-theorem edgeCharge_sum (e : ι) : ∑ d, edgeCharge e d = 0 := by
-  simp [edgeCharge, Finset.sum_sub_distrib]
-
-omit [DecidableEq V] in
-theorem edgeCharge_sq (e : ι) : ∑ d, edgeCharge e d ^ 2 = 2 := by
-  have he (d : Dart ι) : edgeCharge e d ^ 2 =
-      (if d = (e, false) then 1 else 0) + (if d = (e, true) then 1 else 0) := by
-    by_cases h : d = (e, false)
-    · simp [h, edgeCharge]
-    by_cases h' : d = (e, true)
-    · simp [h', edgeCharge]
-    simp [edgeCharge, h, h']
-  simp [he, Finset.sum_add_distrib, one_add_one_eq_two]
-
-omit [Fintype ι] [DecidableEq V] in
-theorem edgeCharge_zero {e : ι} (d : Dart ι) (hd : d.1 ≠ e) : edgeCharge e d = 0 := by
-  have h (b : Bool) : d ≠ (e, b) := fun he => hd (congrArg Prod.fst he)
-  simp [edgeCharge, h]
-
-omit [DecidableEq V] in
-theorem diag_potential (F : Dart ι → Dart ι → ℝ) (e : ι) :
-    H F e e = 1 + act F (edgeCharge e) (e, false) - act F (edgeCharge e) (e, true) := by
-  simp [H, raw, diagonal, block, act, edgeCharge,
-    mul_sub, Finset.sum_sub_distrib, mul_ite]
-  ring
-
-variable (hd : G.MinThree) (hc : G.Connected)
-
-def potential (e : ι) : Dart ι → ℝ := act (G.fundamental hd hc) (edgeCharge e)
-
-/-- Exact diagonal excess in terms of the local norm losses. -/
-theorem diag_loss (e : ι) :
-    2 * (H (G.fundamental hd hc) e e - 2) =
-      ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 := by
-  let u := potential G hd hc e
-  have hz (d) : edgeCharge e d = u d - G.transition u d :=
-    G.poisson hd hc (edgeCharge_sum e) d
-  have he : (∑ d, u d ^ 2) - (∑ d, G.transition u d ^ 2) =
-      2 * (∑ d, edgeCharge e d * u d) - (∑ d, edgeCharge e d ^ 2) := by
-    rw [Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
-    refine Finset.sum_congr rfl fun d _ => ?_
-    rw [hz]
-    ring
-  have ha : (∑ d, edgeCharge e d * u d) = u (e, false) - u (e, true) := by
-    simp [edgeCharge, sub_mul, Finset.sum_sub_distrib, ite_mul]
-  rw [← G.norm_loss hd, he, ha, edgeCharge_sq, diag_potential]
-  unfold u potential
-  ring
-
-theorem diag_ge_two (e : ι) : 2 ≤ H (G.fundamental hd hc) e e := by
-  have hn : 0 ≤ ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 :=
-    Finset.sum_nonneg fun d _ => mul_nonneg (by linarith [G.weight_ge hd d]) (sq_nonneg _)
-  linarith only [hn, diag_loss G hd hc e]
-
-theorem bridge_of_diag_eq_two (e : ι) (he : H (G.fundamental hd hc) e e = 2) :
-    Bridge G e := by
-  let u := potential G hd hc e
-  have hw (d : Dart ι) : 0 < G.weight d := by linarith [G.weight_ge hd d]
-  have hzero : ∑ d, G.weight d * G.jump u d ^ 2 = 0 := by
-    rw [← diag_loss G hd hc e, he, sub_self, mul_zero]
-  have hj (d) : G.jump u d = 0 := by
-    have h := (Finset.sum_eq_zero_iff_of_nonneg
-      (fun k _ => mul_nonneg (hw k).le (sq_nonneg _))).mp hzero d (Finset.mem_univ d)
-    exact sq_eq_zero_iff.mp ((mul_eq_zero.mp h).resolve_left (hw d).ne')
-  have hm (d) : G.mean u (G.tail d) = u d := by
-    have hdeg := G.degree_ge hd d
-    have hp : 0 < (G.degree (G.tail d) : ℝ) / ((G.degree (G.tail d) : ℝ) - 1) :=
-      div_pos (by linarith) (by linarith)
-    have h := hj d
-    rw [DartGraph.jump] at h
-    exact (sub_eq_zero.mp ((mul_eq_zero.mp h).resolve_left hp.ne')).symm
-  have hdiff : 1 + u (e, false) - u (e, true) = 2 :=
-    (diag_potential _ e).symm.trans he
-  refine ⟨{v | G.mean u v = u (e, false)}, hm _, ?_, ?_⟩
-  · change G.mean u (G.tail (e, true)) ≠ u (e, false)
-    rw [hm]
-    linarith only [hdiff]
-  · intro d hne
-    have hr : G.transition u d = u (G.rev d) := by
-      have h := G.transition_rev hd u (G.rev d)
-      rw [G.invol, hj, sub_zero] at h
-      exact h
-    have hz : edgeCharge e d = u d - G.transition u d :=
-      G.poisson hd hc (edgeCharge_sum e) d
-    rw [edgeCharge_zero d hne, hr] at hz
-    change G.mean u (G.tail d) = _ ↔ G.mean u (G.tail (G.rev d)) = _
-    rw [hm, hm, sub_eq_zero.mp hz.symm]
-
-include hd in
-private theorem transition_tail (f : V → ℝ) (d : Dart ι) :
-    G.transition (fun k => f (G.tail k)) d = f (G.tail (G.rev d)) := by
-  rw [← G.kernel_act]
-  calc
-    _ = ∑ k, G.kernel d k * f (G.tail (G.rev d)) := by
-      refine Finset.sum_congr rfl fun k _ => ?_
-      unfold DartGraph.kernel
-      split
-      · rename_i hk
-        dsimp only
-        rw [(Finset.mem_filter.mp (Finset.mem_of_mem_erase hk)).2]
-      · rw [zero_mul, zero_mul]
-    _ = _ := by rw [← Finset.sum_mul, G.kernel_row hd, one_mul]
-
-include hd hc in
-/-- On unpaired directed lengths every nonconstant tail potential supplies a
-nontrivial zero-sum perturbation of zero loss. -/
-theorem unpaired_null (f : V → ℝ)
-    (hne : ∃ i j, f (G.tail i) ≠ f (G.tail j)) :
-    let u := fun d => f (G.tail d)
-    let z := fun d => u d - G.transition u d
-    z ≠ 0 ∧ (∑ d, z d) = 0 ∧
-      (∑ d, z d * act (G.fundamental hd hc) z d) - (1 / 2) * (∑ d, z d ^ 2) = 0 := by
-  intro u z
-  have hn : z ≠ 0 := by
-    intro he
-    have h (i) : G.transition u i = u i := by
-      have h0 : u i - G.transition u i = 0 := congrFun he i
-      exact (sub_eq_zero.mp h0).symm
-    obtain ⟨i,j,hij⟩ := hne
-    exact hij (G.harmonic_constant hd hc u h i j)
-  have hv (d) : G.transition u d = u (G.rev d) := transition_tail G hd f d
-  have hz : ∑ d, z d = 0 := by
-    simp only [z, hv, Finset.sum_sub_distrib, Equiv.sum_comp, sub_self]
-  refine ⟨hn,hz,?_⟩
-  let a := act (G.fundamental hd hc) z
-  have ha (i) : G.transition (fun k => a k - u k) i = a i - u i := by
-    have hp : u i - G.transition u i = a i - G.transition a i := G.poisson hd hc hz i
-    have he : G.transition (fun k => a k - u k) i = G.transition a i - G.transition u i := by
-      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
-    rw [he]
-    linarith only [hp]
-  obtain ⟨i,_,_⟩ := hne
-  let c := a i - u i
-  have he (j) : act (G.fundamental hd hc) z j = u j + c := by
-    have h : a j - u j = c := G.harmonic_constant hd hc _ ha j i
-    change a j = _
-    linarith only [h]
-  have hp (j) : z j * act (G.fundamental hd hc) z j - (1 / 2) * z j ^ 2 =
-      (1 / 2) * (u j ^ 2 - u (G.rev j) ^ 2) + z j * c := by
-    rw [he]
-    simp only [z, hv]
-    ring
-  rw [Finset.mul_sum, ← Finset.sum_sub_distrib, Finset.sum_congr rfl (fun j _ => hp j),
-    Finset.sum_add_distrib, ← Finset.sum_mul, hz, ← Finset.mul_sum, Finset.sum_sub_distrib,
-    Equiv.sum_comp G.rev (fun j => u j ^ 2)]
-  ring
-
-
-variable (hr : ∀ d, (G.rev d).1 = d.1)
-include hr
-
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
-private theorem rev_false (e : ι) : G.rev (e, false) = (e, true) := by
-  have h := hr (e, false)
-  have hn := G.fixedFree (e, false)
-  generalize G.rev (e, false) = r at h hn ⊢
-  obtain ⟨i, b⟩ := r
-  cases b <;> simp_all
-
-omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
-private theorem rev_true (e : ι) : G.rev (e, true) = (e, false) := by
-  rw [← rev_false G hr e, G.invol]
-
-theorem diag_eq_two_of_bridge (e : ι) (hb : Bridge G e) :
-    H (G.fundamental hd hc) e e = 2 := by
-  classical
-  obtain ⟨S, ha, hb, hs⟩ := hb
-  let f : V → ℝ := fun v => if v ∈ S then 1 else 0
-  let g : Dart ι → ℝ := fun d => f (G.tail d)
-  let u := potential G hd hc e
-  have hg (d) : edgeCharge e d = g d - G.transition g d := by
-    unfold g
-    rw [transition_tail G hd]
-    by_cases h : d.1 = e
-    · obtain ⟨i, b⟩ := d
-      change i = e at h
-      subst i
-      cases b <;> simp [edgeCharge, rev_false G hr, rev_true G hr, f, ha, hb]
-    · rw [edgeCharge_zero d h]
-      simp [f, hs d h]
-  have hdiff (d) : G.transition (fun k => u k - g k) d = u d - g d := by
-    have hz : edgeCharge e d = u d - G.transition u d :=
-      G.poisson hd hc (edgeCharge_sum e) d
-    have he : G.transition (fun k => u k - g k) d = G.transition u d - G.transition g d := by
-      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
-    rw [he]
-    linarith only [hz, hg d]
-  have hu := G.harmonic_constant hd hc _ hdiff (e, false) (e, true)
-  change u (e, false) - g (e, false) = u (e, true) - g (e, true) at hu
-  simp only [g, f, ite_eq_left ha, ite_eq_right hb] at hu
-  rw [diag_potential]
-  change 1 + u (e, false) - u (e, true) = 2
-  linarith only [hu]
-
-/-- The minimum possible diagonal occurs exactly on bridges. -/
-theorem diag_eq_two_iff (e : ι) :
-    H (G.fundamental hd hc) e e = 2 ↔ Bridge G e :=
-  ⟨bridge_of_diag_eq_two G hd hc e, diag_eq_two_of_bridge G hd hc hr e⟩
-
-theorem diag_eq_two_iff_no_bypass (e : ι) :
-    H (G.fundamental hd hc) e e = 2 ↔ ¬ Bypass G e :=
-  (diag_eq_two_iff G hd hc hr e).trans (bridge_iff_no_bypass G hr e)
-
-theorem diag_gt_two_iff (e : ι) :
-    2 < H (G.fundamental hd hc) e e ↔ Bypass G e := by
-  have h := diag_eq_two_iff_no_bypass G hd hc hr e
-  constructor
-  · intro hgt
-    by_contra hn
-    exact hgt.ne' (h.mpr hn)
-  · exact fun hp => lt_of_le_of_ne (diag_ge_two G hd hc e) (fun he => h.mp he.symm hp)
-
-theorem diag_gt_two_loop (e : ι) (hloop : G.tail (e, false) = G.tail (e, true)) :
-    2 < H (G.fundamental hd hc) e e := by
-  apply (diag_gt_two_iff G hd hc hr e).mpr
-  unfold Bypass
-  rw [hloop]
-
-/-- A parallel edge in either orientation is already a bypass. -/
-theorem diag_gt_two_parallel (e : ι) (d : Dart ι) (hne : d.1 ≠ e)
-    (ha : G.tail d = G.tail (e, false)) (hb : G.tail (G.rev d) = G.tail (e, true)) :
-    2 < H (G.fundamental hd hc) e e :=
-  (diag_gt_two_iff G hd hc hr e).mpr (.single ⟨d, hne, ha, hb⟩)
-
-
-end Kemeny.Doubling
-end BridgeSource
-
-noncomputable section BridgeWitnessSource
-namespace Kemeny.CoreCode
-open Strand Doubling DartGraph
-variable {r : ℕ}
-
-/-- Two vertices, r loops and a single bridge. -/
-def dumb (r : ℕ) : DartGraph (Dart (Option (Fin r))) Bool :=
-  pairedCore (fun d => match d.1 with
-    | none => d.2
-    | some i => decide (i.val ≠ 0))
-
-theorem dumb_degree (hr : 2 ≤ r) (v : Bool) : 3 ≤ (dumb r).degree v := by
-  let i : Fin r := ⟨v.toNat,by cases v <;> simp <;> omega⟩
-  let s : Finset (Dart (Option (Fin r))) := {(none,v),(some i,false),(some i,true)}
-  have c : s.card = 3 := by simp [s]
-  rw [← c]
-  apply Finset.card_le_card
-  intro d h
-  simp only [s,Finset.mem_insert,Finset.mem_singleton] at h
-  apply Finset.mem_filter.mpr
-  refine ⟨Finset.mem_univ _,?_⟩
-  rcases h with rfl|rfl|rfl <;> cases v <;> rfl
-
-theorem dumb_conn (r : ℕ) : (dumb r).Connected := by
-  intro i j
-  generalize (dumb r).tail i = x
-  generalize (dumb r).tail j = y
-  cases x <;> cases y
-  · exact .refl
-  · exact .single ⟨(none,false),rfl,rfl⟩
-  · exact .single ⟨(none,true),rfl,rfl⟩
-  · exact .refl
-
-theorem dumb_bridge (r : ℕ) : Bridge (dumb r) none := by
-  refine ⟨{false},rfl,Bool.false_ne_true.symm,?_⟩
-  rintro ⟨i,b⟩ h
-  cases i
-  · exact (h rfl).elim
-  · exact Iff.rfl
-
-theorem bridge_map {I J V W : Type} {C : DartGraph (Dart I) V}
-    {B : DartGraph (Dart J) W} (σ : I ≃ J) (φ : Iso C B)
-    (h : ∀ d, φ.toDart d = (σ d.1,d.2)) {i : I} (hi : Bridge C i) :
-    Bridge B (σ i) := by
-  obtain ⟨s,x,y,z⟩ := hi
-  let t : Set W := {v | ∃ d, C.tail d ∈ s ∧ B.tail (φ.toDart d) = v}
-  have e (d) : B.tail (φ.toDart d) ∈ t ↔ C.tail d ∈ s := by
-    constructor
-    · rintro ⟨a,ha,he⟩
-      rwa [← (φ.tails _ _).mpr he]
-    · intro hd
-      exact ⟨d,hd,rfl⟩
-  have u := e (i,false)
-  have v := e (i,true)
-  rw [h] at u v
-  refine ⟨t,u.mpr x,fun k => y (v.mp k),?_⟩
-  intro j hj
-  obtain ⟨d,rfl⟩ := φ.toDart.surjective j
-  rw [← φ.rev,e,e]
-  apply z d
-  rw [h] at hj
-  exact fun a => hj (congrArg σ a)
-
-theorem witness (hr : 2 ≤ r) : ∃ c : Code r, ∃ e : Ed c, Bridge (gr c) e := by
-  have he : vertices (dumb r) = Finset.univ := by
-    ext v
-    exact Finset.mem_filter.trans (and_iff_left (dumb_degree hr v))
-  have hv : (vertices (dumb r)).card + r = Fintype.card (Option (Fin r)) + 1 := by
-    rw [he,Finset.card_univ,Fintype.card_bool,Fintype.card_option,Fintype.card_fin]
-    omega
-  obtain ⟨c,σ,φ,h⟩ := encode (dumb r) (fun _ => rfl) (fun _ => dumb_degree hr _)
-    (dumb_conn r) (by simp) (by simp; omega) hv
-  exact ⟨c,σ none,bridge_map σ φ h (dumb_bridge r)⟩
-
-end Kemeny.CoreCode
-end BridgeWitnessSource
-
-noncomputable section CatalogSource
-/- The finite rank catalogue describes exactly all graph scores. -/
-
-namespace Kemeny.Catalog
-open Strand CoreCode GraphK Doubling Offsets Subdivide Profile FirstHit
-
-variable {r m : ℕ} (c : Code r)
-theorem mindeg : (gr c).MinThree := c.prop.2.1
-theorem conn : (gr c).Connected := c.prop.2.2.1
-def fund := (gr c).fundamental (mindeg c) (conn c)
-def mat := H (fund c)
-def rat := (H_rational (gr c) (mindeg c) (conn c)).choose
-def score (l : Ed c → ℤ) := form (rat c) (liftInt l)
-
-theorem mat_rat (i j : Ed c) : mat c i j = (rat c i j : ℝ) :=
-  (H_rational (gr c) (mindeg c) (conn c)).choose_spec i j
-
-theorem symm (i j : Ed c) : rat c i j = rat c j i := by
-  have he : mat c i j = mat c j i := symmetric _ _ _
-  rw [mat_rat, mat_rat] at he
-  exact_mod_cast he
-
-theorem score_eq (l : Ed c → ℤ) : (score c l : ℝ) = form (mat c) (liftInt l) := by
-  simp [score,form,dot,action,liftInt,mat_rat]
-
-theorem curvature (u : Ed c → ℝ) (hu : ∑ i, u i = 0) :
-    ∑ i, u i ^ 2 ≤ 3 * (-form (mat c) u) := by
-  have hP := ((gr c).isFundamental (mindeg c) (conn c)
-      (fun _ => 1) (fun _ => Nat.one_pos)).poisson
-  exact (compatible (gr c) (mindeg c) (rev c)).curvature hP u hu
-
-theorem diagonal (i : Ed c) : 2 ≤ rat c i i ∧ (rat c i i = 2 ↔ Bridge (gr c) i) := by
-  have he : 2 ≤ mat c i i := diag_ge_two (gr c) (mindeg c) (conn c) i
-  have hi : mat c i i = 2 ↔ Bridge (gr c) i := diag_eq_two_iff (gr c) (mindeg c) (conn c) (rev c) i
-  rw [mat_rat] at he hi
-  exact ⟨by exact_mod_cast he,by exact_mod_cast hi⟩
-
-variable {D V : Type} [Fintype D] [DecidableEq D] [DecidableEq V] {G : DartGraph D V}
-
-def num (G : DartGraph D V) (m : ℕ) (s : D) : ℝ := 2 * m * (value G s + 1/2)
-
-theorem compute (hd : MinTwo G) (hc : G.Connected)
-    (ψ : Iso (gr c) (core hd)) (h : admissible (bound c) m (lengths ψ)) (s : D) :
-    num G m s = score c (lengths ψ) := by
-  let E := unitExpansion (gr c) (mindeg c)
-  have hp : E.Poisson (fund c) :=
-    ((gr c).isFundamental (mindeg c) (conn c) _ (fun _ => Nat.one_pos)).poisson
-  obtain ⟨f,hf⟩ := realizes (stretch E (positive c) h) ψ
-    (dart_length ψ (rev c)) (fun _ _ => rfl) hc (Classical.arbitrary _)
-  obtain ⟨i,rfl⟩ := f.surjective s
-  rw [num,hf,score_eq]
-  exact stretch_value (positive c) hp h i
-
-set_option synthInstance.maxSize 512 in
-theorem expand (l : Ed c → ℤ) (h : admissible (bound c) m l) :
-    ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_w : DecidableEq V)
-      (G : DartGraph D V) (hd : MinTwo G) (ψ : Iso (gr c) (core hd)),
-      G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧ m+1 = Fintype.card V + r ∧
-      lengths ψ = l ∧ (∀ i, num G m i = score c l) := by
-  let hw := dep_symm (rev c) l
-  let T := graph hw
-  let : Fintype (Set.range (label hw)) :=
-    Fintype.ofSurjective T.tail (by rintro ⟨_,s,rfl⟩; exact ⟨s,rfl⟩)
-  let hd := min_two hw (mindeg c)
-  let ψ := recoverIso hw (mindeg c)
-  have hc : T.Connected := connected hw (conn c)
-  have hs : Simple T := (roundtrip hw (mindeg c) (conn c) (Classical.arbitrary _)).mpr
-    (legal_of_lower c.val.2 l h.2)
-  have eh (i : Ed c) : 0 < l i := (positive c i).trans_le (h.2 i)
-  have el : lengths ψ = l := by
-    funext i
-    have a : depth hd (ψ.toDart (i,false)) = (l i).toNat - 1 :=
-      (recover hw (mindeg c) (i,false)).2
-    rw [lengths,a]
-    have := eh i
-    omega
-  have em : Fintype.card (Site (dep l)) = 2*m := by
-    rw [total,Fintype.sum_prod_type]
-    have en : ∑ i, (l i).toNat = m := by
-      have ht : ((∑ i, (l i).toNat : ℕ) : ℤ) = m := by
-        rw [Nat.cast_sum,← h.1]
-        exact Finset.sum_congr rfl (fun i _ => Int.toNat_of_nonneg (eh i).le)
-      exact_mod_cast ht
-    have ex (i : Ed c) : (l i).toNat - 1 + 1 = (l i).toNat := by have := eh i; omega
-    simp [dep,ex,Finset.sum_add_distrib,en,two_mul]
-  have hn := expanded_count hw (mindeg c)
-  have ec : Fintype.card (Dart (Ed c)) = 2*c.val.1.val := by
-    simp [Dart,Ed,Nat.mul_comm]
-  rw [ec,em] at hn
-  refine ⟨_,_,inferInstance,inferInstance,inferInstance,inferInstance,T,hd,ψ,hc,hs,em,?_,el,?_⟩
-  · have hq : (vertices (gr c)).card + r = c.val.1.val+1 := c.prop.2.2.2
-    omega
-  · intro i
-    exact (compute c hd hc ψ (by rwa [el]) i).trans (congrArg (fun x => (score c x : ℝ)) el)
-
-end Kemeny.Catalog
-end CatalogSource
-
-noncomputable section EnvelopeSource
-/-!
-# Comparing finitely many kernel optima
-
-The candidate type can depend on the kernel. A common residue class is
-parametrized by a step k and mass m k. All scores use the same normalization.
--/
-
-namespace Kemeny.Envelope
-
-structure Coeff (R : Type*) where
-  c : R
-  t : R
-  δ : R
-
-variable {R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R] [Archimedean R]
-variable {I : Type*}
-
-def value (a : Coeff R) (m : ℕ) : R := a.c * m ^ 2 - a.t * m - a.δ
-
-/-- Prefer a larger quadratic coefficient, then smaller linear and constant
-losses. Equality of all coefficients permits a tie. -/
-def Prefers (a b : Coeff R) : Prop :=
-  b.c ≤ a.c ∧ (b.c = a.c → a.t ≤ b.t) ∧ (b.c = a.c → b.t = a.t → a.δ ≤ b.δ)
-
-def Winner (A : I → Coeff R) (i : I) : Prop := ∀ j, Prefers (A i) (A j)
-
-omit [Archimedean R] [IsStrictOrderedRing R] [Field R] in
-theorem Prefers.antisymm {a b : Coeff R} (ha : Prefers a b) (hb : Prefers b a) : a = b := by
-  have hc := le_antisymm hb.1 ha.1
-  have ht := le_antisymm (ha.2.1 hc.symm) (hb.2.1 hc)
-  have hd := le_antisymm (ha.2.2 hc.symm ht.symm) (hb.2.2 hc ht)
-  cases a; cases b
-  simp_all
-
-variable [Fintype I] [Nonempty I]
-
-omit [Archimedean R] [IsStrictOrderedRing R] [Field R] in
-theorem exists_winner (A : I → Coeff R) : ∃ i, Winner A i := by
-  classical
-  obtain ⟨u, _, hu⟩ := Finset.univ.exists_max_image (fun i => (A i).c) Finset.univ_nonempty
-  let C := Finset.univ.filter fun i => (A i).c = (A u).c
-  have hC : u ∈ C := Finset.mem_filter.mpr ⟨Finset.mem_univ _, rfl⟩
-  obtain ⟨v, hv, ht⟩ := C.exists_min_image (fun i => (A i).t) ⟨u, hC⟩
-  let T := C.filter fun i => (A i).t = (A v).t
-  have hT : v ∈ T := Finset.mem_filter.mpr ⟨hv, rfl⟩
-  obtain ⟨w, hw, hd⟩ := T.exists_min_image (fun i => (A i).δ) ⟨v, hT⟩
-  obtain ⟨hwC, hwt⟩ := Finset.mem_filter.mp hw
-  have hwc := (Finset.mem_filter.mp hwC).2
-  have memC (j) (hj : (A j).c = (A w).c) : j ∈ C :=
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _, hj.trans hwc⟩
-  exact ⟨w, fun j => ⟨(hu j (Finset.mem_univ _)).trans_eq hwc.symm,
-    fun hj => hwt.le.trans (ht j (memC j hj)),
-    fun hj he => hd j (Finset.mem_filter.mpr ⟨memC j hj, he.trans hwt⟩)⟩⟩
-
-theorem Prefers.eventual {a b : Coeff R} (h : Prefers a b) :
-    ∃ M : ℕ, ∀ m ≥ M, value b m ≤ value a m ∧ (value b m = value a m → a = b) := by
-  rcases h.1.eq_or_lt with hc | hc
-  · rcases (h.2.1 hc).eq_or_lt with ht | ht
-    · have hd := h.2.2 hc ht.symm
-      refine ⟨0, fun m _ => ?_⟩
-      unfold value
-      rw [hc, ht]
-      refine ⟨sub_le_sub_left hd _, ?_⟩
-      intro he
-      exact h.antisymm ⟨hc.ge, fun _ => ht.ge, fun _ _ => by linarith only [he]⟩
-    · obtain ⟨M, hM⟩ := exists_nat_gt ((a.δ - b.δ) / (b.t - a.t))
-      refine ⟨M, fun m hm => ?_⟩
-      have hh := (div_lt_iff₀ (sub_pos.mpr ht)).mp
-        (hM.trans_le (Nat.cast_le.mpr hm))
-      have hlt : value b m < value a m := by
-        unfold value
-        rw [hc]
-        linarith only [hh]
-      exact ⟨hlt.le, fun he => (hlt.ne he).elim⟩
-  · obtain ⟨M, hM⟩ := exists_nat_gt ((a.t - b.t + |a.δ - b.δ|) / (a.c - b.c))
-    refine ⟨max 1 M, fun m hm => ?_⟩
-    have hm1 : (1 : R) ≤ m := by exact_mod_cast (le_max_left 1 M).trans hm
-    have hh := (div_lt_iff₀ (sub_pos.mpr hc)).mp
-      (hM.trans_le (Nat.cast_le.mpr ((le_max_right 1 M).trans hm)))
-    have hlt : value b m < value a m := by
-      unfold value
-      linarith only [mul_lt_mul_of_pos_left hh (zero_lt_one.trans_le hm1),
-        mul_le_mul_of_nonneg_right hm1 (abs_nonneg (a.δ - b.δ)), le_abs_self (a.δ - b.δ)]
-    exact ⟨hlt.le, fun he => (hlt.ne he).elim⟩
-
-omit [Nonempty I] in
-private theorem uniform (P : I → ℕ → Prop) (h : ∀ i, ∃ n, ∀ k ≥ n, P i k) :
-    ∃ n, ∀ k ≥ n, ∀ i, P i k := by
-  let f := fun i => (h i).choose
-  exact ⟨Finset.univ.sup f, fun k hk i =>
-    (h i).choose_spec k ((Finset.le_sup (f := f) (Finset.mem_univ i)).trans hk)⟩
-
-/-- All ties at the maximum are permanent once the common mass is large. -/
-theorem eventual_winners (A : I → Coeff R) :
-    ∃ w M, Winner A w ∧ ∀ m ≥ M, ∀ i,
-      value (A i) m ≤ value (A w) m ∧
-      (value (A i) m = value (A w) m ↔ Winner A i) := by
-  obtain ⟨w, hw⟩ := exists_winner A
-  obtain ⟨M, hM⟩ := uniform
-    (fun i m => value (A i) m ≤ value (A w) m ∧
-      (value (A i) m = value (A w) m → A w = A i))
-    (fun i => (hw i).eventual)
-  refine ⟨w, M, hw, ?_⟩
-  intro m hm i
-  obtain ⟨hle, heq⟩ := hM m hm i
-  refine ⟨hle, ?_, ?_⟩
-  · intro he j
-    rw [← heq he]
-    exact hw j
-  · intro hi
-    rw [(hi w).antisymm (hw i)]
-
-variable {X : I → Type*}
-
-/-- The local description includes attainment and every tie. A candidate
-can encode a kernel-specific vector of edge lengths. -/
-def Local (A : I → Coeff R) (mass : ℕ → ℕ)
-    (F : ∀ i, ℕ → X i → Prop) (score : ∀ i, ℕ → X i → R)
-    (opt : ∀ i, ℕ → X i → Prop) (i : I) (k : ℕ) : Prop :=
-  (∃ x, opt i k x) ∧
-  (∀ x, F i k x → score i k x ≤ value (A i) (mass k)) ∧
-  ∀ x, opt i k x ↔ F i k x ∧ score i k x = value (A i) (mass k)
-
-def Global (F : ∀ i, ℕ → X i → Prop) (score : ∀ i, ℕ → X i → R)
-    (k : ℕ) (i : I) (x : X i) : Prop :=
-  F i k x ∧ ∀ j (y : X j), F j k y → score j k y ≤ score i k x
-
-/-- Finite-kernel envelope along a common progression. The kernel set is
-fixed and nonempty. The global solutions are exactly the local solutions
-of the winning kernels, with no restriction on multiplicities. -/
-theorem merge (A : I → Coeff R) (mass : ℕ → ℕ) (hm : ∀ k, k ≤ mass k)
-    (F : ∀ i, ℕ → X i → Prop) (score : ∀ i, ℕ → X i → R)
-    (opt : ∀ i, ℕ → X i → Prop)
-    (hloc : ∀ i, ∃ N, ∀ k ≥ N, Local A mass F score opt i k) :
-    ∃ (W : Finset I) (w : I) (N : ℕ), w ∈ W ∧ (∀ i, i ∈ W ↔ Winner A i) ∧
-      ∀ k ≥ N,
-        (∀ i, i ∈ W ↔ ∃ x, Global F score k i x) ∧
-        (∀ i x, Global F score k i x ↔ i ∈ W ∧ opt i k x) ∧
-        (∀ i x, F i k x → score i k x ≤ value (A w) (mass k)) ∧
-        ∀ i x, Global F score k i x → score i k x = value (A w) (mass k) := by
-  classical
-  obtain ⟨w, M, hw, hcomp⟩ := eventual_winners A
-  obtain ⟨L, hL⟩ := uniform (Local A mass F score opt) hloc
-  let W := Finset.univ.filter (Winner A)
-  have mem (i) : i ∈ W ↔ Winner A i := by simp [W]
-  refine ⟨W, w, max M L, (mem w).mpr hw, mem, ?_⟩
-  intro k hk
-  have hc := hcomp (mass k) (((le_max_left _ _).trans hk).trans (hm k))
-  have hl := hL k ((le_max_right _ _).trans hk)
-  have bound (i) (x : X i) (hx : F i k x) :
-      score i k x ≤ value (A w) (mass k) :=
-    ((hl i).2.1 x hx).trans (hc i).1
-  obtain ⟨a, ha⟩ := (hl w).1
-  obtain ⟨hfa, hsa⟩ := ((hl w).2.2 a).mp ha
-  have attained (i) (x : X i) (hx : Global F score k i x) :
-      score i k x = value (A w) (mass k) :=
-    le_antisymm (bound i x hx.1) (hsa.ge.trans (hx.2 w a hfa))
-  have exact_opt (i) (x : X i) : Global F score k i x ↔ i ∈ W ∧ opt i k x := by
-    rw [mem, (hl i).2.2]
-    constructor
-    · intro hx
-      have he := attained i x hx
-      have hi := le_antisymm (hc i).1 (he.ge.trans ((hl i).2.1 x hx.1))
-      exact ⟨(hc i).2.mp hi, hx.1, he.trans hi.symm⟩
-    · rintro ⟨hi, hx, he⟩
-      exact ⟨hx, fun j y hy => (bound j y hy).trans_eq (he.trans ((hc i).2.mpr hi)).symm⟩
-  refine ⟨?_, exact_opt, bound, attained⟩
-  intro i
-  constructor
-  · intro hi
-    obtain ⟨x, hx⟩ := (hl i).1
-    exact ⟨x, (exact_opt i x).mpr ⟨hi, hx⟩⟩
-  · rintro ⟨x, hx⟩
-    exact ((exact_opt i x).mp hx).1
-
-open Offsets
-
-variable {J : I → Type*} [∀ i, Fintype (J i)]
-
-def coefficients (H : ∀ i, J i → J i → R) (p : ∀ i, J i → R)
-    (b : ∀ i, J i → ℤ) (δ : I → R) (i : I) : Coeff R :=
-  ⟨form (H i) (p i), dot (gap (H i) (p i)) (liftInt (b i)), δ i⟩
-
-def feasible (b : ∀ i, J i → ℤ) (r L : ℕ) (i : I) (k : ℕ) (l : J i → ℤ) :=
-  admissible (b i) (r + k * L) l
-
-def quadratic (H : ∀ i, J i → J i → R) (i : I) (_ : ℕ) (l : J i → ℤ) : R :=
-  form (H i) (liftInt l)
-
-def affine (S : ∀ i, Finset (J i → ℤ)) (q : ∀ i, J i → ℤ) (i : I) (k : ℕ) (l : J i → ℤ) :=
-  ∃ x ∈ S i, l = fun j => x j + k * q i j
-
-/-- Direct application to a family of fixed-kernel quadratic forms.
-The edge types may differ. L is any common positive denominator. -/
-theorem merge_quadratics (H : ∀ i, J i → J i → R) (b : ∀ i, J i → ℤ) (r L : ℕ)
-    (p : ∀ i, J i → R) (q : ∀ i, J i → ℤ)
-    (hs : ∀ i j k, H i j k = H i k j)
-    (hc : ∀ i (y : J i → R), ∑ j, y j = 0 → ∑ j, y j ^ 2 ≤ 3 * (-form (H i) y))
-    (hp : ∀ i, simplex (p i))
-    (hmax : ∀ i x, simplex x → form (H i) x ≤ form (H i) (p i))
-    (hL : 0 < L) (hq : ∀ i j, (q i j : R) = L * p i j) :
-    ∃ (δ : I → R) (S : ∀ i, Finset (J i → ℤ)) (W : Finset I) (w : I) (N : ℕ),
-      (∀ i, (S i).Nonempty) ∧ w ∈ W ∧
-      (∀ i, i ∈ W ↔ Winner (coefficients H p b δ) i) ∧ ∀ k ≥ N,
-        (∀ i, i ∈ W ↔ ∃ x, Global (feasible b r L) (quadratic H) k i x) ∧
-        (∀ i x, Global (feasible b r L) (quadratic H) k i x ↔ i ∈ W ∧ affine S q i k x) ∧
-        (∀ i x, feasible b r L i k x →
-          quadratic H i k x ≤ value (coefficients H p b δ w) (r + k * L)) ∧
-        ∀ i x, Global (feasible b r L) (quadratic H) k i x →
-          quadratic H i k x = value (coefficients H p b δ w) (r + k * L) := by
-  let mass := fun k => r + k * L
-  have he (i) := eventual_quadratic (H i) (b i) r L (p i) (q i)
-    (hs i) (hc i) (hp i) (hmax i) hL (hq i)
-  let S := fun i => (he i).choose
-  let δ := fun i => (he i).choose_spec.choose
-  let N := fun i => (he i).choose_spec.choose_spec.choose
-  have hev (i) := (he i).choose_spec.choose_spec.choose_spec
-  have hS (i) : (S i).Nonempty := (hev i).1
-  let A := coefficients H p b δ
-  have val (i k) : value (A i) (mass k) =
-      baseline (H i) (p i) (b i) (mass k) - δ i := by
-    unfold A coefficients value baseline
-    dsimp only
-    ring
-  have hloc (i) : ∃ n, ∀ k ≥ n,
-      Local A mass (feasible b r L) (quadratic H) (affine S q) i k := by
-    refine ⟨N i, ?_⟩
-    intro k hk
-    obtain ⟨hbound, hopt, hval⟩ := (hev i).2 k hk
-    obtain ⟨a, ha⟩ := hS i
-    refine ⟨⟨_, a, ha, rfl⟩, ?_, ?_⟩
-    · intro l hl
-      rw [val]
-      exact hbound l hl
-    · intro l
-      rw [val]
-      constructor
-      · intro hl
-        have h := (hopt l).mpr hl
-        exact ⟨h.1, (hval l h).1⟩
-      · rintro ⟨hl, heq⟩
-        exact (hopt l).mp ⟨hl, fun l' hl' => (hbound l' hl').trans_eq heq.symm⟩
-  have hm (k) : k ≤ mass k := (Nat.le_mul_of_pos_right k hL).trans (Nat.le_add_left _ _)
-  obtain ⟨W, w, n, hw, hW, hh⟩ := merge A mass hm (feasible b r L) (quadratic H) (affine S q) hloc
-  exact ⟨δ, S, W, w, n, hS, hw, hW, hh⟩
-
-/-- A common period for rational kernels is obtained by multiplying the
-individual denominators. The slopes and period are fixed before the lower
-bounds or the residue are chosen. -/
-theorem rational_family [∀ i, Nonempty (J i)]
-    (H : ∀ i, J i → J i → R) (A : ∀ i, J i → J i → ℚ)
-    (hA : ∀ i j k, H i j k = A i j k)
-    (hs : ∀ i j k, H i j k = H i k j) (hc : ∀ i, Support.Curved (H i)) :
-    ∃ (L : ℕ) (p : ∀ i, J i → R) (q : ∀ i, J i → ℤ),
-      0 < L ∧ (∀ i j, (q i j : R) = L * p i j) ∧
-      (∀ i, simplex (p i)) ∧ (∀ i x, simplex x → form (H i) x ≤ form (H i) (p i)) ∧
-      ∀ (b : ∀ i, J i → ℤ) (r : ℕ),
-      ∃ (δ : I → R) (S : ∀ i, Finset (J i → ℤ)) (W : Finset I) (w : I) (N : ℕ),
-        (∀ i, (S i).Nonempty) ∧ w ∈ W ∧
-        (∀ i, i ∈ W ↔ Winner (coefficients H p b δ) i) ∧ ∀ k ≥ N,
-          (∀ i, i ∈ W ↔ ∃ x, Global (feasible b r L) (quadratic H) k i x) ∧
-          (∀ i x, Global (feasible b r L) (quadratic H) k i x ↔ i ∈ W ∧ affine S q i k x) ∧
-          (∀ i x, feasible b r L i k x →
-            quadratic H i k x ≤ value (coefficients H p b δ w) (r + k * L)) ∧
-          ∀ i x, Global (feasible b r L) (quadratic H) k i x →
-            quadratic H i k x = value (coefficients H p b δ w) (r + k * L) := by
-  have hex (i) := Support.rational_maximum (A i) (hA i) (hs i) (hc i)
-  let p := fun i => Support.liftRat (K := R) (hex i).choose
-  let d := fun i => Support.denominator (hex i).choose
-  let L := ∏ i, d i
-  have h (i) := (hex i).choose_spec.choose_spec
-  have hL : 0 < L := Finset.prod_pos fun i _ => (h i).2.2.2.1
-  have hint (i) : ∃ q : J i → ℤ, ∀ j, (q j : R) = L * p i j := by
-    obtain ⟨k, hk⟩ := Finset.dvd_prod_of_mem d (Finset.mem_univ i)
-    have he : L = d i * k := hk
-    refine ⟨fun j => (k : ℤ) * (hex i).choose_spec.choose j, ?_⟩
-    intro j
-    rw [Int.cast_mul, Int.cast_natCast, (h i).2.2.2.2 j, he, Nat.cast_mul]
-    unfold d p
-    ring
-  let q := fun i => (hint i).choose
-  have hq (i j) : (q i j : R) = L * p i j := (hint i).choose_spec j
-  have hp (i) : simplex (p i) := (h i).1
-  have hm (i) : ∀ x, simplex x → form (H i) x ≤ form (H i) (p i) := (h i).2.1
-  exact ⟨L, p, q, hL, hq, hp, hm, fun b r => merge_quadratics H b r L p q hs hc hp hm hL hq⟩
-
-
-end Kemeny.Envelope
-end EnvelopeSource
-
-noncomputable section MinTailSource
-/- Exact negative scores on marked edges and their stable minimizers. -/
-
-
-namespace Kemeny.MinTail
-open Offsets Envelope
-
-variable {E : Type*} [Fintype E] [DecidableEq E]
-variable {R : Type*} [Field R] [LinearOrder R] [IsStrictOrderedRing R]
-
-def lengths (b : E → ℤ) (e : E) (m : ℕ) (i : E) : ℤ :=
-  b i + if i = e then (m : ℤ) - ∑ j, b j else 0
-
-theorem feasible (b : E → ℤ) (e : E) (m : ℕ) (h : ∑ j, b j ≤ (m : ℤ)) :
-    admissible b m (lengths b e m) := by
-  constructor
-  · simp [lengths, Finset.sum_add_distrib]
-  · intro i
-    unfold lengths
-    split <;> omega
-
-theorem all_min_marks [Nonempty E] (H : E → E → R) (b : E → ℤ) (m : ℕ)
-    (hs : ∀ i j, H i j = H j i)
-    (hc : ∀ u, ∑ i, u i = 0 → ∑ i, u i ^ 2 ≤ 3 * (-form H u))
-    (l : E → ℤ) (hl : minimizes H b m l) : ∃ e, l = lengths b e m := by
-  obtain ⟨e,he,h⟩ := minimizes_vertex hs hc hl
-  refine ⟨e, funext fun i => ?_⟩
-  by_cases hi : i = e
-  · subst i
-    simpa [lengths] using he
-  · simp [lengths, hi, h i hi]
-
-/-- The origin of this affine family need not be feasible. -/
-def coeff (H : E → E → R) (b : E → ℤ) (e : E) : Coeff R :=
-  let z : E → R := liftInt (lengths b e 0)
-  ⟨-H e e, 2 * action H z e, form H z⟩
-
-omit [LinearOrder R] [IsStrictOrderedRing R] in
-theorem score (H : E → E → R) (hs : ∀ i j, H i j = H j i)
-    (b : E → ℤ) (e : E) (m : ℕ) :
-    value (coeff H b e) m = -form H (liftInt (lengths b e m)) := by
-  let z : E → R := liftInt (lengths b e 0)
-  let y : E → R := fun i => if i = e then 1 else 0
-  have heq : (liftInt (K := R) (lengths b e m)) = fun i => z i + (m : R) * y i := by
-    funext i
-    by_cases hi : i = e <;> simp [z, y, liftInt, lengths, hi]
-    ring
-  have ha : dot y (action H z) = action H z e := by simp [dot, y]
-  have hb : form H y = H e e := by simp [form, dot, action, y]
-  rw [heq, form_expand hs, ha, hb]
-  change -H e e * (m : R)^2 - 2 * action H z e * m - form H z = _
-  ring
-
-variable {I : Type*} [Fintype I]
-variable {J : I → Type*} [∀ i, Fintype (J i)] [∀ i, DecidableEq (J i)]
-variable [Archimedean R]
-
-/-- One marked edge per candidate suffices. The winning list does not
-depend on m, even when several bridge markings tie permanently. -/
-theorem bridge_tail (H : ∀ i, J i → J i → R) (b : ∀ i, J i → ℤ)
-    (hs : ∀ i x y, H i x y = H i y x) (hmin : ∀ i e, 2 ≤ H i e e)
-    (bridge : ∀ i, J i → Prop) (hiff : ∀ i e, H i e e = 2 ↔ bridge i e)
-    (hb : ∃ i e, bridge i e) :
-    ∃ (β γ : R) (W : Finset (Sigma J)) (N : ℕ), W.Nonempty ∧
-      (∀ a ∈ W, bridge a.1 a.2) ∧ ∀ m ≥ N, ∀ a : Sigma J,
-      admissible (b a.1) m (lengths (b a.1) a.2 m) ∧
-      let q := form (H a.1) (liftInt (lengths (b a.1) a.2 m))
-      2 * (m : R)^2 + β * m + γ ≤ q ∧ (q = 2 * (m : R)^2 + β * m + γ ↔ a ∈ W) := by
-  classical
-  let A := fun a : Sigma J => coeff (H a.1) (b a.1) a.2
-  obtain ⟨i,e,he⟩ := hb
-  have : Nonempty (Sigma J) := ⟨⟨i,e⟩⟩
-  obtain ⟨w,N,hw,h⟩ := eventual_winners A
-  have heq (a : Sigma J) (ha : Winner A a) : H a.1 a.2 a.2 = 2 := by
-    have hle := (ha ⟨i,e⟩).1
-    change -H i e e ≤ -H a.1 a.2 a.2 at hle
-    rw [(hiff i e).mpr he] at hle
-    exact le_antisymm (neg_le_neg_iff.mp hle) (hmin _ _)
-  let s := fun i => (∑ j, b i j).toNat
-  refine ⟨(A w).t, (A w).δ, Finset.univ.filter (Winner A),
-    max N (Finset.univ.sup s), ⟨w, by simp [hw]⟩, ?_, ?_⟩
-  · intro a ha
-    exact (hiff _ _).mp (heq a (Finset.mem_filter.mp ha).2)
-  intro m hm a
-  have hle : s a.1 ≤ m :=
-    (Finset.le_sup (f := s) (Finset.mem_univ a.1)).trans ((le_max_right _ _).trans hm)
-  unfold s at hle
-  refine ⟨feasible _ _ _ (by omega), ?_⟩
-  have hval : value (A w) m = -(2 * (m : R)^2 + (A w).t * m + (A w).δ) := by
-    have hc : (A w).c = -2 := congrArg Neg.neg (heq w hw)
-    unfold value
-    rw [hc]
-    ring
-  have hh := h m ((le_max_left _ _).trans hm) a
-  have hv : value (A a) m = -form (H a.1) (liftInt (lengths (b a.1) a.2 m)) :=
-    score _ (hs _) _ _ _
-  rw [hv, hval, neg_le_neg_iff, neg_inj] at hh
-  simpa using hh
-
-end Kemeny.MinTail
-end MinTailSource
-
-noncomputable section MinProofSource
-namespace Kemeny.Catalog
-open Strand CoreCode Doubling Offsets Profile
-
-variable {r m : ℕ} (c : Code r)
-abbrev Mark (r : ℕ) := Σ c : Code r, Ed c
-
-def ray (a : Mark r) (m : ℕ) := MinTail.lengths (bound a.1) a.2 m
-def poly (β γ : ℚ) (m : ℕ) : ℚ := 2*m^2 + β*m + γ
-
-theorem coord {l : Ed c → ℤ} (h : admissible (bound c) m l) (i : Ed c) :
-    0 < l i ∧ l i ≤ m := by
-  have hl (j) := (positive c j).trans_le (h.2 j)
-  exact ⟨hl i,(Finset.single_le_sum (fun j _ => (hl j).le) (Finset.mem_univ i)).trans_eq h.1⟩
-
-abbrev finiteLengths (m : ℕ) : Fintype {l // admissible (bound c) m l} := by
-  let f : {l // admissible (bound c) m l} → Ed c → Fin (m+1) := fun l i =>
-    ⟨(l.val i).toNat,Nat.lt_succ_of_le (Int.toNat_le.mpr (coord c l.prop i).2)⟩
-  apply Fintype.ofInjective f
-  intro l t h
-  apply Subtype.ext
-  funext i
-  have he : (l.val i).toNat = (t.val i).toNat := congrArg Fin.val (congrFun h i)
-  have := coord c l.prop i
-  have := coord c t.prop i
-  omega
-
-theorem mark_of_min {l : Ed c → ℤ} (h : admissible (bound c) m l)
-    (opt : ∀ t, admissible (bound c) m t → score c l ≤ score c t) :
-    ∃ e, l = ray (r:=r) ⟨c,e⟩ m := by
-  apply MinTail.all_min_marks (mat c) (bound c) m (symmetric _) (curvature c) l
-  refine ⟨h,fun t ht => ?_⟩
-  rw [← score_eq,← score_eq]
-  exact_mod_cast opt t ht
-
-theorem attain {l : Ed c → ℤ} (h : admissible (bound c) m l) :
-    ∃ e : Ed c, admissible (bound c) m (ray (r:=r) ⟨c,e⟩ m) ∧
-      ∀ t, admissible (bound c) m t → score c (ray (r:=r) ⟨c,e⟩ m) ≤ score c t := by
-  let := finiteLengths c m
-  obtain ⟨x,_,hx⟩ := Finset.exists_min_image Finset.univ
-    (fun z : {l // admissible (bound c) m l} => score c z.val) ⟨⟨l,h⟩,Finset.mem_univ _⟩
-  have he (t) (ht : admissible (bound c) m t) : score c x.val ≤ score c t :=
-    hx ⟨t,ht⟩ (Finset.mem_univ _)
-  obtain ⟨e,hx⟩ := mark_of_min c x.prop he
-  exact ⟨e,hx ▸ x.prop,hx ▸ he⟩
-
-theorem test_marks {l : Ed c → ℤ} (h : admissible (bound c) m l) :
-    (∀ a : Mark r, admissible (bound a.1) m (ray a m) →
-       score c l ≤ score a.1 (ray a m)) ↔
-    (∀ d : Code r, ∀ t, admissible (bound d) m t → score c l ≤ score d t) ∧
-    ∃ e, l = ray (r:=r) ⟨c,e⟩ m := by
-  constructor
-  · intro p
-    have cmp (d : Code r) (t) (ht : admissible (bound d) m t) :
-        score c l ≤ score d t := by
-      obtain ⟨e,b,k⟩ := attain d ht
-      exact (p ⟨d,e⟩ b).trans (k t ht)
-    exact ⟨cmp,mark_of_min c h (cmp c)⟩
-  exact fun p a ha => p.1 _ _ ha
-
-theorem min_tail (hr : 2 ≤ r) :
-    ∃ (β γ : ℚ) (W : Finset (Mark r)) (N : ℕ), W.Nonempty ∧
-      (∀ a ∈ W, Bridge (gr a.1) a.2) ∧ ∀ m ≥ N,
-      (∀ a ∈ W, admissible (bound a.1) m (ray a m) ∧
-        score a.1 (ray a m) = poly β γ m ∧
-        3 < ray a m a.2 ∧ ∀ i, i ≠ a.2 → ray a m i ≤ 3) ∧
-      ∀ c : Code r, ∀ l, admissible (bound c) m l →
-        poly β γ m ≤ score c l ∧ (score c l = poly β γ m ↔
-          ∃ e, (⟨c,e⟩ : Mark r) ∈ W ∧ l = ray (r:=r) ⟨c,e⟩ m) := by
-  obtain ⟨β,γ,W,N,hw,hb,hh⟩ := MinTail.bridge_tail (J:=fun c : Code r => Ed c)
-    rat bound symm (fun d e => (diagonal d e).1) (fun d => Bridge (gr d))
-    (fun d e => (diagonal d e).2) (witness hr)
-  let total (d : Code r) := (∑ j, bound d j).toNat
-  refine ⟨β,γ,W,max N (Finset.univ.sup total + 4),hw,hb,?_⟩
-  intro n hn
-  have H := hh n ((le_max_left _ _).trans hn)
-  have lo (d : Code r) (t) (ht : admissible (bound d) n t) : poly β γ n ≤ score d t := by
-    obtain ⟨e,_,k⟩ := attain d ht
-    exact (H ⟨d,e⟩).2.1.trans (k t ht)
-  constructor
-  · intro a ha
-    refine ⟨(H a).1,(H a).2.2.mpr ha,?_,?_⟩
-    · have ht : total a.1 ≤ Finset.univ.sup total := Finset.le_sup (Finset.mem_univ _)
-      have hp := positive a.1 a.2
-      unfold total at ht hn
-      simp [ray,MinTail.lengths]
-      omega
-    intro i hi
-    simpa [ray,MinTail.lengths,hi,bound] using (between a.1.val.2 i).2
-  intro d t ht
-  refine ⟨lo _ _ ht,?_,?_⟩
-  · intro eq
-    obtain ⟨e,et⟩ := mark_of_min d ht (fun u hu => eq.trans_le (lo d u hu))
-    refine ⟨e,(H ⟨d,e⟩).2.2.mp ?_,et⟩
-    rwa [et] at eq
-  rintro ⟨e,he,rfl⟩
-  exact (H ⟨d,e⟩).2.2.mpr he
-
-end Kemeny.Catalog
-end MinProofSource
-
-noncomputable section MarkedIsoSource
-namespace Kemeny.Catalog
-open Strand CoreCode Doubling Offsets Profile
-
-variable {r : ℕ} {c d : Code r} (φ : Iso (gr c) (gr d))
-
-def edgeMap (i : Ed c) : Ed d := (φ.toDart (i,false)).1
-
-theorem edge_image (x : Dart (Ed c)) : (φ.toDart x).1 = edgeMap φ x.1 := by
-  rcases x with ⟨i,b⟩
-  cases b
-  · rfl
-  exact (congrArg Prod.fst (φ.rev (i,false))).trans (rev d _)
-
-def edgeIso : Ed c ≃ Ed d where
-  toFun := edgeMap φ
-  invFun := edgeMap (invert φ)
-  left_inv i := by
-    exact (edge_image (invert φ) (φ.toDart (i,false))).symm.trans
-      (congrArg Prod.fst (φ.toDart.symm_apply_apply (i,false)))
-  right_inv i := by
-    exact (edge_image φ (φ.toDart.symm (i,false))).symm.trans
-      (congrArg Prod.fst (φ.toDart.apply_symm_apply (i,false)))
-
-include φ in
-theorem align :
-    ∃ ψ : Iso (gr c) (gr d), (∀ i, bound c i ≤ bound d (edgeIso ψ i)) ∧
-      (∀ i, cls c.val.2 (edgeIso (join ψ (invert φ)) i) = cls c.val.2 i) := by
-  let l := fun i => bound d (edgeIso φ i)
-  have hp (i) : 0 < l i := positive d _
-  have h : Legal (gr c) (GraphK.dep l) := by
-    apply (φ.legal _ (GraphK.dep (bound d)) (fun i => by rw [GraphK.dep,edge_image]; rfl)).mpr
-    exact legal_of_lower d.val.2 (bound d) (fun _ => le_rfl)
-  have hl := (legal c.val.2 l hp).mp h
-  obtain ⟨σ,t,k⟩ := Orbit.normalize _ _ (rep c.val.2) (rep_spec _) _ hl
-  obtain ⟨ρ,u⟩ := permutes c.val.2 σ t
-  have hρ : ∀ i, lower c.val.2 i ≤ l (σ i) := (lower_iff c.val.2 (l ∘ σ)).mpr k
-  refine ⟨join ρ φ,fun i => ?_,fun i => ?_⟩
-  · change bound c i ≤ bound d (φ.toDart (ρ.toDart (i,false))).1
-    rw [edge_image,u]
-    exact hρ i
-  · change cls _ (φ.toDart.symm (φ.toDart (ρ.toDart (i,false)))).1 = _
-    rw [Equiv.symm_apply_apply,u]
-    exact t i
-
-include φ in
-theorem sum_bound_le : ∑ i, bound c i ≤ ∑ i, bound d i := by
-  obtain ⟨ψ,t,_⟩ := align φ
-  exact (Finset.sum_le_sum (fun i _ => t i)).trans_eq (Equiv.sum_comp (edgeIso ψ) (bound d))
-
-theorem bridge_alone {e i : Ed c} (h : Bridge (gr c) e)
-    (k : cls c.val.2 i = cls c.val.2 e) : i = e := by
-  by_contra hne
-  apply (bridge_iff_no_bypass (gr c) (rev c) e).mp h
-  rcases same_class _ k with ⟨x,y⟩|⟨x,y⟩
-  · exact .single ⟨(i,false),hne,x,y⟩
-  exact .single ⟨(i,true),hne,y,x⟩
-
-def marked (a b : Mark r) := ∃ ψ : Iso (gr a.1) (gr b.1), edgeIso ψ a.2 = b.2
-def congruent (l : Ed c → ℤ) (t : Ed d → ℤ) :=
-  ∃ ψ : Iso (gr c) (gr d), ∀ i, l i = t (edgeIso ψ i)
-
-theorem ray_iso (a b : Mark r) (ha : Bridge (gr a.1) a.2) (m : ℕ) (h : 3 < ray a m a.2) :
-    congruent (c:=a.1) (d:=b.1) (ray a m) (ray b m) ↔ marked a b := by
-  constructor
-  · rintro ⟨ψ,t⟩
-    refine ⟨ψ,?_⟩
-    by_contra hne
-    have e : ray b m (edgeIso ψ a.2) ≤ 3 := by
-      simpa [ray,MinTail.lengths,hne,bound] using (between b.1.val.2 (edgeIso ψ a.2)).2
-    exact (not_le_of_gt h) ((t a.2).trans_le e)
-  rintro ⟨ψ,t⟩
-  obtain ⟨θ,u,v⟩ := align ψ
-  have ee := bridge_alone ha (v a.2)
-  have z : edgeIso θ a.2 = b.2 := by
-    rw [← t]
-    have w : edgeIso (invert ψ) (edgeIso θ a.2) = a.2 :=
-      (edge_image (invert ψ) (θ.toDart (a.2,false))).symm.trans ee
-    exact (edgeIso ψ).symm_apply_eq.mp w
-  have hs := le_antisymm (sum_bound_le ψ) (sum_bound_le (invert ψ))
-  have he := (Finset.sum_eq_sum_iff_of_le (s:=Finset.univ) (fun i _ => u i)).mp
-    (hs.trans (Equiv.sum_comp (edgeIso θ) (bound b.1)).symm)
-  refine ⟨θ,fun i => ?_⟩
-  simp only [ray,MinTail.lengths,he i (Finset.mem_univ _),hs,← z,(edgeIso θ).injective.eq_iff]
-
-
-variable {D V F W : Type} [Fintype D] [Fintype F] [DecidableEq V] [DecidableEq W]
-  {G : DartGraph D V} {B : DartGraph F W} {hd : MinTwo G} {he : MinTwo B}
-
-theorem eq_class (p : Iso (gr c) (core hd)) (q : Iso (gr d) (core he))
-    (hg : G.Connected) (hb : B.Connected) :
-    Nonempty (Iso G B) ↔ congruent (c:=c) (d:=d) (GraphK.lengths p) (GraphK.lengths q) := by
-  rw [classify (hd:=hd) (he:=he) hg hb (p.toDart (Classical.arbitrary _))]
-  constructor
-  · rintro ⟨ψ,hψ⟩
-    let θ := join (join p ψ) (invert q)
-    refine ⟨θ,fun i => ?_⟩
-    have h := GraphK.dart_length q (rev d) (θ.toDart (i,false))
-    have e : q.toDart (θ.toDart (i,false)) = ψ.toDart (p.toDart (i,false)) :=
-      q.toDart.apply_symm_apply _
-    rw [e,hψ] at h
-    change (GraphK.lengths q (edgeIso θ i)).toNat = _ at h
-    have := GraphK.length_pos q (edgeIso θ i)
-    unfold GraphK.lengths at *
-    omega
-  rintro ⟨θ,hθ⟩
-  refine ⟨join (join (invert p) θ) q,?_⟩
+    have t := List.mem_toFinset.mp hi
+    obtain ⟨d,rfl⟩ := flat_onto h i (List.mem_range.mp (List.mem_filter.mp t).1)
+    exact ⟨d,(after_mem h a d).mp t,rfl⟩
+  exact fun _ _ => rfl
+
+theorem sum_flat (h : q w = 2*r.b.length) (f : ℕ → ℕ) :
+    ((List.range (q w)).map f).sum = ∑ d : Dart (E r), f (flat d) := by
+  rw [← List.sum_toFinset f List.nodup_range]
+  symm
+  apply Finset.sum_bij (fun b _ => flat b)
+  · exact fun b _ => List.mem_toFinset.mpr (List.mem_range.mpr (flat_lt h b))
+  · exact fun _ _ _ _ e => flat_inj e
+  · intro i hi
+    obtain ⟨d,rfl⟩ := flat_onto h i (List.mem_range.mp (List.mem_toFinset.mp hi))
+    exact ⟨d,Finset.mem_univ _,rfl⟩
+  exact fun _ _ => rfl
+
+end Kemeny.Four
+end IndexRowSource
+
+noncomputable section MatrixProofSource
+namespace Kemeny.Four
+open Bounds Doubling FirstHit DartGraph
+variable {r : Row} {w : Witness}
+
+def rawM (r : Row) (w : Witness) (a b : Dart (E r)) := entry w.M (flat a) (flat b)
+def inverse (r : Row) (w : Witness) (a b : Dart (E r)) : ℝ :=
+  ((rawM r w a b : ℝ) - w.shift) / w.scale
+
+variable (h : checkMatrix r w = true)
+include h
+theorem sizes : 0 < w.scale ∧ q w = 2*r.b.length ∧ 0 < q w := by
+  simp only [checkMatrix,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨e,f⟩,g⟩,_⟩,_⟩,_⟩,_⟩,_⟩,_⟩,_⟩ := h
+  exact ⟨e,f,g⟩
+
+theorem numeric (a b : Dart (E r)) :
+    let n := (out r w a).card
+    2 ≤ n ∧ q w * n * rawM r w a b + n*w.scale =
+      q w * (∑ k ∈ out r w a, rawM r w k b) + if a = b then q w * n * w.scale else 0 := by
+  obtain ⟨_,e,_⟩ := sizes h
+  simp only [checkMatrix,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at h
+  obtain ⟨p,t⟩ := h.1.1.2 (flat a) (List.mem_range.mpr (flat_lt e a))
+  have u := t (flat b) (List.mem_range.mpr (flat_lt e b))
+  change 2 ≤ (after w (flat a)).length at p
+  change q w * (after w (flat a)).length * rawM r w a b +
+      (after w (flat a)).length*w.scale =
+    q w * ((after w (flat a)).map (fun k => entry w.M k (flat b))).sum +
+      if flat a = flat b then q w * (after w (flat a)).length * w.scale else 0 at u
+  rw [length_after e] at p
+  simp only [length_after e,sum_after e,flat_inj.eq_iff] at u
+  exact ⟨p,u⟩
+
+theorem column (b : Dart (E r)) :
+    ∑ a, rawM r w a b = w.scale + q w * w.shift := by
+  have e := (sizes h).2.1
+  simp only [checkMatrix,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at h
+  exact (sum_flat e (fun i => entry w.M i (flat b))).symm.trans
+    (h.1.2 (flat b) (List.mem_range.mpr (flat_lt e b)))
+
+theorem dimension : Fintype.card (Dart (E r)) = q w := by
+  rw [(sizes h).2.1]
+  simp [Dart,E,mul_comm]
+
+omit h in
+theorem out_card (a : Dart (E r)) :
+    (out r w a).card + 1 = (model r w).degree ((model r w).tail ((model r w).rev a)) := by
+  unfold out degree
+  exact Finset.card_erase_add_one (by simp [outgoing])
+
+theorem min_three : (model r w).MinThree := by
   intro a
-  obtain ⟨x,rfl⟩ := p.toDart.surjective a
-  change depth he (q.toDart (θ.toDart (p.toDart.symm (p.toDart x)))) = _
-  rw [Equiv.symm_apply_apply]
-  have ht := GraphK.dart_length q (rev d) (θ.toDart x)
-  rw [edge_image] at ht
-  have hs := GraphK.dart_length p (rev c) x
-  rw [hθ] at hs
-  exact Nat.add_right_cancel (ht.symm.trans hs)
-
-end Kemeny.Catalog
-end MarkedIsoSource
-
-noncomputable section MinGraphSource
-namespace Kemeny.Catalog
-open Strand CoreCode Profile Offsets Doubling
-
-variable {r m : ℕ}
-
-/-- All attainable numerators at fixed size and rank, with the starting
-dart specified as part of the witness. -/
-def occurs (r m : ℕ) (x : ℝ) :=
-  ∃ (D V : Type) (_f : Fintype D) (_v : Fintype V) (_d : DecidableEq D) (_w : DecidableEq V)
-    (G : DartGraph D V), MinTwo G ∧ G.Connected ∧ Simple G ∧ Fintype.card D = 2*m ∧
-      m+1 = Fintype.card V + r ∧ ∃ i, num G m i = x
-
-theorem catalogue (hr : 2 ≤ r) (x : ℝ) :
-    occurs r m x ↔ ∃ c : Code r, ∃ l, admissible (bound c) m l ∧ (score c l : ℝ) = x := by
-  constructor
-  · rintro ⟨D,V,f,v,d,w,G,hd,hc,hs,hm,hn,i,rfl⟩
-    obtain ⟨c,p,h⟩ := complete hr hm hn hd hc hs
-    exact ⟨c,_,h,(compute c hd hc p h i).symm⟩
-  rintro ⟨c,l,h,rfl⟩
-  obtain ⟨D,V,f,v,d,w,G,hd,p,hc,hs,hm,hn,_,k⟩ := expand c l h
-  let i := (p.toDart (Classical.arbitrary _)).val
-  exact ⟨D,V,f,v,d,w,G,hd,hc,hs,hm,hn,i,k i⟩
-
-theorem least (hr : 2 ≤ r) (c : Code r) (l : Ed c → ℤ) (h : admissible (bound c) m l) :
-    IsLeast {x | occurs r m x} (score c l : ℝ) ↔
-    (∀ a : Mark r, admissible (bound a.1) m (ray a m) →
-      score c l ≤ score a.1 (ray a m)) := by
-  constructor
-  · intro g a ha
-    have u := g.2 (show occurs r m (score a.1 (ray a m)) from
-      (catalogue hr _).mpr ⟨_,_,ha,rfl⟩)
-    exact_mod_cast u
-  intro p
-  refine ⟨(catalogue hr _).mpr ⟨_,_,h,rfl⟩,?_⟩
-  intro y hy
-  obtain ⟨d,t,ht,rfl⟩ := (catalogue hr _).mp hy
-  exact_mod_cast ((test_marks c h).mp p).1 d t ht
-
-theorem minimum (hr : 2 ≤ r) :
-    ∃ (β γ : ℚ) (W : Finset (Mark r)) (N : ℕ), W.Nonempty ∧
-      (∀ a ∈ W, Bridge (gr a.1) a.2) ∧ ∀ m ≥ N,
-      IsLeast {x | occurs r m x} (poly β γ m : ℝ) ∧
-      (∀ a ∈ W, admissible (bound a.1) m (ray a m) ∧
-        score a.1 (ray a m) = poly β γ m ∧
-        ∀ b ∈ W, congruent (c:=a.1) (d:=b.1) (ray a m) (ray b m) ↔ marked a b) ∧
-      ∀ c : Code r, ∀ l, admissible (bound c) m l →
-        ((score c l : ℝ) = poly β γ m ↔
-          ∃ e, (⟨c,e⟩ : Mark r) ∈ W ∧ l = ray (r:=r) ⟨c,e⟩ m) := by
-  obtain ⟨β,γ,W,N,hw,hb,h⟩ := min_tail hr
-  refine ⟨β,γ,W,N,hw,hb,?_⟩
-  intro m hm
-  obtain ⟨a,ha⟩ := hw
-  obtain ⟨u,v⟩ := h m hm
-  refine ⟨⟨(catalogue hr _).mpr ⟨_,_,(u a ha).1,by rw [(u a ha).2.1]⟩,?_⟩,?_,?_⟩
-  · intro y hy
-    obtain ⟨d,t,ht,rfl⟩ := (catalogue hr _).mp hy
-    exact_mod_cast (v d t ht).1
-  · intro d hd
-    exact ⟨(u d hd).1,(u d hd).2.1,fun b _ => ray_iso d b (hb d hd) m (u d hd).2.2.1⟩
-  intro d t ht
-  exact_mod_cast (v d t ht).2
-
-end Kemeny.Catalog
-end MinGraphSource
-
-noncomputable section LeaderSource
-namespace Kemeny.Window
-open CoreCode Profile Catalog Offsets Support
-variable {r m : ℕ} (c : Code r)
-
-theorem curved : Curved (rat c) := by
-  intro y h
-  have hc := curvature c (fun i => (y i : ℝ)) (by rw [← Rat.cast_sum,h,Rat.cast_zero])
-  simp only [form,action,dot,mat_rat] at hc
-  unfold form dot action
-  exact_mod_cast hc
-
-theorem optimum :
-    ∃ p : Ed c → ℚ, simplex p ∧ (∀ x, simplex x → form (rat c) x ≤ form (rat c) p) ∧
-    (∀ x, simplex x → form (rat c) x = form (rat c) p → x = p) ∧
-    ∃ q : Ed c → ℤ, ∀ i, (q i : ℚ) = denominator p * p i := by
-  obtain ⟨u,q,h⟩ := rational_maximum (rat c) (fun i j => (Rat.cast_id _).symm)
-    (symm c) (curved c)
-  simp only [liftRat,Rat.cast_id] at h
-  exact ⟨u,h.1,h.2.1,h.2.2.1,q,h.2.2.2.2⟩
-
-def slope := (optimum c).choose
-def leading := form (rat c) (slope c)
-def g := gap (rat c) (slope c)
-def linear := dot (g c) (liftInt (bound c))
-def offset (m : ℕ) (l : Ed c → ℤ) := fun i => (l i : ℚ) - m * slope c i
-def loss (y : Ed c → ℚ) := -form (rat c) y
-def penalty (l : Ed c → ℤ) := ∑ i, g c i * ((l i : ℚ) - bound c i)
-
-theorem simple : simplex (slope c) := (optimum c).choose_spec.1
-theorem nonneg (i : Ed c) : 0 ≤ g c i :=
-  gap_nonneg (symm c) (simple c) (optimum c).choose_spec.2.1 i
-
-theorem zero_product (i : Ed c) : g c i * slope c i = 0 := by
-  have h : ∑ i, g c i * slope c i = 0 := gap_complementary _ (simple c)
-  exact (Finset.sum_eq_zero_iff_of_nonneg
-    (fun j _ => mul_nonneg (nonneg c j) ((simple c).1 j))).mp h i (Finset.mem_univ _)
-
-theorem zero_sum {l : Ed c → ℤ} (h : admissible (bound c) m l) :
-    ∑ i, offset c m l i = 0 := by
-  simp [offset,Finset.sum_sub_distrib,← Int.cast_sum,← Finset.mul_sum,h.1,(simple c).2]
-
-theorem expansion {l : Ed c → ℤ} (h : admissible (bound c) m l) :
-    score c l = leading c * m^2 - linear c * m - m * penalty c l - loss c (offset c m l) := by
-  have hx : ∑ i, liftInt (K:=ℚ) l i = m := by simp [liftInt,← Int.cast_sum,h.1]
-  have hp : penalty c l = dot (g c) (liftInt l) - linear c := by
-    simp [penalty,dot,linear,liftInt,mul_sub,Finset.sum_sub_distrib]
-  rw [score,form_centered (symm c) (slope c) _ _ hx,hp]
-  unfold leading loss offset liftInt g
-  ring
-
-theorem cost_nonneg {y : Ed c → ℚ} (h : ∑ i, y i = 0) : 0 ≤ loss c y := by
-  have hx := curved c y h
-  have hn : 0 ≤ ∑ i, y i ^ 2 := Finset.sum_nonneg (fun _ _ => sq_nonneg _)
-  unfold loss
-  linarith
-
-theorem costs {l : Ed c → ℤ} (h : admissible (bound c) m l) :
-    0 ≤ penalty c l ∧ 0 ≤ loss c (offset c m l) ∧
-      ∀ i, g c i * ((l i : ℚ) - bound c i) ≤ penalty c l := by
-  have hn (i) : 0 ≤ g c i * ((l i : ℚ) - bound c i) :=
-    mul_nonneg (nonneg c i) (sub_nonneg.mpr (by exact_mod_cast h.2 i))
-  exact ⟨Finset.sum_nonneg (fun i _ => hn i),cost_nonneg c (zero_sum c h),
-    fun i => Finset.single_le_sum (fun j _ => hn j) (Finset.mem_univ i)⟩
-
-def Leader (p : Code r) := leading c = leading p ∧ linear c = linear p
-def Top := ∀ d : Code r, leading d ≤ leading c ∧ (leading d = leading c → linear c ≤ linear d)
-
-theorem best (hr : 2 ≤ r) : ∃ p : Code r, Top p := by
-  classical
-  obtain ⟨d,_⟩ := witness hr
-  obtain ⟨a,_,ha⟩ := Finset.univ.exists_max_image (@leading r) ⟨d,Finset.mem_univ _⟩
-  let S := Finset.univ.filter (fun x : Code r => leading x = leading a)
-  obtain ⟨p,hp,ht⟩ := S.exists_min_image linear ⟨a,by simp [S]⟩
-  refine ⟨p,fun t => ?_⟩
-  have e : leading p = leading a := (Finset.mem_filter.mp hp).2
-  rw [e]
-  exact ⟨ha t (Finset.mem_univ _),fun h => ht t (by simp [S,h])⟩
-
-end Kemeny.Window
-end LeaderSource
-
-noncomputable section SeedSource
-namespace Kemeny.Window
-open Profile CoreCode Offsets Support Catalog
-
-variable {r : ℕ} (c : Code r)
-def price := (∑ i, bound c i).toNat
-def Clears (d : ℕ) := ∀ i, ∃ z : ℤ, (z : ℚ) = d * slope c i
-def Common (p : Code r) (L : ℕ) := 0 < L ∧ ∀ d : Code r, Leader d p → Clears d L
-
-theorem clears_own : Clears c (denominator (slope c)) := by
-  obtain ⟨q,hq⟩ := (optimum c).choose_spec.2.2.2
-  exact fun i => ⟨q i,hq i⟩
-
-theorem multiple {d : ℕ} (h : Clears c d) (k : ℕ) : Clears c (d*k) := by
-  intro i
-  obtain ⟨z,hz⟩ := h i
-  refine ⟨z*k,?_⟩
-  push_cast
-  rw [hz]; ring
-
-theorem period (p : Code r) : ∃ L, Common p L ∧ ∀ n, Common p n → L ≤ n := by
-  classical
-  have hex : ∃ n, Common p n := by
-    let f := fun x : Code r => denominator (slope x)
-    refine ⟨∏ x, f x,Finset.prod_pos (fun x _ => denominator_pos _),fun d _ => ?_⟩
-    obtain ⟨k,hk⟩ := Finset.dvd_prod_of_mem f (Finset.mem_univ d)
-    rw [hk]
-    exact multiple d (clears_own d) k
-  exact ⟨Nat.find hex,Nat.find_spec hex,fun n h => Nat.find_min' hex h⟩
-
-theorem price_eq : (price c : ℤ) = ∑ i, bound c i :=
-  Int.toNat_of_nonneg (Finset.sum_nonneg (fun i _ => (positive c i).le))
-
-theorem support_exists : ∃ i, 0 < slope c i := by
-  by_contra! h
-  have u := Finset.sum_nonpos (s:=Finset.univ) (fun i _ => h i)
-  rw [(simple c).2] at u
-  exact not_le_of_gt zero_lt_one u
-
-def floorPart (j : ℕ) (i : Ed c) : ℤ := ⌊(j : ℚ) * slope c i⌋
-
-def trial (j : ℕ) (i : Ed c) : ℤ := bound c i + floorPart c j i +
-  if i = (support_exists c).choose then (j : ℤ) - ∑ k, floorPart c j k else 0
-
-theorem floor_le (j : ℕ) : ∑ i, floorPart c j i ≤ (j : ℤ) := by
-  have ht : ∑ i, ((floorPart c j i : ℤ) : ℚ) ≤ ∑ i, (j : ℚ) * slope c i :=
-    Finset.sum_le_sum (fun i _ => Int.floor_le _)
-  rw [← Int.cast_sum,← Finset.mul_sum,(simple c).2,mul_one] at ht
-  exact_mod_cast ht
-
-theorem trial_valid (j : ℕ) :
-    admissible (bound c) (price c + j) (trial c j) ∧ penalty c (trial c j) = 0 := by
-  constructor
-  · constructor
-    · simp [trial,Finset.sum_add_distrib,price_eq]
-    intro i
-    have hn : 0 ≤ floorPart c j i :=
-      Int.floor_nonneg.mpr (mul_nonneg (Nat.cast_nonneg j) ((simple c).1 i))
-    have := floor_le c j
-    unfold trial
-    split <;> omega
-  unfold penalty
-  apply Finset.sum_eq_zero
-  intro i _
-  rcases mul_eq_zero.mp (zero_product c i) with hg|hp
-  · rw [hg,zero_mul]
-  have hi : i ≠ (support_exists c).choose := fun e =>
-    (support_exists c).choose_spec.ne' (e ▸ hp)
-  simp [trial,hi,floorPart,hp]
-
-theorem translate {m n : ℕ} {l : Ed c → ℤ} (h : admissible (bound c) m l)
-    (hz : Clears c n) : ∃ t, admissible (bound c) (m+n) t ∧
-      penalty c t = penalty c l ∧ offset c (m+n) t = offset c m l := by
-  choose z e using hz
-  refine ⟨fun i => l i + z i,⟨?_,?_⟩,?_,?_⟩
-  · have hs : ∑ i, (z i : ℚ) = n := by simp [e,← Finset.mul_sum,(simple c).2]
-    rw [← Int.cast_sum] at hs
-    rw [Finset.sum_add_distrib,h.1,Nat.cast_add,show ∑ i, z i = (n : ℤ) by exact_mod_cast hs]
-  · intro i
-    have ht : 0 ≤ (z i : ℚ) := (e i).symm ▸ mul_nonneg (Nat.cast_nonneg n) ((simple c).1 i)
-    exact (h.2 i).trans (le_add_of_nonneg_right (by exact_mod_cast ht))
-  · apply Finset.sum_congr rfl
-    intro i _
-    have he := zero_product c i
-    rw [Int.cast_add,e]
-    have ht := congrArg (fun x => (n : ℚ) * x) he
-    linarith
-  funext i
-  simp only [offset,Int.cast_add,Nat.cast_add,e]
-  ring
-
-def seedLoss (j : ℕ) := loss c (offset c (price c+j) (trial c j))
-
-theorem seed (m : ℕ) (hm : price c ≤ m) :
-    ∃ l, admissible (bound c) m l ∧ penalty c l = 0 ∧
-      loss c (offset c m l) = seedLoss c ((m-price c) % denominator (slope c)) := by
-  let d := denominator (slope c)
-  let j := (m - price c) % d
-  have eq : price c + j + d*((m-price c)/d) = m := by
-    have := Nat.mod_add_div (m-price c) d
-    unfold j
-    omega
-  obtain ⟨t,h,x,y⟩ := translate c (trial_valid c j).1
-    (multiple c (clears_own c) ((m-price c)/d))
-  change admissible (bound c) (price c+j+d*((m-price c)/d)) t at h
-  change offset c (price c+j+d*((m-price c)/d)) t = _ at y
-  rw [eq] at h y
-  exact ⟨t,h,x.trans (trial_valid c j).2,congrArg (loss c) y⟩
-
-end Kemeny.Window
-end SeedSource
-
-noncomputable section CutoffSource
-namespace Kemeny.Window
-open Profile CoreCode Offsets Support Catalog
-
-variable {r : ℕ} (p : Code r)
-
-def Budget (B : ℚ) := 0 ≤ B ∧ ∀ c : Code r, Leader c p →
-  ∀ j < denominator (slope c), seedLoss c j ≤ B
-
-theorem budget_max : ∃ B, Budget p B ∧
-    ∃ c : Code r, Leader c p ∧ ∃ j < denominator (slope c), seedLoss c j = B := by
-  classical
-  let U := Σ c : Code r, Fin (denominator (slope c))
-  let f : U → ℚ := fun a => seedLoss a.1 a.2.val
-  let S := Finset.univ.filter fun a : U => Leader a.1 p
-  have h : S.Nonempty := ⟨⟨p,⟨0,denominator_pos _⟩⟩,
-    Finset.mem_filter.mpr ⟨Finset.mem_univ _,rfl,rfl⟩⟩
-  obtain ⟨⟨c,j⟩,ha,hb⟩ := S.exists_max_image f h
-  refine ⟨seedLoss c j,⟨cost_nonneg c (zero_sum c (trial_valid c j).1),?_⟩,
-    c,(Finset.mem_filter.mp ha).2,j,j.isLt,rfl⟩
-  exact fun d hd i hi => hb ⟨d,⟨i,hi⟩⟩ (Finset.mem_filter.mpr ⟨Finset.mem_univ _,hd⟩)
-
-def topLine (m : ℕ) := leading p * m^2 - linear p * m
-def dropBy (c : Code r) (m : ℕ) :=
-  (leading p - leading c) * m^2 + (linear c - linear p) * m
-
-def Test (T : ℚ) (J M : ℕ) :=
-  0 < M ∧ 3*T < (J : ℚ)^2 ∧ ∀ c : Code r,
-   (Leader c p → price c ≤ M ∧ ∀ i,
-     (0 < g c i → T < M * g c i) ∧
-     (0 < slope c i → (bound c i : ℚ) + J ≤ M * slope c i)) ∧
-   (¬ Leader c p → T < dropBy p c M ∧
-     0 < 2 * (leading p - leading c) * M + (linear c - linear p))
-
-theorem rising (a b : ℚ) (ha : 0 ≤ a) {n m : ℕ} (hn : n ≤ m)
-    (h : 0 < 2*a*n + b) :
-    a * n^2 + b * n ≤ a * m^2 + b * m := by
-  have hn' : (n : ℚ) ≤ m := by exact_mod_cast hn
-  have d := sub_nonneg.mpr hn'
-  have he := mul_nonneg d (add_nonneg (mul_nonneg ha d) h.le)
-  linarith only [he]
-
-theorem grows (a b T : ℚ) (ha : 0 ≤ a) (hp : a = 0 → 0 < b) :
-    ∃ N : ℕ, ∀ m ≥ N, T < a*m^2 + b*m ∧ 0 < 2*a*m + b := by
-  rcases ha.eq_or_lt with he|he
-  · subst a
-    have hb := hp rfl
-    obtain ⟨N,hN⟩ := exists_nat_gt (T/b)
-    refine ⟨N,fun m hm => ?_⟩
-    have h := (div_lt_iff₀ hb).mp (hN.trans_le (by exact_mod_cast hm : (N : ℚ) ≤ m))
-    constructor <;> linarith
-  obtain ⟨N,hN⟩ := exists_nat_gt ((1-b)/a)
-  obtain ⟨P,hP⟩ := exists_nat_gt T
-  refine ⟨max N P,fun m hm => ?_⟩
-  have k := (div_lt_iff₀ he).mp (hN.trans_le
-    (by exact_mod_cast (le_max_left N P).trans hm : (N : ℚ) ≤ m))
-  have t := hP.trans_le (by exact_mod_cast (le_max_right N P).trans hm : (P : ℚ) ≤ m)
-  have h0 : 0 ≤ (m : ℚ) := Nat.cast_nonneg _
-  have hu := mul_le_mul_of_nonneg_right k.le h0
-  have hv := mul_nonneg ha h0
-  constructor <;> linarith
-
-theorem finite_cut {I : Type} [Fintype I] {f : I → ℕ → Prop}
-    (h : ∀ i, ∃ n, ∀ m ≥ n, f i m) : ∃ n, ∀ m ≥ n, ∀ i, f i m := by
-  choose n k using h
-  exact ⟨Finset.univ.sup n,fun m hm i => k i m ((Finset.le_sup (Finset.mem_univ i)).trans hm)⟩
-
-theorem test_exists (hp : Top p) (T : ℚ) :
-    ∃ J M, Test p T J M := by
-  obtain ⟨J,hJ⟩ := exists_nat_gt (3*T+1)
-  have hj : 3*T < (J : ℚ)^2 := by nlinarith [sq_nonneg ((J : ℚ) - 1/2)]
-  have h (c : Code r) : ∃ n : ℕ, ∀ m ≥ n,
-      (Leader c p → price c ≤ m ∧ ∀ i,
-       (0 < g c i → T < m * g c i) ∧
-       (0 < slope c i → (bound c i : ℚ) + J ≤ m * slope c i)) ∧
-      (¬ Leader c p → T < dropBy p c m ∧
-       0 < 2 * (leading p-leading c) * m + (linear c-linear p)) := by
-    by_cases hl : Leader c p
-    · have h₁ (i : Ed c) : ∃ n : ℕ, ∀ m ≥ n, (0 < g c i → T < m * g c i) ∧
-          (0 < slope c i → (bound c i : ℚ) + J ≤ m * slope c i) := by
-        obtain ⟨u,hu⟩ := exists_nat_gt (T / g c i)
-        obtain ⟨v,hv⟩ := exists_nat_gt (((bound c i : ℚ) + J) / slope c i)
-        refine ⟨max u v,fun m hm => ⟨fun hg => ?_,fun hs => ?_⟩⟩
-        · exact (div_lt_iff₀ hg).mp (hu.trans_le
-            (by exact_mod_cast (le_max_left u v).trans hm : (u : ℚ) ≤ m))
-        exact ((div_lt_iff₀ hs).mp (hv.trans_le
-          (by exact_mod_cast (le_max_right u v).trans hm : (v : ℚ) ≤ m))).le
-      obtain ⟨n,hn⟩ := finite_cut h₁
-      exact ⟨max (price c) n,fun m hm =>
-        ⟨fun _ => ⟨(le_max_left _ _).trans hm,hn m ((le_max_right _ _).trans hm)⟩,
-          fun ne => (ne hl).elim⟩⟩
-    have hb (a : leading p - leading c = 0) : 0 < linear c - linear p := by
-      have ht := (sub_eq_zero.mp a).symm
-      exact sub_pos.mpr (lt_of_le_of_ne ((hp c).2 ht) (fun e => hl ⟨ht,e.symm⟩))
-    obtain ⟨n,hn⟩ := grows _ _ T (sub_nonneg.mpr (hp c).1) hb
-    exact ⟨n,fun m hm => ⟨fun h => (hl h).elim,fun _ => hn m hm⟩⟩
-  obtain ⟨n,hn⟩ := finite_cut h
-  exact ⟨J,n+1,Nat.succ_pos _,hj,hn _ (Nat.le_succ _)⟩
-
-end Kemeny.Window
-end CutoffSource
-
-noncomputable section WindowBoxSource
-namespace Kemeny.Window
-open Profile CoreCode Offsets Support Catalog
-variable {r m J M L : ℕ} {T : ℚ} (p c : Code r)
-
-def Box (J a : ℕ) (y : Ed c → ℚ) :=
-  Leader c p ∧ ∑ i, y i = 0 ∧ ∀ i,
-    (∃ z : ℤ, (z : ℚ) = a * slope c i + y i) ∧
-    -(J : ℚ) ≤ y i ∧ y i ≤ J ∧
-    (slope c i = 0 → (bound c i : ℚ) ≤ y i) ∧
-    (0 < g c i → y i = bound c i)
-
-def alloc (m : ℕ) (y : Ed c → ℚ) (i : Ed c) := ⌊(m : ℚ) * slope c i + y i⌋
-
-theorem integral {a : ℕ} {y : Ed c → ℚ} (h : Box p c J a y) (i : Ed c) :
-    (alloc c a y i : ℚ) = a * slope c i + y i := by
-  obtain ⟨z,hz⟩ := (h.2.2 i).1
-  rw [alloc,← hz,Int.floor_intCast]
-
-theorem shift (hl : Common p L) (m : ℕ) {y : Ed c → ℚ} (i : Ed c) (h : Leader c p) :
-    (∃ z : ℤ, (z : ℚ) = (m%L : ℕ) * slope c i + y i) ↔
-    (∃ z : ℤ, (z : ℚ) = m * slope c i + y i) := by
-  obtain ⟨k,hk⟩ := multiple c (hl.2 c h) (m/L) i
-  have e : (m : ℚ) = ((m%L : ℕ) : ℚ) + ((L*(m/L) : ℕ) : ℚ) := by
-    exact_mod_cast (Nat.mod_add_div m L).symm
-  constructor
-  · rintro ⟨z,hz⟩
-    exact ⟨z+k,by rw [Int.cast_add,hz,hk,e]; ring⟩
-  rintro ⟨z,hz⟩
-  exact ⟨z-k,by rw [Int.cast_sub,hz,hk,e]; ring⟩
-
-theorem select (hp : Top p) (ht : Test p T J M) (hl : Common p L)
-    (hm : M ≤ m) {l : Ed c → ℤ} (h : admissible (bound c) m l)
-    (v : topLine p m - T ≤ score c l) :
-    Box p c J (m%L) (offset c m l) ∧ penalty c l = 0 := by
-  obtain ⟨ha,hb,hg⟩ := costs c h
-  have hu := mul_nonneg (Nat.cast_nonneg (α:=ℚ) m) ha
-  rw [expansion c h,topLine] at v
-  have hlead : Leader c p := by
-    by_contra hn
-    have q := (ht.2.2 c).2 hn
-    have hv : T < dropBy p c m := q.1.trans_le (rising _ _ (sub_nonneg.mpr (hp c).1) hm q.2)
-    unfold dropBy at hv
-    linarith
-  have z := zero_sum c h
-  rw [hlead.1,hlead.2] at v
-  have hh : loss c (offset c m l) ≤ T ∧ (m : ℚ) * penalty c l ≤ T := by
-    constructor <;> linarith
-  have pin (i) (hi : 0 < g c i) : l i = bound c i := by
-    by_contra ne
-    have k : bound c i + 1 ≤ l i := by have := h.2 i; omega
-    have h1 : 1 ≤ (l i : ℚ) - bound c i := by
-      have : (bound c i : ℚ) + 1 ≤ l i := by exact_mod_cast k
-      linarith
-    have h2 := ((ht.2.2 c).1 hlead).2 i
-    have u := (h2.1 hi).trans_le (mul_le_mul_of_nonneg_right
-      (by exact_mod_cast hm : (M : ℚ) ≤ m) hi.le)
-    exact (not_le_of_gt u) ((mul_le_mul_of_nonneg_left
-      ((le_mul_of_one_le_right hi.le h1).trans (hg i)) (Nat.cast_nonneg _)).trans hh.2)
-  have f (i) : g c i * ((l i : ℚ) - bound c i) = 0 := by
-    rcases (nonneg c i).eq_or_lt with e|e
-    · rw [← e,zero_mul]
-    rw [pin i e,sub_self,mul_zero]
-  refine ⟨⟨hlead,z,?_⟩,Finset.sum_eq_zero (fun i _ => f i)⟩
-  intro i
-  have hi := Finset.single_le_sum (f:=fun i => offset c m l i ^ 2)
-    (fun j _ => sq_nonneg _) (Finset.mem_univ i)
-  have hj : offset c m l i ^ 2 < (J : ℚ)^2 :=
-    ((hi.trans (curved c _ z)).trans (mul_le_mul_of_nonneg_left hh.1 (by norm_num))).trans_lt ht.2.1
-  refine ⟨(shift p c hl m i hlead).mpr ⟨l i,by unfold offset; ring⟩,?_,?_,?_,?_⟩
-  · nlinarith [Nat.cast_nonneg (α:=ℚ) J]
-  · nlinarith [Nat.cast_nonneg (α:=ℚ) J]
-  · intro h0
-    simpa [offset,h0] using (show (bound c i : ℚ) ≤ l i by exact_mod_cast h.2 i)
-  intro hx
-  have hy := (mul_eq_zero.mp (zero_product c i)).resolve_left hx.ne'
-  simp [offset,pin i hx,hy]
-
-theorem fill (ht : Test p T J M) (hl : Common p L) (hm : M ≤ m) {y : Ed c → ℚ}
-    (h : Box p c J (m%L) y) :
-    admissible (bound c) m (alloc c m y) ∧ offset c m (alloc c m y) = y ∧
-      score c (alloc c m y) = topLine p m - loss c y := by
-  have e (i) : (alloc c m y i : ℚ) = m * slope c i + y i := by
-    obtain ⟨z,hz⟩ := (shift p c hl m i h.1).mp (h.2.2 i).1
-    rw [alloc,← hz,Int.floor_intCast]
-  have k : admissible (bound c) m (alloc c m y) := by
-    constructor
-    · have es : ∑ i, (alloc c m y i : ℚ) = m := by
-        simp only [e,Finset.sum_add_distrib,← Finset.mul_sum,(simple c).2,h.2.1,mul_one,add_zero]
-      rw [← Int.cast_sum] at es
-      exact_mod_cast es
-    intro i
-    have u : (bound c i : ℚ) ≤ alloc c m y i := by
-      rw [e]
-      rcases ((simple c).1 i).eq_or_lt with t|t
-      · rw [← t,mul_zero,zero_add]
-        exact (h.2.2 i).2.2.2.1 t.symm
-      have d := ((((ht.2.2 c).1 h.1).2 i).2 t).trans (mul_le_mul_of_nonneg_right
-        (by exact_mod_cast hm : (M : ℚ) ≤ m) t.le)
-      linarith [(h.2.2 i).2.1]
-    exact_mod_cast u
-  have eq : offset c m (alloc c m y) = y := by funext i; rw [offset,e]; ring
-  have hz : penalty c (alloc c m y) = 0 := by
-    apply Finset.sum_eq_zero
-    intro i _
-    rcases (nonneg c i).eq_or_lt with t|t
-    · rw [← t,zero_mul]
-    have hy := (mul_eq_zero.mp (zero_product c i)).resolve_left t.ne'
-    rw [e,hy,(h.2.2 i).2.2.2.2 t]
-    ring
-  refine ⟨k,eq,?_⟩
-  rw [expansion c k,h.1.1,h.1.2,hz,eq,mul_zero,sub_zero,topLine]
-
-end Kemeny.Window
-end WindowBoxSource
-
-noncomputable section WindowListSource
-namespace Kemeny.Window
-open CoreCode Profile Offsets Catalog
-variable {r m a M L J : ℕ} {T B A : ℚ} (p : Code r)
-
-abbrev Cell (r : ℕ) := Σ c : Code r, Ed c → ℚ
-def cost (s : Cell r) := loss s.1 s.2
-def valid (J a : ℕ) (s : Cell r) := Box p s.1 J a s.2
-def candidates (m : ℕ) (s : Cell r) := alloc s.1 m s.2
-
-theorem alloc_offset (c : Code r) (m : ℕ) (l : Ed c → ℤ) :
-    alloc c m (offset c m l) = l := by
-  funext i
-  unfold alloc offset
-  rw [add_sub_cancel,Int.floor_intCast]
-
-theorem large (hL : 0 < L) (ha : a < L) (M : ℕ) : ∃ n ≥ M, n % L = a := by
-  refine ⟨a+L*M,?_,by rw [Nat.add_mul_mod_self_left,Nat.mod_eq_of_lt ha]⟩
-  have := Nat.mul_le_mul_right M hL
+  have x := (numeric h ((model r w).rev a) a).1
+  have y := out_card (r:=r) (w:=w) ((model r w).rev a)
+  rw [(model r w).invol] at y
   omega
 
-theorem finite_box (ht : Test p T J M) (hl : Common p L) (ha : a < L) :
-    ∃ S : Finset (Cell r), ∀ s, s ∈ S ↔ valid p J a s := by
-  classical
-  obtain ⟨n,hn,e⟩ := large hl.1 ha M
-  subst a
-  let ft : ∀ c : Code r, Fintype {l // admissible (bound c) n l} := fun c => finiteLengths c n
-  let U := Σ c : Code r, {l // admissible (bound c) n l}
-  let f : U → Cell r := fun u => ⟨u.1,offset u.1 n u.2.val⟩
-  refine ⟨(Finset.univ.image f).filter (valid p J (n%L)),?_⟩
-  rintro ⟨c,y⟩
-  rw [Finset.mem_filter]
-  refine and_iff_right_of_imp (fun h => ?_)
-  obtain ⟨u,v,_⟩ := fill p c ht hl hn h
-  exact Finset.mem_image.mpr ⟨⟨c,_,u⟩,Finset.mem_univ _,congrArg (Sigma.mk c) v⟩
+omit h in
+theorem sum_over (a : Dart (E r)) (f : Dart (E r) → ℝ) :
+    ∑ k ∈ out r w a, (f k - w.shift) / w.scale =
+      ((∑ k ∈ out r w a, f k) - (out r w a).card * (w.shift : ℝ)) / w.scale := by
+  simp [← Finset.sum_div,Finset.sum_sub_distrib]
 
-theorem floor_score (hb : Budget p B) (ht : Test p T J M) (hm : M ≤ m) :
-    ∃ l, admissible (bound p) m l ∧ topLine p m - B ≤ score p l := by
-  have hp : Leader p p := ⟨rfl,rfl⟩
-  obtain ⟨l,h,hz,hl⟩ := seed p m ((((ht.2.2 p).1 hp).1).trans hm)
-  have he := hb.2 p hp _ (Nat.mod_lt (m-price p) (Support.denominator_pos (slope p)))
-  refine ⟨l,h,?_⟩
-  rw [expansion p h,hz,hl,topLine,mul_zero,sub_zero]
-  exact sub_le_sub_left he _
+theorem unit_col (b : Dart (E r)) : ∑ a, inverse r w a b = 1 := by
+  have hp : (w.scale : ℝ) ≠ 0 := by exact_mod_cast (sizes h).1.ne'
+  simp only [inverse,← Finset.sum_div,Finset.sum_sub_distrib,← Nat.cast_sum,column h,
+    Finset.sum_const,Finset.card_univ,nsmul_eq_mul,dimension h,Nat.cast_add,Nat.cast_mul,
+    Nat.cast_id]
+  simp [hp]
 
-theorem box_min (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A)
-    (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) :
-    ∃ δ : ℚ, 0 ≤ δ ∧ δ ≤ B ∧ (∃ s, valid p J a s ∧ cost s = δ) ∧
-    ∀ s, valid p J a s → δ ≤ cost s := by
-  obtain ⟨n,hn,e⟩ := large hl.1 haL M
-  obtain ⟨l,h,g⟩ := floor_score p hb ht hn
-  obtain ⟨u,hz⟩ := select p p hp ht hl hn h (by linarith)
-  rw [e] at u
-  obtain ⟨S,hS⟩ := finite_box p ht hl haL
-  let t : Cell r := ⟨p,offset p n l⟩
-  have hh : t ∈ S := (hS t).mpr u
-  obtain ⟨s,hs,k⟩ := S.exists_min_image cost ⟨t,hh⟩
-  have hv := (hS s).mp hs
-  refine ⟨cost s,cost_nonneg _ hv.2.1,(k t hh).trans ?_,⟨s,hv,rfl⟩,
-    fun z hz => k z ((hS z).mpr hz)⟩
-  rw [topLine,expansion p h,hz,mul_zero,sub_zero] at g
-  change loss p (offset p n l) ≤ B
-  linarith
+omit h in
+theorem kernel_row_sum (a b : Dart (E r)) :
+    act (model r w).kernel (fun i => inverse r w i b) a =
+    (((∑ k ∈ out r w a, rawM r w k b : ℕ) : ℝ) - (out r w a).card * (w.shift : ℝ)) /
+      w.scale / (out r w a).card := by
+  have e : ((model r w).degree ((model r w).tail ((model r w).rev a)) : ℝ) - 1 =
+      (out r w a).card := by rw [← out_card (r:=r) (w:=w)]; push_cast; ring
+  have eq : Finset.univ.filter (fun k => k ∈ out r w a) = out r w a := by ext; simp
+  change (∑ k, (if k ∈ out r w a then
+    1 / (((model r w).degree ((model r w).tail ((model r w).rev a)) : ℝ)-1) else 0) *
+    inverse r w k b) = _
+  simp only [ite_mul,zero_mul,e]
+  rw [← Finset.sum_filter,eq,← Finset.mul_sum]
+  unfold inverse
+  rw [sum_over,← Nat.cast_sum]
+  ring
+
+theorem inverse_column (a b : Dart (E r)) :
+    inverse r w a b - act (model r w).kernel (fun i => inverse r w i b) a +
+      (∑ k, inverse r w k b) / Fintype.card (Dart (E r)) = if a = b then 1 else 0 := by
+  rw [unit_col h,dimension h,kernel_row_sum,inverse]
+  obtain ⟨hs,_,hq⟩ := sizes h
+  obtain ⟨hn,ht⟩ := numeric h a b
+  have H : (q w : ℝ) * (out r w a).card * rawM r w a b + (out r w a).card * (w.scale : ℝ) =
+      q w * (((∑ k ∈ out r w a, rawM r w k b : ℕ) : ℝ)) +
+      if a = b then (q w : ℝ) * (out r w a).card * w.scale else 0 := by
+    exact_mod_cast ht
+  have p : (w.scale : ℝ) ≠ 0 := by exact_mod_cast hs.ne'
+  have u : (q w : ℝ) ≠ 0 := by exact_mod_cast hq.ne'
+  have v : ((out r w a).card : ℝ) ≠ 0 := by exact_mod_cast (show (out r w a).card ≠ 0 by omega)
+  split_ifs at H ⊢ <;> field_simp <;> linarith only [H]
 
 
-def Listed (J a : ℕ) (δ A : ℚ) (s : Cell r) := valid p J a s ∧ cost s ≤ δ+A
-
-theorem exact_list (hr : 2 ≤ r) (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A)
-    (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) :
-    ∃ (δ : ℚ) (S : Finset (Cell r)), 0 ≤ δ ∧ δ ≤ B ∧ (∀ s, s ∈ S ↔ Listed p J a δ A s) ∧
-    ∀ m ≥ M, m%L = a →
-      IsGreatest {x | occurs r m x} ((topLine p m - δ : ℚ) : ℝ) ∧
-      (∀ s ∈ S, admissible (bound s.1) m (candidates m s) ∧
-        score s.1 (candidates m s) = topLine p m - cost s ∧
-        0 ≤ cost s - δ ∧ cost s - δ ≤ A) ∧
-      ∀ c : Code r, ∀ l, admissible (bound c) m l →
-        (topLine p m - δ - score c l ≤ A ↔
-          ∃ y, (⟨c,y⟩ : Cell r) ∈ S ∧ alloc c m y = l) := by
-  classical
-  obtain ⟨δ,h0,hB,⟨s,hs,es⟩,hδ⟩ := box_min p hp hb ha ht hl haL
-  obtain ⟨U,hU⟩ := finite_box p ht hl haL
-  let S := U.filter fun w => cost w ≤ δ+A
-  have hS (w) : w ∈ S ↔ Listed p J a δ A w := by simp [S,hU,Listed]
-  refine ⟨δ,S,h0,hB,hS,?_⟩
-  intro n hn e
-  subst a
-  have fill' (t : Cell r) (h : valid p J (n%L) t) :
-      admissible (bound t.1) n (candidates n t) ∧
-      score t.1 (candidates n t) = topLine p n - cost t :=
-    ⟨(fill p t.1 ht hl hn h).1,(fill p t.1 ht hl hn h).2.2⟩
-  have near (d : Code r) l (h : admissible (bound d) n l)
-      (h' : topLine p n - (B+A) ≤ score d l) :
-      valid p J (n%L) ⟨d,offset d n l⟩ ∧
-      score d l = topLine p n - cost (r:=r) ⟨d,offset d n l⟩ := by
-    have k := (select p d hp ht hl hn h h').1
-    have f := (fill p d ht hl hn k).2.2
-    rw [alloc_offset] at f
-    exact ⟨k,f⟩
-  refine ⟨⟨(catalogue hr _).mpr ⟨_,_,(fill' s hs).1,by rw [(fill' s hs).2,es]⟩,?_⟩,?_,?_⟩
-  · intro x hx
-    obtain ⟨d,l,h,rfl⟩ := (catalogue hr _).mp hx
-    suffices score d l ≤ topLine p n - δ by exact_mod_cast this
-    by_cases g : topLine p n - (B+A) ≤ score d l
-    · obtain ⟨u,v⟩ := near d l h g
-      rw [v]
-      exact sub_le_sub_left (hδ _ u) _
-    linarith
-  · intro t k
-    obtain ⟨u,w⟩ := (hS t).mp k
-    exact ⟨(fill' t u).1,(fill' t u).2,sub_nonneg.mpr (hδ t u),by linarith⟩
-  intro d l h
-  constructor
-  · intro g
-    obtain ⟨u,v⟩ := near d l h (by linarith)
-    exact ⟨_,(hS _).mpr ⟨u,by linarith⟩,alloc_offset _ _ _⟩
-  rintro ⟨y,k,rfl⟩
-  have u := (hS _).mp k
-  have hc : loss d y ≤ δ+A := u.2
-  rw [(fill p d ht hl hn u.1).2.2]
-  linarith
-
-end Kemeny.Window
-end WindowListSource
-
-noncomputable section WindowIsoSource
-namespace Kemeny.Window
-open Strand CoreCode Catalog Offsets FirstHit Doubling
-variable {r : ℕ} {c d : Code r} (φ : Iso (gr c) (gr d))
-
-theorem fund_iso (i j : Dart (Ed c)) : fund d (φ.toDart i) (φ.toDart j) = fund c i j := by
-  let f := φ.toDart
-  let A := fun a b => fund d (f a) (f b)
-  have he : A = fund c := by
-    apply (gr c).fundamental_unique (mindeg c) (conn c) (x:=fun _ => 1) (hx:=fun _ => Nat.one_pos)
-    intro v k
-    let w := fun a => v (f.symm a)
-    have eq (a) : act A v a = act (fund d) w (f a) := by
-      unfold act
-      rw [← Equiv.sum_comp f (fun b => fund d (f a) b * w b)]
-      simp [A,w]
-    have hp : act (gr c).kernel (act A v) k =
-        act (gr d).kernel (act (fund d) w) (f k) := by
-      change (∑ a, (gr c).kernel k a * act A v a) =
-        ∑ a, (gr d).kernel (f k) a * act (fund d) w a
-      rw [← Equiv.sum_comp f (fun a => (gr d).kernel (f k) a * act (fund d) w a)]
-      have t (a b) : (gr d).kernel (f a) (f b) = (gr c).kernel a b := GraphK.kernel_iso φ a b
-      simp only [t,eq]
-    have hs : ∑ a, act A v a = ∑ a, act (fund d) w a := by simp only [eq,Equiv.sum_comp]
-    change act A v k - act (gr c).kernel (act A v) k + _ = _
-    rw [eq,hp,hs,Fintype.card_congr f]
-    have h := (gr d).isFundamental (mindeg d) (conn d) (fun _ => 1) (fun _ => Nat.one_pos) w (f k)
-    exact h.trans (by simp [w])
-  exact congrFun (congrFun he i) j
-
-theorem real_iso (x : Ed d → ℝ) :
-    form (mat c) (x ∘ (edgeIso φ)) = form (mat d) x := by
-  let f := φ.toDart
-  let y := duplicate (x ∘ (edgeIso φ))
-  have hy (a) : y a = duplicate x (f a) :=
-    congrArg x (edge_image φ a).symm
-  have hf (a b) : fund d (f a) (f b) = fund c a b := fund_iso φ _ _
-  have ha (a) : act (fund c) y a = act (fund d) (duplicate x) (f a) := by
+theorem fundamental (hc : (model r w).Connected) :
+    (model r w).fundamental (min_three h) hc = inverse r w := by
+  symm
+  apply (model r w).fundamental_unique (min_three h) hc (x:=fun _ => 1) (hx:=fun _ => Nat.one_pos)
+  intro v a
+  have ht (k : Dart (E r)) := inverse_column h a k
+  have u : act (model r w).kernel (act (inverse r w) v) a =
+      ∑ b, act (model r w).kernel (fun i => inverse r w i b) a * v b := by
     unfold act
-    rw [← Equiv.sum_comp f (fun b => fund d (f a) b * duplicate x b)]
-    simp only [hy,hf]
-  have hs : ∑ a, y a = ∑ b, duplicate x b :=
-    (Finset.sum_congr rfl (fun a _ => hy a)).trans (Equiv.sum_comp f (duplicate x))
-  have h₁ : ∑ a, fund c a a * y a = ∑ b, fund d b b * duplicate x b := by
-    rw [← Equiv.sum_comp f (fun b => fund d b b * duplicate x b)]
-    simp only [hy,hf]
-  have h₂ : ∑ a, y a * act (fund c) y a = ∑ b, duplicate x b * act (fund d) (duplicate x) b := by
-    rw [← Equiv.sum_comp f (fun b => duplicate x b * act (fund d) (duplicate x) b)]
-    simp only [ha,hy]
-  have h₃ : ∑ a, y a ^ 2 = ∑ b, duplicate x b ^ 2 := by
-    rw [← Equiv.sum_comp f (fun b => duplicate x b ^ 2)]
-    simp only [hy]
-  unfold mat
-  rw [form_duplicate,form_duplicate]
-  dsimp only [y] at hs h₁ h₂ h₃
-  rw [hs,h₁,h₂,h₃]
+    simp only [Finset.mul_sum,Finset.sum_mul,mul_assoc]
+    rw [Finset.sum_comm]
+  change act (inverse r w) v a - act (model r w).kernel (act (inverse r w) v) a + _ = _
+  rw [u]
+  have e : ∑ k, act (inverse r w) v k = ∑ b, (∑ k, inverse r w k b) * v b := by
+    unfold act
+    rw [Finset.sum_comm]
+    simp only [Finset.sum_mul]
+  rw [e,Finset.sum_div]
+  change ((∑ b, inverse r w a b * v b) - _ + _) = _
+  rw [← Finset.sum_sub_distrib,← Finset.sum_add_distrib]
+  calc
+    _ = ∑ b, (if a = b then (1 : ℝ) else 0) * v b := by
+      apply Finset.sum_congr rfl
+      intro b _
+      rw [← ht b]
+      ring
+    _ = v a := by simp
 
-theorem form_iso (x : Ed d → ℚ) :
-    form (rat c) (x ∘ (edgeIso φ)) = form (rat d) x := by
-  have he := real_iso φ (fun i => (x i : ℝ))
-  simp only [form,action,dot,mat_rat,Function.comp_apply] at he
-  unfold form dot action
-  simp only [Function.comp_apply]
-  exact_mod_cast he
+theorem coefficient (hc : (model r w).Connected) (i j : E r) :
+    (r.denom : ℝ) * H ((model r w).fundamental (min_three h) hc) i j =
+    entry r.h i.val j.val := by
+  rw [fundamental h hc]
+  have hd := (sizes h).1
+  have he : (w.scale : ℝ) ≠ 0 := by exact_mod_cast hd.ne'
+  simp only [checkMatrix,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at h
+  have x := (h.2 i.val (List.mem_range.mpr i.isLt)).2 j.val (List.mem_range.mpr j.isLt)
+  have z := congrArg (fun n : ℕ => (n : ℝ)) x
+  simp only [Nat.cast_add,Nat.cast_mul,Nat.cast_ofNat,apply_ite (Nat.cast : ℕ → ℝ),Nat.cast_zero] at z
+  simp only [H,raw,diagonal,block,Fintype.sum_bool,inverse,rawM,flat,Bool.toNat_false,
+    Bool.toNat_true,Nat.add_zero,← Fin.val_inj,eq_comm (a:=j.val)]
+  split_ifs at z ⊢ <;> field_simp <;> linarith only [z]
 
-theorem fixes (i : Ed c) : slope d (edgeIso φ i) = slope c i := by
-  let σ := edgeIso φ
-  have h : simplex (slope d ∘ σ) := ⟨fun j => (simple d).1 _,
-    (Equiv.sum_comp σ (slope d)).trans (simple d).2⟩
-  have h' : simplex (slope c ∘ σ.symm) := ⟨fun j => (simple c).1 _,
-    (Equiv.sum_comp σ.symm (slope c)).trans (simple c).2⟩
-  have ht : form (rat c) (slope d ∘ σ) = form (rat c) (slope c) := by
-    refine le_antisymm ((optimum c).choose_spec.2.1 _ h) ?_
-    have w := (optimum d).choose_spec.2.1 _ h'
-    rw [← form_iso φ,← form_iso φ (Classical.choose (optimum d))] at w
-    have hx : (slope c ∘ σ.symm) ∘ (edgeIso φ) = slope c :=
-      funext fun j => congrArg (slope c) (σ.symm_apply_apply j)
-    rw [hx] at w
-    exact w
-  exact congrFun ((optimum c).choose_spec.2.2.1 _ h ht) i
+end Kemeny.Four
+end MatrixProofSource
 
+noncomputable section SmallSource
+namespace Kemeny.Bounds
 
-def orbit (a b : Cell r) :=
-  ∃ ψ : Iso (gr a.1) (gr b.1), ∀ i, a.2 i = b.2 (edgeIso ψ i)
+def allocations : List Nat → Nat → List (List Nat)
+  | [], n => if n == 0 then [[]] else []
+  | a :: tail, n => (List.range (n+1)).flatMap fun i =>
+    (allocations tail (n-i)).map fun xs => (a+i)::xs
 
-theorem orbit_equiv : Equivalence (@orbit r) := by
-  constructor
-  · exact fun s => ⟨⟨Equiv.refl _,fun _ => rfl,fun _ _ => Iff.rfl⟩,fun _ => rfl⟩
-  · rintro s t ⟨ψ,h⟩
-    exact ⟨invert ψ,fun i => by
-      have he := h ((edgeIso ψ).symm i)
-      rw [(edgeIso ψ).apply_symm_apply] at he
-      exact he.symm⟩
-  rintro a b z ⟨ψ,h⟩ ⟨θ,t⟩
-  refine ⟨join ψ θ,fun i => ?_⟩
-  rw [h,t]
-  exact congrArg z.2 (edge_image θ (ψ.toDart (i,false))).symm
+/-- A tuple specifies size, scaled target numerator and denominator,
+    core and all labeled maximizing lengths, in the fixed normalization. -/
+def maxima : List (Nat × Nat × Nat × Nat × List (List Nat)) := [
+  (8,14569,60,101020312132323,[[1,1,1,1,1,1,2]]),
+  (9,4128,13,101020312132333,[[1,1,1,1,1,1,3]]),
+  (10,8540,19,10004121314232434,[[3,1,1,1,1,1,1,1]]),
+  (11,10629,19,10004121314232434,[[4,1,1,1,1,1,1,1]]),
+  (12,12908,19,10004121314232434,[[5,1,1,1,1,1,1,1]]),
+  (13,10153,12,10004111423232434,[[3,1,3,1,1,2,1,1]]),
+  (14,6991,7,100031113232323,[[3,1,4,1,1,2,2],[4,1,3,1,1,2,2]]),
+  (15,1218,1,100031113222333,[[3,1,3,1,3,1,3]])]
 
-theorem offset_orbit {p : Code r} {J a m : ℕ} (s t : Cell r)
-    (hs : valid p J a s) (ht : valid p J a t) {T : ℚ} {M L : ℕ}
-    (h : Test p T J M) (hl : Common p L) (hm : M ≤ m) (he : m%L = a) :
-    congruent (c:=s.1) (d:=t.1) (candidates m s) (candidates m t) ↔ orbit s t := by
-  subst a
-  have u := (fill p s.1 h hl hm hs).2.1
-  have v := (fill p t.1 h hl hm ht).2.1
-  have step (ψ : Iso (gr s.1) (gr t.1)) (i : Ed s.1) :
-      s.2 i = t.2 (edgeIso ψ i) ↔ candidates m s i = candidates m t (edgeIso ψ i) := by
-    have h₁ : (candidates m s i : ℚ) - m*slope s.1 i = s.2 i := congrFun u i
-    have h₂ : (candidates m t (edgeIso ψ i) : ℚ) - m*slope t.1 (edgeIso ψ i) = t.2 (edgeIso ψ i) :=
-      congrFun v _
-    rw [← h₁,← h₂,fixes,sub_left_inj]
-    exact Int.cast_inj
-  exact ⟨fun ⟨ψ,k⟩ => ⟨ψ,fun i => (step ψ i).mpr (k i)⟩,
-    fun ⟨ψ,k⟩ => ⟨ψ,fun i => (step ψ i).mp (k i)⟩⟩
+/-- For the minimum the last entry lists all marked edge indices. -/
+def minima : List (Nat × Nat × Nat × Nat × List Nat) := [
+  (8,5084,21,10102041314232434,[0,1,2,3,4,5,6,7]),
+  (9,7333,24,10102041314232434,[0,1,3,5]),
+  (10,15775,42,10102041314232434,[0,1,3,5]),
+  (11,75979,168,10102041314232434,[0,1,3,5]),
+  (12,11246,21,10102041314232434,[0,1,3,5]),
+  (13,59238,95,10102031214243434,[2]),
+  (14,749792,1045,10102031214243434,[2]),
+  (15,854426,1045,10102031214243434,[2]),
+  (16,193104,209,10102031214243434,[2]),
+  (17,14477,14,1010102132425343545,[2,3])]
 
-theorem representatives {X : Type} (R : X → X → Prop) (h : Equivalence R) (S : Finset X) :
-    ∃ U : Finset X, U ⊆ S ∧ (∀ x ∈ S, ∃ y ∈ U, R x y) ∧
-      ∀ x ∈ U, ∀ y ∈ U, R x y → x = y := by
-  classical
-  induction S using Finset.induction_on with
-  | empty => exact ⟨∅,by simp⟩
-  | @insert x S _ ih =>
-    obtain ⟨U,hs,hc,hu⟩ := ih
-    by_cases e : ∃ y ∈ U, R x y
-    · exact ⟨U,hs.trans (Finset.subset_insert _ _),fun z hz =>
-        (Finset.mem_insert.mp hz).elim (fun k => k.symm ▸ e) (hc z),hu⟩
-    refine ⟨insert x U,Finset.insert_subset_insert x hs,?_,?_⟩
-    · intro z hz
-      rcases Finset.mem_insert.mp hz with rfl|k
-      · exact ⟨z,Finset.mem_insert_self _ _,h.refl z⟩
-      obtain ⟨y,hy,t⟩ := hc z k
-      exact ⟨y,Finset.mem_insert_of_mem hy,t⟩
-    intro z hz y hy k
-    rcases Finset.mem_insert.mp hz with rfl|f <;> rcases Finset.mem_insert.mp hy with rfl|g
-    · rfl
-    · exact (e ⟨_,g,k⟩).elim
-    · exact (e ⟨_,f,h.symm k⟩).elim
-    · exact hu z f y g k
+def shortMax (r : Row) : Bool :=
+  let d := r.denom * r.p.sum
+  maxima.all fun (m, num, den, tag, xs) =>
+    if m < r.b.sum || m*m*r.c*den < num*d + m*r.t*den then tag != r.tag
+    else
+      let ys := allocations r.b (m-r.b.sum)
+      let val := fun y => den * dot y (r.h.map (dot y))
+      let goal := num*r.denom
+      ys.all (fun y => val y <= goal) &&
+        (ys.filter (fun y => val y == goal)) == (if tag == r.tag then xs else [])
 
-end Kemeny.Window
-end WindowIsoSource
+def shortMin (r : Row) : Bool :=
+  let hb := r.h.map (dot r.b)
+  let base := dot r.b hb
+  let ids := List.range r.b.length
+  minima.all fun (m, num, den, tag, idx) =>
+    if m < r.b.sum then tag != r.tag
+    else
+      let x := m - r.b.sum
+      let val := fun i => den * (base + 2*x*(hb[i]?.getD 0) +
+        x*x*((r.h[i]?.getD [])[i]?.getD 0))
+      let goal := num*r.denom
+      ids.all (fun i => val i >= goal) &&
+        (ids.filter (fun i => val i == goal)) == (if tag == r.tag then idx else [])
 
-noncomputable section MaxGraphSource
-namespace Kemeny.Window
-open Catalog Profile CoreCode Strand Offsets
+end Kemeny.Bounds
+end SmallSource
 
-variable {r m M L J a : ℕ} {p c d : Code r} {A B : ℚ}
+noncomputable section RowSumsSource
+namespace Kemeny.Four
+open Bounds Doubling
 
-theorem same_value {l : Ed c → ℤ} {t : Ed d → ℤ}
-    (h : congruent (c:=c) (d:=d) l t) : score c l = score d t := by
-  obtain ⟨ψ,k⟩ := h
-  have he : liftInt (K:=ℚ) l = liftInt t ∘ (edgeIso ψ) := by
-    funext i
-    simp [liftInt,k]
-  rw [score,score,he,form_iso]
+variable {k : ℕ} {x y : List ℕ}
+theorem read_eq (hi : x.length = k) (i : Fin k) :
+    readAt x i.val = x[i.val]'(hi.symm ▸ i.isLt) := by
+  unfold readAt
+  rw [List.getElem?_eq_getElem (hi.symm ▸ i.isLt)]
+  rfl
 
-def Spec (p : Code r) (M L a : ℕ) (A δ : ℚ) (U : Finset (Cell r)) :=
-  0 ≤ δ ∧ ∀ m ≥ M, m%L = a →
-    IsGreatest {x | occurs r m x} ((topLine p m - δ : ℚ) : ℝ) ∧
-    (∀ s ∈ U, admissible (bound s.1) m (candidates m s) ∧
-      (∀ i, (candidates m s i : ℚ) = m * slope s.1 i + s.2 i) ∧
-      topLine p m - δ - score s.1 (candidates m s) = cost s - δ ∧
-      0 ≤ cost s - δ ∧ cost s - δ ≤ A) ∧
-    (∀ s ∈ U, ∀ t ∈ U, congruent (c:=s.1) (d:=t.1) (candidates m s) (candidates m t) → s = t) ∧
-    ∀ c : Code r, ∀ l, admissible (bound c) m l →
-      (topLine p m - δ - score c l ≤ A ↔
-        ∃ t ∈ U, congruent (c:=c) (d:=t.1) l (candidates m t))
+theorem list_sum (hi : x.length = k) : x.sum = ∑ i : Fin k, readAt x i.val := by
+  subst k
+  have h : x = List.ofFn (fun i : Fin x.length => readAt x i.val) := by
+    simp only [read_eq rfl,List.ofFn_getElem]
+  calc
+    _ = (List.ofFn (fun i : Fin x.length => readAt x i.val)).sum := congrArg List.sum h
+    _ = _ := by rw [List.ofFn_eq_map,← List.sum_toFinset _ (List.nodup_finRange _),List.toFinset_finRange]
 
-theorem quotient (hr : 2 ≤ r) (hp : Top p) (hb : Budget p B) (ha : 0 ≤ A)
-    (ht : Test p (B+A) J M) (hl : Common p L) (haL : a < L) :
-    ∃ (δ : ℚ) (U : Finset (Cell r)), Spec p M L a A δ U := by
-  obtain ⟨δ,S,h0,_,hs,k⟩ := exact_list p hr hp hb ha ht hl haL
-  obtain ⟨U,hu,hc,he⟩ := representatives _ orbit_equiv S
-  have hv (s) (h : s ∈ S) := ((hs s).mp h).1
-  refine ⟨δ,U,h0,?_⟩
-  intro n hn en
-  obtain ⟨best,ks,kk⟩ := k n hn en
-  have eq (s) (x : s ∈ S) (t) (y : t ∈ S) := offset_orbit s t (hv s x) (hv t y) ht hl hn en
-  refine ⟨best,?_,fun s x t y h => he s x t y ((eq s (hu x) t (hu y)).mp h),?_⟩
-  · intro s x
-    obtain ⟨u,v,w⟩ := ks s (hu x)
-    refine ⟨u,?_,by rw [v]; ring,w⟩
-    intro i
-    have va := hv s (hu x)
-    rw [← en] at va
-    have e := congrFun (fill p s.1 ht hl hn va).2.1 i
-    change (candidates n s i : ℚ) - n * slope s.1 i = s.2 i at e
-    linarith
-  intro c l h
-  constructor
-  · intro g
-    obtain ⟨y,u,e⟩ := (kk c l h).mp g
-    obtain ⟨t,x,v⟩ := hc ⟨c,y⟩ u
-    exact ⟨t,x,e ▸ (eq _ u t (hu x)).mpr v⟩
-  rintro ⟨t,x,hc'⟩
-  rw [same_value hc',(ks t (hu x)).2.1]
-  linarith [(ks t (hu x)).2.2.2]
+theorem dot_nat (hx : x.length = k) (hy : y.length = k) :
+    dot x y = ∑ i : Fin k, readAt x i.val * readAt y i.val := by
+  let l := List.zipWith (· * ·) x y
+  have e : l.length = k := by simp [l,hx,hy]
+  rw [dot,list_sum e]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [read_eq e,read_eq hx,read_eq hy,List.getElem_zipWith]
 
-theorem maximum (hr : 2 ≤ r) (ha : 0 ≤ A) :
-    ∃ (p : Code r) (B : ℚ) (M L J : ℕ) (δ : Fin L → ℚ) (U : Fin L → Finset (Cell r)),
-      Top p ∧ Budget p B ∧ Test p (B+A) J M ∧ Common p L ∧
-      (∀ n, Common p n → L ≤ n) ∧ ∀ a, Spec p M L a.val A (δ a) (U a) := by
-  obtain ⟨q,hq⟩ := best hr
-  obtain ⟨B,hb,_⟩ := budget_max q
-  obtain ⟨J,M,ht⟩ := test_exists q hq (B+A)
-  obtain ⟨L,hl,hle⟩ := period q
-  have g (i : Fin L) := quotient hr hq hb ha ht hl i.isLt
-  choose δ U h using g
-  exact ⟨q,B,M,L,J,δ,U,hq,hb,ht,hl,hle,h⟩
+variable {r : Row} {w : Witness}
 
-def representativeCount {L : ℕ} (h : 0 < L) (U : Fin L → Finset (Cell r)) (m : ℕ) :=
-  (U ⟨m%L,Nat.mod_lt _ h⟩).card
+def valAt (r : Row) (x : List ℕ) (i : E r) : ℝ := readAt x i.val
+def mulRow (r : Row) (x : List ℕ) := r.h.map fun a => dot a x
+def quad (r : Row) (x : List ℕ) := dot x (mulRow r x)
+def nmat (r : Row) (i j : E r) : ℝ := entry r.h i.val j.val
 
-theorem periodic (h : 0 < L) (U : Fin L → Finset (Cell r)) (n : ℕ) :
-    representativeCount h U (n+L) = representativeCount h U n := by
-  have e : (⟨(n+L)%L,Nat.mod_lt _ h⟩ : Fin L) = ⟨n%L,Nat.mod_lt _ h⟩ :=
-    Fin.ext (Nat.add_mod_right n L)
-  unfold representativeCount
-  rw [e]
+theorem dot_real (hx : x.length = r.b.length) (hy : y.length = r.b.length) :
+    (dot x y : ℝ) = Offsets.dot (valAt r x) (valAt r y) := by
+  simp [dot_nat hx hy,Offsets.dot,valAt,E]
 
+theorem shape (h : check r = true) :
+    0 < r.denom ∧ 0 < r.p.sum ∧ r.b.sum ≤ 18 ∧ r.p.length = r.b.length ∧
+    r.h.length = r.b.length ∧ ∀ a ∈ r.h, a.length = r.b.length := by
+  simp only [check,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨a,b⟩,c⟩,d⟩,e⟩,_⟩,_⟩,_⟩,_⟩,_⟩ := h
+  exact ⟨by by_contra! t; rw [Nat.eq_zero_of_le_zero t,zero_mul] at a; exact Nat.lt_irrefl _ a,
+    by by_contra! t; rw [Nat.eq_zero_of_le_zero t,mul_zero] at a; exact Nat.lt_irrefl _ a,b,c,d,e⟩
 
-theorem time_bound {l : Ed c → ℤ} (hm : 0 < m) (hl : Leader c p)
-    (h : admissible (bound c) m l) (i : Ed c) (hi : bound c i < l i) {q : ℚ}
-    (hq : topLine p m - B ≤ q) :
-    g c i / 2 - B / (2*m) ≤ (q / (2*m) - 1/2) - (score c l / (2*m) - 1/2) := by
-  have h1 : 1 ≤ (l i : ℚ) - bound c i := by
-    have hi' : (bound c i : ℚ) + 1 ≤ l i := by exact_mod_cast (show bound c i + 1 ≤ l i by omega)
-    linarith
-  have ht := mul_le_mul_of_nonneg_left
-    ((le_mul_of_one_le_right (nonneg c i) h1).trans ((costs c h).2.2 i)) (Nat.cast_nonneg (α:=ℚ) m)
-  rw [expansion c h,hl.1,hl.2]
-  unfold topLine at hq
-  have h0 : (0 : ℚ) < m := by exact_mod_cast hm
+theorem mul_len (h : check r = true) (x : List ℕ) : (mulRow r x).length = r.b.length := by
+  simp [mulRow,(shape h).2.2.2.2.1]
+
+theorem action_eq (h : check r = true) (hx : x.length = r.b.length) :
+    valAt r (mulRow r x) = Offsets.action (nmat r) (valAt r x) := by
+  funext i
+  obtain ⟨_,_,_,_,hn,hw⟩ := shape h
+  have ht : i.val < r.h.length := hn.symm ▸ i.isLt
+  have hy := hw _ (List.getElem_mem ht)
+  have he : readAt (mulRow r x) i.val = dot r.h[i.val] x := by
+    rw [read_eq (mul_len h x)]
+    simp [mulRow]
+  unfold valAt
+  rw [he,dot_nat hy hx,Nat.cast_sum]
+  apply Finset.sum_congr rfl
+  intro j _
+  simp [nmat,entry,List.getElem?_eq_getElem ht,readAt]
+
+theorem quad_eq (h : check r = true) (hx : x.length = r.b.length) :
+    (quad r x : ℝ) = Offsets.form (nmat r) (valAt r x) := by
+  rw [quad,dot_real hx (mul_len h x),action_eq h hx,Offsets.form]
+
+end Kemeny.Four
+end RowSumsSource
+
+noncomputable section RowSupportSource
+namespace Kemeny.Four
+open Bounds Doubling
+variable {r : Row} {w : Witness}
+
+def vec (r : Row) (i : E r) := valAt r r.p i / r.p.sum
+def den (r : Row) : ℝ := (r.denom : ℝ) * r.p.sum
+def table (r : Row) (w : Witness) := H (inverse r w)
+
+variable (h : check r = true) (hw : checkMatrix r w = true)
+include h
+
+omit h in
+theorem mass {x : List ℕ} (hx : x.length = r.b.length) :
+    ∑ i, valAt r x i = (x.sum : ℝ) := by
+  rw [list_sum hx,Nat.cast_sum]
+  rfl
+
+theorem den_pos : 0 < den r := by
+  unfold den
+  exact mul_pos (by exact_mod_cast (shape h).1) (by exact_mod_cast (shape h).2.1)
+
+theorem simplex : Offsets.simplex (vec r) := by
+  have hp : (0 : ℝ) < r.p.sum := by exact_mod_cast (shape h).2.1
+  exact ⟨fun i => div_nonneg (Nat.cast_nonneg _) hp.le,by
+    unfold vec; rw [← Finset.sum_div,mass (shape h).2.2.2.1,div_self hp.ne']⟩
+
+theorem arithmetic :
+    (∀ i, valAt r (mulRow r r.p) i ≤ r.c) ∧
+    Offsets.dot (valAt r (mulRow r r.p)) (valAt r r.p) = (r.c : ℝ) * r.p.sum ∧
+    r.t + 2 * Offsets.dot (valAt r (mulRow r r.p)) (valAt r r.b) = 2 * (r.c : ℝ) * r.b.sum := by
+  have hn := mul_len h r.p
+  have hp := (shape h).2.2.2.1
+  rw [← dot_real hn hp,← dot_real hn rfl]
+  simp only [check,Bool.and_eq_true,decide_eq_true_eq,beq_iff_eq,List.all_eq_true] at h
+  have a := h.1.1.1.1.2
+  change ∀ x ∈ mulRow r r.p, x ≤ r.c at a
+  have b : dot (mulRow r r.p) r.p = r.c * r.p.sum := h.1.1.1.2
+  have d : r.t + 2*dot (mulRow r r.p) r.b = 2*r.c*r.b.sum := h.1.1.2
+  refine ⟨fun i => ?_,by exact_mod_cast b,by exact_mod_cast d⟩
+  rw [valAt,read_eq hn]
+  exact_mod_cast a _ (List.getElem_mem _)
+
+include hw
+variable (hc : (model r w).Connected)
+include hc
+
+omit h in
+theorem scaled_entry (i j : E r) : nmat r i j = r.denom * table r w i j := by
+  have ht := coefficient hw hc i j
+  rw [fundamental hw hc] at ht
+  exact ht.symm
+
+omit h in
+theorem row_curvature : Support.Curved (table r w) := by
+  let G := model r w
+  have hs := min_three hw
+  have hp := (G.isFundamental hs hc _ (fun _ => Nat.one_pos)).poisson
+  have t := (compatible G hs (fun _ => rfl)).curvature hp
+  unfold G at t
+  rw [fundamental hw hc] at t
+  exact t
+
+theorem eval_row {x : List ℕ} (hx : x.length = r.b.length) :
+    valAt r (mulRow r x) = fun i => (r.denom : ℝ) *
+      Offsets.action (table r w) (valAt r x) i := by
+  rw [action_eq h hx]
+  funext i
+  simp only [Offsets.action,scaled_entry hw hc,Finset.mul_sum,mul_assoc]
+
+theorem eval_quad {x : List ℕ} (hx : x.length = r.b.length) :
+    (quad r x : ℝ) = r.denom * Offsets.form (table r w) (valAt r x) := by
+  rw [quad,dot_real hx (mul_len h x),eval_row h hw hc hx]
+  unfold Offsets.form Offsets.dot
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro i _
+  ring
+
+theorem action_vec (i : E r) :
+    den r * Offsets.action (table r w) (vec r) i = valAt r (mulRow r r.p) i := by
+  have hp : (r.p.sum : ℝ) ≠ 0 := by exact_mod_cast (shape h).2.1.ne'
+  rw [eval_row h hw hc (shape h).2.2.2.1]
+  simp only [Offsets.action,vec,den,← mul_div_assoc,← Finset.sum_div]
   field_simp
-  linarith [(costs c h).2.1]
 
-abbrev Vector (r : ℕ) := Σ d : Code r, Ed d → ℤ
-def equivLen (x y : Vector r) :=
-  congruent (c:=x.1) (d:=y.1) x.2 y.2
+theorem leading_eq : den r * Offsets.form (table r w) (vec r) = r.c := by
+  have hp : (r.p.sum : ℝ) ≠ 0 := by exact_mod_cast (shape h).2.1.ne'
+  calc
+    _ = Offsets.dot (valAt r (mulRow r r.p)) (valAt r r.p) / r.p.sum := by
+      unfold Offsets.form Offsets.dot
+      rw [Finset.mul_sum,Finset.sum_div]
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [← action_vec h hw hc i]
+      change den r * ((valAt r r.p i / _) * _) = _
+      ring
+    _ = _ := by rw [(arithmetic h).2.1]; field_simp
 
-theorem lenEquivalence : Equivalence (@equivLen r) := by
+theorem support_ineq (i : E r) : 0 ≤ Offsets.gap (table r w) (vec r) i := by
+  have g := (arithmetic h).1 i
+  rw [← action_vec h hw hc i,← leading_eq h hw hc] at g
+  exact mul_nonneg (by norm_num) (sub_nonneg.mpr ((mul_le_mul_iff_right₀ (den_pos h)).mp g))
+
+theorem linear_eq :
+    den r * Offsets.dot (Offsets.gap (table r w) (vec r)) (valAt r r.b) = r.t := by
+  have e := (arithmetic h).2.2
+  rw [Offsets.gap_dot,mass (r:=r) rfl]
+  have t : den r * Offsets.dot (Offsets.action (table r w) (vec r)) (valAt r r.b) =
+      Offsets.dot (valAt r (mulRow r r.p)) (valAt r r.b) := by
+    simp only [Offsets.dot,Finset.mul_sum,← mul_assoc,action_vec h hw hc]
+  have a := congrArg (fun x : ℝ => x * r.b.sum) (leading_eq h hw hc)
+  have s : Offsets.dot (valAt r r.b) (Offsets.action (table r w) (vec r)) =
+      Offsets.dot (Offsets.action (table r w) (vec r)) (valAt r r.b) :=
+    Finset.sum_congr rfl (fun _ _ => mul_comm _ _)
+  rw [s]
+  linarith only [e,t,a]
+
+
+theorem optimizer (x : E r → ℝ) (hx : Offsets.simplex x) :
+    ∑ i, (x i - vec r i)^2 ≤ 3 * (Offsets.form (table r w) (vec r) -
+    Offsets.form (table r w) x) :=
+  Support.certificate (symmetric _) (row_curvature hw hc) (simplex h)
+    (support_ineq h hw hc) x hx
+
+theorem bounded {x : E r → ℝ} {m : ℕ} (hs : ∑ i, x i = m)
+    (hx : ∀ i, valAt r r.b i ≤ x i) :
+    den r * Offsets.form (table r w) x ≤ m^2 * (r.c : ℝ) - m * (r.t : ℝ) := by
+  have h1 : ∑ i, (x i - (m : ℝ) * vec r i) = 0 := by
+    rw [Finset.sum_sub_distrib,hs,← Finset.mul_sum,(simplex h).2,mul_one,sub_self]
+  have ht := row_curvature hw hc _ h1
+  have h0 : 0 ≤ ∑ i, (x i - (m : ℝ) * vec r i)^2 := Finset.sum_nonneg (fun _ _ => sq_nonneg _)
+  have u : Offsets.dot (Offsets.gap (table r w) (vec r)) (valAt r r.b) ≤
+      Offsets.dot (Offsets.gap (table r w) (vec r)) x :=
+    Finset.sum_le_sum (fun i _ => mul_le_mul_of_nonneg_left (hx i) (support_ineq h hw hc i))
+  have hh := mul_le_mul_of_nonneg_left u (Nat.cast_nonneg m)
+  have le : Offsets.form (table r w) x ≤
+      (m : ℝ)^2 * Offsets.form (table r w) (vec r) -
+      m * Offsets.dot (Offsets.gap (table r w) (vec r)) (valAt r r.b) := by
+    rw [Offsets.form_centered (H:=table r w) (symmetric _) (vec r) x _ hs]
+    linarith
+  apply (mul_le_mul_of_nonneg_left le (den_pos h).le).trans_eq
+  rw [mul_sub,mul_left_comm (den r),leading_eq h hw hc,mul_left_comm (den r),linear_eq h hw hc]
+
+theorem discrete_bound {x : List ℕ} {m : ℕ} (hn : x.length = r.b.length)
+    (hs : x.sum = m) (hx : ∀ i, valAt r r.b i ≤ valAt r x i) :
+    r.p.sum * quad r x + m*r.t ≤ m*m*r.c := by
+  have hu := bounded h hw hc (m:=m) ((mass hn).trans (by rw [hs])) hx
+  have he := eval_quad h hw hc hn
+  have q : (r.p.sum : ℝ) * quad r x + (m : ℝ)*r.t ≤ (m : ℝ)*m*r.c := by
+    rw [he]
+    unfold den at hu
+    linarith
+  exact_mod_cast q
+
+end Kemeny.Four
+end RowSupportSource
+
+noncomputable section SmallProofSource
+namespace Kemeny.Four
+open Bounds
+
+def covers (b x : List ℕ) :=
+  x.length = b.length ∧ ∀ i < b.length, readAt b i ≤ readAt x i
+
+theorem covers_cons (a t : ℕ) (b x : List ℕ) :
+    covers (a::b) (t::x) ↔ a ≤ t ∧ covers b x := by
+  simp only [covers,List.length_cons,Nat.succ.injEq]
   constructor
-  · exact fun s => ⟨⟨Equiv.refl _,fun _ => rfl,fun _ _ => Iff.rfl⟩,fun _ => rfl⟩
-  · rintro s t ⟨ψ,h⟩
-    exact ⟨invert ψ,fun i => by
-      have he := h ((edgeIso ψ).symm i)
-      rw [(edgeIso ψ).apply_symm_apply] at he
-      exact he.symm⟩
-  rintro s t z ⟨ψ,h⟩ ⟨θ,k⟩
-  refine ⟨join ψ θ,fun i => ?_⟩
-  rw [h,k]
-  exact congrArg z.2 (edge_image θ (ψ.toDart (i,false))).symm
+  · rintro ⟨e,f⟩
+    exact ⟨f 0 (Nat.succ_pos _),e,fun i hi => f (i+1) (Nat.succ_lt_succ hi)⟩
+  rintro ⟨h,e,k⟩
+  refine ⟨e,?_⟩
+  rintro (_|i) hi
+  · exact h
+  exact k i (Nat.lt_of_succ_lt_succ hi)
 
-theorem small_table (r m : ℕ) : ∃ U : Finset (Vector r),
-    (∀ x ∈ U, admissible (bound x.1) m x.2) ∧
-    (∀ x : Vector r, admissible (bound x.1) m x.2 → ∃ y ∈ U, equivLen x y) ∧
-    ∀ x ∈ U, ∀ y ∈ U, equivLen x y → x = y := by
-  classical
-  let ft : ∀ c : Code r, Fintype {l // admissible (bound c) m l} := fun c => finiteLengths c m
-  let D := Σ c : Code r, {l // admissible (bound c) m l}
-  let f : D → Vector r := fun x => ⟨x.1,x.2.val⟩
-  obtain ⟨U,hv,hc,hu⟩ := representatives _ lenEquivalence (Finset.univ.image f)
-  refine ⟨U,?_,?_,hu⟩
-  · intro x h
-    obtain ⟨t,_,rfl⟩ := Finset.mem_image.mp (hv h)
-    exact t.2.prop
-  rintro ⟨c,l⟩ h
-  exact hc _ (Finset.mem_image.mpr ⟨⟨c,l,h⟩,Finset.mem_univ _,rfl⟩)
+theorem alloc_mem (b x : List ℕ) (n : ℕ) :
+    x ∈ allocations b n ↔ covers b x ∧ x.sum = b.sum+n := by
+  induction b generalizing x n with
+  | nil =>
+    cases x <;> by_cases e : n = 0 <;> simp [allocations,e,covers]
+    omega
+  | cons a b ih =>
+    cases x with
+    | nil => simp [allocations,covers]
+    | cons t x =>
+      simp only [allocations,List.mem_flatMap,List.mem_range,List.mem_map,
+        List.cons.injEq,covers_cons,List.sum_cons]
+      constructor
+      · rintro ⟨i,hi,y,hy,rfl,rfl⟩
+        obtain ⟨h,k⟩ := (ih y _).mp hy
+        exact ⟨⟨Nat.le_add_right _ _,h⟩,by omega⟩
+      rintro ⟨⟨h,hx⟩,u⟩
+      have w : b.sum ≤ x.sum := by
+        rw [list_sum (rfl : b.length = b.length),list_sum hx.1]
+        exact Finset.sum_le_sum (fun i _ => hx.2 _ i.isLt)
+      exact ⟨t-a,by omega,x,(ih _ _).mpr ⟨hx,by omega⟩,by omega,rfl⟩
 
-end Kemeny.Window
-end MaxGraphSource
+variable {r : Row} {w : Witness} {x : List ℕ}
+theorem above (h : covers r.b x) (i : E r) : valAt r r.b i ≤ valAt r x i := by
+  unfold valAt
+  exact_mod_cast h.2 _ i.isLt
+
+theorem cost_comm (u v : List ℕ) : dot u v = dot v u := by
+  induction u generalizing v with
+  | nil => simp [dot]
+  | cons a u ih =>
+    cases v with
+    | nil => simp [dot]
+    | cons b v =>
+      change a*b + dot u v = b*a + dot v u
+      rw [mul_comm,ih]
+
+theorem quad_def (r : Row) (x : List ℕ) : dot x (r.h.map (dot x)) = quad r x := by
+  have he : dot x = fun u => dot u x := funext (cost_comm x)
+  exact congrArg (dot x) (congrArg (fun f => r.h.map f) he)
+
+theorem short_max (h : check r = true) (hw : checkMatrix r w = true)
+    (hc : (model r w).Connected) (ht : shortMax r = true)
+    {m num den tag : ℕ} {xs : List (List ℕ)} (e : (m,num,den,tag,xs) ∈ maxima)
+    (hx : covers r.b x) (hm : x.sum = m) :
+    den * quad r x ≤ num * r.denom ∧
+      (den * quad r x = num * r.denom ↔ tag = r.tag ∧ x ∈ xs) := by
+  have hu := List.all_eq_true.mp ht (m,num,den,tag,xs) e
+  dsimp only at hu
+  have hs : r.b.sum ≤ m := by
+    rw [← hm,list_sum (rfl : r.b.length = r.b.length),list_sum hx.1]
+    exact Finset.sum_le_sum (fun i _ => hx.2 _ i.isLt)
+  split at hu
+  next hb =>
+    simp only [Bool.or_eq_true,decide_eq_true_eq] at hb
+    have hb' := hb.resolve_left (not_lt_of_ge hs)
+    have hh := Nat.mul_le_mul_right den (discrete_bound h hw hc hx.1 hm (above hx))
+    have hl : den * quad r x < num * r.denom := by
+      by_contra! nt
+      have v := Nat.mul_le_mul_right r.p.sum nt
+      linarith
+    have hn := bne_iff_ne.mp hu
+    exact ⟨hl.le,iff_of_false hl.ne (fun t => hn t.1)⟩
+  have ha : x ∈ allocations r.b (m-r.b.sum) := (alloc_mem _ _ _).mpr ⟨hx,by omega⟩
+  simp only [Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq,beq_iff_eq,quad_def] at hu
+  refine ⟨hu.1 _ ha,?_⟩
+  have eq := congrArg (fun ys => x ∈ ys) hu.2
+  by_cases k : tag = r.tag <;> simpa [ha,k] using iff_of_eq eq
+
+end Kemeny.Four
+end SmallProofSource
+
+noncomputable section MinRowSource
+namespace Kemeny.Four
+open Bounds Doubling
+variable {r : Row} {w : Witness}
+
+def rayValue (r : Row) (m i : ℕ) :=
+  let x := m-r.b.sum
+  let u := mulRow r r.b
+  dot u r.b + 2*x*readAt u i + x*x*entry r.h i i
+
+def gradient (r : Row) (i : ℕ) :=
+  2*(readAt (mulRow r r.b) i+(18-r.b.sum)*entry r.h i i)
+
+def point (r : Row) (m : ℕ) (i j : E r) :=
+  valAt r r.b j + (↑(m-r.b.sum) : ℝ) * if j = i then 1 else 0
+
+theorem ray_value (h : check r = true) (hw : checkMatrix r w = true)
+    (hc : (model r w).Connected) (m : ℕ) (i : E r) :
+    (r.denom : ℝ) * Offsets.form (table r w) (point r m i) = rayValue r m i.val := by
+  let e := fun j : E r => if j = i then (1 : ℝ) else 0
+  have base := eval_quad h hw hc (x:=r.b) rfl
+  rw [quad,cost_comm] at base
+  have ha := congrFun (eval_row h hw hc (x:=r.b) rfl) i
+  change (readAt (mulRow r r.b) i.val : ℝ) = _ at ha
+  have hd := scaled_entry hw hc i i
+  unfold nmat at hd
+  have he : Offsets.dot e (Offsets.action (table r w) (valAt r r.b)) =
+      Offsets.action (table r w) (valAt r r.b) i := by simp [Offsets.dot,e]
+  have hh : Offsets.form (table r w) e = table r w i i := by
+    simp [Offsets.form,Offsets.dot,Offsets.action,e]
+  change (r.denom : ℝ) * Offsets.form (table r w)
+    (fun j => valAt r r.b j + (↑(m-r.b.sum) : ℝ) * e j) = _
+  rw [Offsets.form_expand (H:=table r w) (symmetric _) (valAt r r.b) e,he,hh,rayValue]
+  simp only [Nat.cast_add,Nat.cast_mul,Nat.cast_ofNat,base,ha,hd]
+  ring
+
+theorem short_min (ht : shortMin r = true) {m num den tag : ℕ} {idx : List ℕ}
+    (e : (m,num,den,tag,idx) ∈ minima) (hm : r.b.sum ≤ m) (i : E r) :
+    num * r.denom ≤ den * rayValue r m i.val ∧
+      (den * rayValue r m i.val = num * r.denom ↔ tag = r.tag ∧ i.val ∈ idx) := by
+  have hu := List.all_eq_true.mp ht (m,num,den,tag,idx) e
+  dsimp only at hu
+  rw [ite_eq_right (not_lt_of_ge hm)] at hu
+  have hi := List.mem_range.mpr (show i.val < r.b.length from i.isLt)
+  simp only [Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq,beq_iff_eq] at hu
+  have he : r.h.map (dot r.b) = mulRow r r.b :=
+    congrArg (fun f => r.h.map f) (show dot r.b = fun y => dot y r.b from funext (cost_comm r.b))
+  rw [he,cost_comm r.b] at hu
+  change (∀ j ∈ List.range r.b.length, num*r.denom ≤ den * rayValue r m j) ∧
+    (List.range r.b.length).filter (fun j => den * rayValue r m j == num*r.denom) =
+    (if tag = r.tag then idx else []) at hu
+  refine ⟨hu.1 _ hi,?_⟩
+  have eq := congrArg (fun ys => i.val ∈ ys) hu.2
+  by_cases k : tag = r.tag <;> simpa [hi,k] using iff_of_eq eq
+
+theorem shift18 (h : check r = true) (x i : ℕ) :
+    rayValue r (18+x) i =
+    rayValue r 18 i + gradient r i*x + entry r.h i i*x*x := by
+  unfold rayValue gradient
+  rw [show 18+x-r.b.sum = 18-r.b.sum+x by have := (shape h).2.2.1; omega]
+  ring
+
+theorem tail_min (h : check r = true) (m : ℕ) (hm : 18 ≤ m) (i : E r) :
+    (30*m*m+456*m)*r.denom ≤ 15*rayValue r m i.val + 890*r.denom ∧
+    ((30*m*m+456*m)*r.denom = 15*rayValue r m i.val + 890*r.denom ↔
+      r.tag = 1010102122334354545 ∧ i.val = 4) := by
+  obtain ⟨x,rfl⟩ := Nat.exists_eq_add_of_le hm
+  have ht := shift18 h x i.val
+  simp only [check,Bool.and_eq_true,List.all_eq_true] at h
+  have e := h.2 i.val (List.mem_range.mpr i.isLt)
+  change bottom r.tag i.val r.denom (entry r.h i.val i.val) (rayValue r 18 i.val)
+    (gradient r i.val) = true at e
+  simp only [bottom,Bool.and_eq_true,beq_iff_eq] at e
+  rw [ht]
+  split at e
+  next eq =>
+    simp only [Bool.and_eq_true,beq_iff_eq] at e
+    obtain ⟨⟨u,v⟩,y⟩ := e
+    have f := congrArg (fun n : ℕ => n*x) v
+    have k := congrArg (fun n : ℕ => n*x*x) y
+    exact ⟨by linarith,iff_of_true (by linarith) eq⟩
+  next ne =>
+    simp only [Bool.and_eq_true,decide_eq_true_eq] at e
+    obtain ⟨⟨u,v⟩,y⟩ := e
+    have f := Nat.mul_le_mul_right x v
+    have k := Nat.mul_le_mul_right x (Nat.mul_le_mul_right x y)
+    exact ⟨by linarith,iff_of_false (by linarith) ne⟩
+
+end Kemeny.Four
+end MinRowSource
+
+noncomputable section BoundPart0Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row000 : Row := ⟨1000112132234354455, [3, 1, 1, 1, 3, 1, 1, 3, 3], [[15, 12, 14, 14, 20, 16, 16, 22, 22], [12, 6, 8, 8, 14, 10, 10, 16, 16], [14, 8, 6, 8, 12, 10, 10, 16, 16], [14, 8, 8, 6, 14, 8, 8, 14, 14], [20, 14, 12, 14, 15, 16, 16, 22, 22], [16, 10, 10, 8, 16, 6, 8, 12, 14], [16, 10, 10, 8, 16, 8, 6, 14, 12], [22, 16, 16, 14, 22, 12, 14, 15, 20], [22, 16, 16, 14, 22, 14, 12, 20, 15]], 3, [1, 0, 0, 0, 1, 0, 0, 1, 1], 79, 214⟩
+theorem row000_ok : check row000 = true := by decide +kernel
+
+end Kemeny.Bounds
+end BoundPart0Source
+
+noncomputable section InvPart0Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row000_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5], 36, 11, [[72, 0, 34, 4, 16, 10, 20, 2, 12, 12, 10, 4, 10, 4, 6, 6, 6, 6], [0, 72, 34, 4, 16, 10, 20, 2, 12, 12, 10, 4, 10, 4, 6, 6, 6, 6], [4, 4, 38, 8, 20, 14, 24, 6, 16, 16, 14, 8, 14, 8, 10, 10, 10, 10], [34, 34, 32, 38, 14, 8, 18, 0, 10, 10, 8, 2, 8, 2, 4, 4, 4, 4], [10, 10, 8, 14, 38, 32, 18, 0, 34, 34, 8, 2, 8, 2, 4, 4, 4, 4], [16, 16, 14, 20, 8, 38, 24, 6, 4, 4, 14, 8, 14, 8, 10, 10, 10, 10], [2, 2, 0, 6, 6, 0, 34, 16, 2, 2, 24, 18, 24, 18, 20, 20, 20, 20], [20, 20, 18, 24, 24, 18, 16, 34, 20, 20, 6, 0, 6, 0, 2, 2, 2, 2], [12, 12, 10, 16, 4, 34, 20, 2, 72, 0, 10, 4, 10, 4, 6, 6, 6, 6], [12, 12, 10, 16, 4, 34, 20, 2, 0, 72, 10, 4, 10, 4, 6, 6, 6, 6], [4, 4, 2, 8, 8, 2, 0, 18, 4, 4, 38, 32, 14, 8, 34, 34, 10, 10], [10, 10, 8, 14, 14, 8, 6, 24, 10, 10, 8, 38, 20, 14, 4, 4, 16, 16], [4, 4, 2, 8, 8, 2, 0, 18, 4, 4, 14, 8, 38, 32, 10, 10, 34, 34], [10, 10, 8, 14, 14, 8, 6, 24, 10, 10, 20, 14, 8, 38, 16, 16, 4, 4], [6, 6, 4, 10, 10, 4, 2, 20, 6, 6, 4, 34, 16, 10, 72, 0, 12, 12], [6, 6, 4, 10, 10, 4, 2, 20, 6, 6, 4, 34, 16, 10, 0, 72, 12, 12], [6, 6, 4, 10, 10, 4, 2, 20, 6, 6, 16, 10, 4, 34, 12, 12, 72, 0], [6, 6, 4, 10, 10, 4, 2, 20, 6, 6, 16, 10, 4, 34, 12, 12, 0, 72]]⟩
+theorem row000_inv : checkMatrix row000 row000_w = true := by decide +kernel
+
+end Kemeny.Bounds
+end InvPart0Source
+
+noncomputable section SmallPart0Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row000_small : (shortMax row000 && shortMin row000) = true := by decide +kernel
+
+end Kemeny.Bounds
+end SmallPart0Source
+
+noncomputable section BoundPart1Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row001 : Row := ⟨10001121422333444, [3, 1, 1, 1, 3, 3, 1, 3], [[60, 48, 56, 56, 80, 92, 68, 77], [48, 24, 32, 32, 56, 68, 44, 53], [56, 32, 24, 32, 48, 68, 44, 53], [56, 32, 32, 24, 56, 60, 36, 45], [80, 56, 48, 56, 60, 92, 68, 77], [92, 68, 68, 60, 92, 60, 48, 69], [68, 44, 44, 36, 68, 48, 24, 45], [77, 53, 53, 45, 77, 69, 45, 48]], 12, [8, 0, 0, 0, 8, 11, 0, 0], 2132, 5238⟩
+theorem row001_ok : check row001 = true := by decide +kernel
+
+def row002 : Row := ⟨1000112122334354455, [3, 1, 1, 2, 1, 1, 1, 3, 3], [[30, 24, 32, 32, 30, 34, 34, 46, 46], [24, 12, 20, 20, 18, 22, 22, 34, 34], [32, 20, 21, 23, 20, 24, 24, 36, 36], [32, 20, 23, 21, 20, 24, 24, 36, 36], [30, 18, 20, 20, 12, 16, 16, 28, 28], [34, 22, 24, 24, 16, 12, 16, 24, 28], [34, 22, 24, 24, 16, 16, 12, 28, 24], [46, 34, 36, 36, 28, 24, 28, 30, 40], [46, 34, 36, 36, 28, 28, 24, 40, 30]], 6, [11, 0, 0, 0, 0, 0, 0, 8, 8], 1066, 3024⟩
+theorem row002_ok : check row002 = true := by decide +kernel
+
+def row003 : Row := ⟨100021113222333, [3, 1, 3, 1, 3, 1, 3], [[20, 16, 32, 24, 23, 20, 27], [16, 8, 24, 16, 15, 12, 19], [32, 24, 20, 16, 27, 20, 23], [24, 16, 16, 8, 19, 12, 15], [23, 15, 27, 19, 16, 15, 22], [20, 12, 20, 12, 15, 8, 15], [27, 19, 23, 15, 22, 15, 16]], 4, [1, 0, 1, 0, 0, 0, 0], 52, 96⟩
+theorem row003_ok : check row003 = true := by decide +kernel
+
+def row004 : Row := ⟨10004111422243334, [3, 1, 3, 1, 3, 1, 3, 1], [[5, 4, 7, 5, 7, 5, 7, 5], [4, 2, 5, 3, 5, 3, 5, 3], [7, 5, 5, 4, 7, 5, 7, 5], [5, 3, 4, 2, 5, 3, 5, 3], [7, 5, 7, 5, 5, 4, 7, 5], [5, 3, 5, 3, 4, 2, 5, 3], [7, 5, 7, 5, 7, 5, 5, 4], [5, 3, 5, 3, 5, 3, 4, 2]], 1, [1, 0, 1, 0, 1, 0, 1, 0], 26, 56⟩
+theorem row004_ok : check row004 = true := by decide +kernel
+
+def row005 : Row := ⟨10001121224333444, [3, 1, 1, 2, 1, 3, 1, 3], [[60, 48, 64, 64, 60, 96, 72, 81], [48, 24, 40, 40, 36, 72, 48, 57], [64, 40, 42, 46, 40, 76, 52, 61], [64, 40, 46, 42, 40, 76, 52, 61], [60, 36, 40, 40, 24, 60, 36, 45], [96, 72, 76, 76, 60, 60, 48, 69], [72, 48, 52, 52, 36, 48, 24, 45], [81, 57, 61, 61, 45, 69, 45, 48]], 12, [1, 0, 0, 0, 0, 1, 0, 0], 156, 348⟩
+theorem row005_ok : check row005 = true := by decide +kernel
+
+def row006 : Row := ⟨1000112122334344555, [3, 1, 1, 2, 1, 1, 2, 1, 3], [[30, 24, 32, 32, 30, 38, 38, 36, 48], [24, 12, 20, 20, 18, 26, 26, 24, 36], [32, 20, 21, 23, 20, 28, 28, 26, 38], [32, 20, 23, 21, 20, 28, 28, 26, 38], [30, 18, 20, 20, 12, 20, 20, 18, 30], [38, 26, 28, 28, 20, 21, 23, 20, 32], [38, 26, 28, 28, 20, 23, 21, 20, 32], [36, 24, 26, 26, 18, 20, 20, 12, 24], [48, 36, 38, 38, 30, 32, 32, 24, 30]], 6, [1, 0, 0, 0, 0, 0, 0, 0, 1], 78, 204⟩
+theorem row006_ok : check row006 = true := by decide +kernel
+
+def row007 : Row := ⟨100031113222333, [3, 1, 3, 1, 3, 1, 3], [[75, 60, 108, 78, 108, 78, 86], [60, 30, 78, 48, 78, 48, 56], [108, 78, 75, 60, 108, 78, 86], [78, 48, 60, 30, 78, 48, 56], [108, 78, 108, 78, 75, 60, 86], [78, 48, 78, 48, 60, 30, 56], [86, 56, 86, 56, 86, 56, 55]], 15, [1, 0, 1, 0, 1, 0, 0], 291, 648⟩
+theorem row007_ok : check row007 = true := by decide +kernel
+
+def row008 : Row := ⟨10001141422243334, [3, 1, 1, 2, 3, 1, 3, 1], [[100, 80, 104, 104, 145, 105, 145, 105], [80, 40, 64, 64, 105, 65, 105, 65], [104, 64, 64, 72, 109, 69, 109, 69], [104, 64, 72, 64, 109, 69, 109, 69], [145, 105, 109, 109, 100, 80, 140, 100], [105, 65, 69, 69, 80, 40, 100, 60], [145, 105, 109, 109, 140, 100, 100, 80], [105, 65, 69, 69, 100, 60, 80, 40]], 20, [10, 0, 0, 0, 9, 0, 9, 0], 3610, 9248⟩
+theorem row008_ok : check row008 = true := by decide +kernel
+
+def row009 : Row := ⟨1000112132324354455, [3, 1, 1, 1, 1, 1, 1, 3, 3], [[45, 36, 46, 46, 48, 46, 46, 64, 64], [36, 18, 28, 28, 30, 28, 28, 46, 46], [46, 28, 27, 31, 31, 28, 30, 46, 48], [46, 28, 31, 27, 31, 30, 28, 48, 46], [48, 30, 31, 31, 27, 28, 28, 46, 46], [46, 28, 28, 30, 28, 18, 28, 36, 46], [46, 28, 30, 28, 28, 28, 18, 46, 36], [64, 46, 46, 48, 46, 36, 46, 45, 64], [64, 46, 48, 46, 46, 46, 36, 64, 45]], 9, [1, 0, 0, 0, 0, 0, 0, 1, 1], 173, 468⟩
+theorem row009_ok : check row009 = true := by decide +kernel
+
+def row010 : Row := ⟨10001141422233434, [3, 1, 1, 2, 3, 1, 1, 2], [[50, 40, 52, 52, 75, 55, 57, 57], [40, 20, 32, 32, 55, 35, 37, 37], [52, 32, 32, 36, 57, 37, 39, 39], [52, 32, 36, 32, 57, 37, 39, 39], [75, 55, 57, 57, 50, 40, 52, 52], [55, 35, 37, 37, 40, 20, 32, 32], [57, 37, 39, 39, 52, 32, 32, 36], [57, 37, 39, 39, 52, 32, 36, 32]], 10, [1, 0, 0, 0, 1, 0, 0, 0], 125, 312⟩
+theorem row010_ok : check row010 = true := by decide +kernel
+
+def row011 : Row := ⟨100011313222333, [3, 1, 1, 2, 3, 1, 3], [[1050, 840, 1080, 1080, 1554, 1134, 1246], [840, 420, 660, 660, 1134, 714, 826], [1080, 660, 645, 735, 1164, 744, 856], [1080, 660, 735, 645, 1164, 744, 856], [1554, 1134, 1164, 1164, 1050, 840, 1204], [1134, 714, 744, 744, 840, 420, 784], [1246, 826, 856, 856, 1204, 784, 770]], 210, [1, 0, 0, 0, 1, 0, 0], 2604, 5604⟩
+theorem row011_ok : check row011 = true := by decide +kernel
+
+def row012 : Row := ⟨1000211122222, [3, 1, 3, 1, 3, 3], [[60, 48, 88, 64, 69, 69], [48, 24, 64, 40, 45, 45], [88, 64, 60, 48, 69, 69], [64, 40, 48, 24, 45, 45], [69, 45, 69, 45, 42, 50], [69, 45, 69, 45, 50, 42]], 12, [1, 0, 1, 0, 0, 0], 148, 264⟩
+theorem row012_ok : check row012 = true := by decide +kernel
+
+def row013 : Row := ⟨100021113232323, [3, 1, 3, 1, 1, 2, 2], [[30, 24, 44, 32, 33, 33, 33], [24, 12, 32, 20, 21, 21, 21], [44, 32, 30, 24, 33, 33, 33], [32, 20, 24, 12, 21, 21, 21], [33, 21, 33, 21, 20, 23, 23], [33, 21, 33, 21, 23, 20, 23], [33, 21, 33, 21, 23, 23, 20]], 6, [1, 0, 1, 0, 0, 0, 0], 74, 152⟩
+theorem row013_ok : check row013 = true := by decide +kernel
+
+def row014 : Row := ⟨1000112132324344555, [3, 1, 1, 1, 1, 1, 1, 1, 3], [[120, 96, 124, 124, 134, 132, 132, 128, 176], [96, 48, 76, 76, 86, 84, 84, 80, 128], [124, 76, 75, 85, 90, 87, 89, 84, 132], [124, 76, 85, 75, 90, 89, 87, 84, 132], [134, 86, 90, 90, 84, 90, 90, 86, 134], [132, 84, 87, 89, 90, 75, 85, 76, 124], [132, 84, 89, 87, 90, 85, 75, 76, 124], [128, 80, 84, 84, 86, 76, 76, 48, 96], [176, 128, 132, 132, 134, 124, 124, 96, 120]], 24, [1, 0, 0, 0, 0, 0, 0, 0, 1], 296, 664⟩
+theorem row014_ok : check row014 = true := by decide +kernel
+
+def row015 : Row := ⟨10001121424243334, [3, 1, 1, 1, 1, 2, 3, 1], [[575, 460, 590, 590, 648, 648, 840, 610], [460, 230, 360, 360, 418, 418, 610, 380], [590, 360, 350, 400, 428, 428, 630, 400], [590, 360, 400, 350, 438, 438, 620, 390], [648, 418, 428, 438, 398, 444, 638, 408], [648, 418, 428, 438, 444, 398, 638, 408], [840, 610, 630, 620, 638, 638, 575, 460], [610, 380, 400, 390, 408, 408, 460, 230]], 115, [1, 0, 0, 0, 0, 0, 1, 0], 1415, 2954⟩
+theorem row015_ok : check row015 = true := by decide +kernel
+
+def row016 : Row := ⟨100031113232323, [3, 1, 3, 1, 1, 2, 2], [[175, 140, 252, 182, 198, 198, 198], [140, 70, 182, 112, 128, 128, 128], [252, 182, 175, 140, 198, 198, 198], [182, 112, 140, 70, 128, 128, 128], [198, 128, 198, 128, 120, 135, 135], [198, 128, 198, 128, 135, 120, 135], [198, 128, 198, 128, 135, 135, 120]], 35, [1, 0, 1, 0, 0, 0, 0], 427, 730⟩
+theorem row016_ok : check row016 = true := by decide +kernel
+
+def row017 : Row := ⟨10001121423243344, [3, 1, 1, 1, 1, 1, 3, 3], [[210, 168, 212, 212, 216, 224, 300, 257], [168, 84, 128, 128, 132, 140, 216, 173], [212, 128, 120, 140, 128, 140, 212, 179], [212, 128, 140, 120, 140, 144, 224, 171], [216, 132, 128, 140, 84, 128, 168, 173], [224, 140, 140, 144, 128, 120, 212, 171], [300, 216, 212, 224, 168, 212, 210, 257], [257, 173, 179, 171, 173, 171, 257, 168]], 42, [89, 0, 0, 0, 0, 0, 89, 4], 46418, 89852⟩
+theorem row017_ok : check row017 = true := by decide +kernel
+
+def row018 : Row := ⟨1000112132424343555, [3, 1, 1, 1, 1, 2, 1, 1, 3], [[105, 84, 106, 106, 122, 122, 112, 108, 150], [84, 42, 64, 64, 80, 80, 70, 66, 108], [106, 64, 60, 70, 79, 79, 72, 70, 112], [106, 64, 70, 60, 83, 83, 70, 64, 106], [122, 80, 79, 83, 78, 85, 79, 80, 122], [122, 80, 79, 83, 85, 78, 79, 80, 122], [112, 70, 72, 70, 79, 79, 60, 64, 106], [108, 66, 70, 64, 80, 80, 64, 42, 84], [150, 108, 112, 106, 122, 122, 106, 84, 105]], 21, [1, 0, 0, 0, 0, 0, 0, 0, 1], 255, 552⟩
+theorem row018_ok : check row018 = true := by decide +kernel
+
+def row019 : Row := ⟨10001121322343444, [3, 1, 1, 1, 3, 1, 2, 3], [[75, 60, 70, 70, 100, 88, 88, 100], [60, 30, 40, 40, 70, 58, 58, 70], [70, 40, 30, 40, 60, 58, 58, 70], [70, 40, 40, 30, 70, 48, 48, 60], [100, 70, 60, 70, 75, 88, 88, 100], [88, 58, 58, 48, 88, 48, 54, 63], [88, 58, 58, 48, 88, 54, 48, 63], [100, 70, 70, 60, 100, 63, 63, 60]], 15, [8, 0, 0, 0, 8, 0, 0, 5], 1900, 4062⟩
+theorem row019_ok : check row019 = true := by decide +kernel
+
+def row020 : Row := ⟨100021112232333, [3, 1, 3, 1, 1, 2, 3], [[40, 32, 56, 40, 43, 43, 50], [32, 16, 40, 24, 27, 27, 34], [56, 40, 40, 32, 43, 43, 50], [40, 24, 32, 16, 27, 27, 34], [43, 27, 43, 27, 24, 28, 33], [43, 27, 43, 27, 28, 24, 33], [50, 34, 50, 34, 33, 33, 32]], 8, [9, 0, 9, 0, 0, 0, 2], 964, 1736⟩
+theorem row020_ok : check row020 = true := by decide +kernel
+
+def row021 : Row := ⟨10004111423232434, [3, 1, 3, 1, 1, 2, 1, 1], [[120, 96, 168, 120, 143, 143, 129, 129], [96, 48, 120, 72, 95, 95, 81, 81], [168, 120, 120, 96, 143, 143, 129, 129], [120, 72, 96, 48, 95, 95, 81, 81], [143, 95, 143, 95, 90, 98, 92, 92], [143, 95, 143, 95, 98, 90, 92, 92], [129, 81, 129, 81, 92, 92, 72, 84], [129, 81, 129, 81, 92, 92, 84, 72]], 24, [1, 0, 1, 0, 0, 0, 0, 0], 288, 420⟩
+theorem row021_ok : check row021 = true := by decide +kernel
+
+def row022 : Row := ⟨100011213223333, [3, 1, 1, 1, 3, 3, 3], [[75, 60, 70, 70, 100, 96, 96], [60, 30, 40, 40, 70, 66, 66], [70, 40, 30, 40, 60, 66, 66], [70, 40, 40, 30, 70, 56, 56], [100, 70, 60, 70, 75, 96, 96], [96, 66, 66, 56, 96, 55, 64], [96, 66, 66, 56, 96, 64, 55]], 15, [73, 0, 0, 0, 73, 17, 17], 16039, 25050⟩
+theorem row022_ok : check row022 = true := by decide +kernel
+
+end Kemeny.Bounds
+end BoundPart1Source
+
+noncomputable section InvPart1Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row001_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4], 1536, 573, [[3152, 80, 1520, 272, 784, 496, 912, 240, 592, 592, 288, 288, 192, 480, 408, 408], [80, 3152, 1520, 272, 784, 496, 912, 240, 592, 592, 288, 288, 192, 480, 408, 408], [272, 272, 1712, 464, 976, 688, 1104, 432, 784, 784, 480, 480, 384, 672, 600, 600], [1520, 1520, 1424, 1712, 688, 400, 816, 144, 496, 496, 192, 192, 96, 384, 312, 312], [496, 496, 400, 688, 1712, 1424, 816, 144, 1520, 1520, 192, 192, 96, 384, 312, 312], [784, 784, 688, 976, 464, 1712, 1104, 432, 272, 272, 480, 480, 384, 672, 600, 600], [240, 240, 144, 432, 432, 144, 1584, 912, 240, 240, 960, 960, 864, 1152, 1080, 1080], [912, 912, 816, 1104, 1104, 816, 720, 1584, 912, 912, 96, 96, 0, 288, 216, 216], [592, 592, 496, 784, 272, 1520, 912, 240, 3152, 80, 288, 288, 192, 480, 408, 408], [592, 592, 496, 784, 272, 1520, 912, 240, 80, 3152, 288, 288, 192, 480, 408, 408], [288, 288, 192, 480, 480, 192, 96, 960, 288, 288, 3312, 240, 1680, 432, 744, 744], [288, 288, 192, 480, 480, 192, 96, 960, 288, 288, 240, 3312, 1680, 432, 744, 744], [480, 480, 384, 672, 672, 384, 288, 1152, 480, 480, 432, 432, 1872, 624, 936, 936], [192, 192, 96, 384, 384, 96, 0, 864, 192, 192, 1680, 1680, 1584, 1872, 648, 648], [408, 408, 312, 600, 600, 312, 216, 1080, 408, 408, 744, 744, 648, 936, 2592, 288], [408, 408, 312, 600, 600, 312, 216, 1080, 408, 408, 744, 744, 648, 936, 288, 2592]]⟩
+theorem row001_inv : checkMatrix row001 row001_w = true := by decide +kernel
+
+def row002_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5], 54, 19, [[114, 6, 57, 12, 33, 15, 33, 15, 30, 3, 15, 6, 15, 6, 9, 9, 9, 9], [6, 114, 57, 12, 33, 15, 33, 15, 30, 3, 15, 6, 15, 6, 9, 9, 9, 9], [12, 12, 63, 18, 39, 21, 39, 21, 36, 9, 21, 12, 21, 12, 15, 15, 15, 15], [57, 57, 54, 63, 30, 12, 30, 12, 27, 0, 12, 3, 12, 3, 6, 6, 6, 6], [15, 15, 12, 21, 78, 6, 6, 42, 39, 12, 24, 15, 24, 15, 18, 18, 18, 18], [33, 33, 30, 39, 15, 78, 51, 6, 30, 3, 15, 6, 15, 6, 9, 9, 9, 9], [15, 15, 12, 21, 6, 42, 78, 6, 39, 12, 24, 15, 24, 15, 18, 18, 18, 18], [33, 33, 30, 39, 51, 6, 15, 78, 30, 3, 15, 6, 15, 6, 9, 9, 9, 9], [3, 3, 0, 9, 3, 12, 3, 12, 54, 27, 39, 30, 39, 30, 33, 33, 33, 33], [30, 30, 27, 36, 30, 39, 30, 39, 27, 54, 12, 3, 12, 3, 6, 6, 6, 6], [6, 6, 3, 12, 6, 15, 6, 15, 3, 30, 60, 51, 24, 15, 54, 54, 18, 18], [15, 15, 12, 21, 15, 24, 15, 24, 12, 39, 15, 60, 33, 24, 9, 9, 27, 27], [6, 6, 3, 12, 6, 15, 6, 15, 3, 30, 24, 15, 60, 51, 18, 18, 54, 54], [15, 15, 12, 21, 15, 24, 15, 24, 12, 39, 33, 24, 15, 60, 27, 27, 9, 9], [9, 9, 6, 15, 9, 18, 9, 18, 6, 33, 9, 54, 27, 18, 111, 3, 21, 21], [9, 9, 6, 15, 9, 18, 9, 18, 6, 33, 9, 54, 27, 18, 3, 111, 21, 21], [9, 9, 6, 15, 9, 18, 9, 18, 6, 33, 27, 18, 9, 54, 21, 21, 111, 3], [9, 9, 6, 15, 9, 18, 9, 18, 6, 33, 27, 18, 9, 54, 21, 21, 3, 111]]⟩
+theorem row002_inv : checkMatrix row002 row002_w = true := by decide +kernel
+
+def row003_w : Witness := ⟨[0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], 392, 152, [[840, 56, 420, 112, 56, 56, 28, 112, 189, 189, 238, 42, 91, 91], [56, 840, 420, 112, 56, 56, 28, 112, 189, 189, 238, 42, 91, 91], [112, 112, 476, 168, 112, 112, 84, 168, 245, 245, 294, 98, 147, 147], [420, 420, 392, 476, 28, 28, 0, 84, 161, 161, 210, 14, 63, 63], [56, 56, 28, 112, 840, 56, 420, 112, 91, 91, 42, 238, 189, 189], [56, 56, 28, 112, 56, 840, 420, 112, 91, 91, 42, 238, 189, 189], [112, 112, 84, 168, 112, 112, 476, 168, 147, 147, 98, 294, 245, 245], [28, 28, 0, 84, 420, 420, 392, 476, 63, 63, 14, 210, 161, 161], [189, 189, 161, 245, 91, 91, 63, 147, 665, 77, 273, 77, 126, 126], [189, 189, 161, 245, 91, 91, 63, 147, 77, 665, 273, 77, 126, 126], [42, 42, 14, 98, 238, 238, 210, 294, 77, 77, 420, 224, 273, 273], [238, 238, 210, 294, 42, 42, 14, 98, 273, 273, 224, 420, 77, 77], [91, 91, 63, 147, 189, 189, 161, 245, 126, 126, 77, 273, 665, 77], [91, 91, 63, 147, 189, 189, 161, 245, 126, 126, 77, 273, 77, 665]]⟩
+theorem row003_inv : checkMatrix row003 row003_w = true := by decide +kernel
+
+def row004_w : Witness := ⟨[0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], 64, 21, [[128, 0, 60, 8, 16, 16, 12, 24, 16, 16, 12, 24, 16, 16, 12, 24], [0, 128, 60, 8, 16, 16, 12, 24, 16, 16, 12, 24, 16, 16, 12, 24], [8, 8, 68, 16, 24, 24, 20, 32, 24, 24, 20, 32, 24, 24, 20, 32], [60, 60, 56, 68, 12, 12, 8, 20, 12, 12, 8, 20, 12, 12, 8, 20], [16, 16, 12, 24, 128, 0, 60, 8, 16, 16, 12, 24, 16, 16, 12, 24], [16, 16, 12, 24, 0, 128, 60, 8, 16, 16, 12, 24, 16, 16, 12, 24], [24, 24, 20, 32, 8, 8, 68, 16, 24, 24, 20, 32, 24, 24, 20, 32], [12, 12, 8, 20, 60, 60, 56, 68, 12, 12, 8, 20, 12, 12, 8, 20], [16, 16, 12, 24, 16, 16, 12, 24, 128, 0, 60, 8, 16, 16, 12, 24], [16, 16, 12, 24, 16, 16, 12, 24, 0, 128, 60, 8, 16, 16, 12, 24], [24, 24, 20, 32, 24, 24, 20, 32, 8, 8, 68, 16, 24, 24, 20, 32], [12, 12, 8, 20, 12, 12, 8, 20, 60, 60, 56, 68, 12, 12, 8, 20], [16, 16, 12, 24, 16, 16, 12, 24, 16, 16, 12, 24, 128, 0, 60, 8], [16, 16, 12, 24, 16, 16, 12, 24, 16, 16, 12, 24, 0, 128, 60, 8], [24, 24, 20, 32, 24, 24, 20, 32, 24, 24, 20, 32, 8, 8, 68, 16], [12, 12, 8, 20, 12, 12, 8, 20, 12, 12, 8, 20, 60, 60, 56, 68]]⟩
+theorem row004_inv : checkMatrix row004 row004_w = true := by decide +kernel
+
+def row005_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4], 1536, 555, [[3216, 144, 1584, 336, 912, 432, 912, 432, 816, 144, 192, 192, 96, 384, 312, 312], [144, 3216, 1584, 336, 912, 432, 912, 432, 816, 144, 192, 192, 96, 384, 312, 312], [336, 336, 1776, 528, 1104, 624, 1104, 624, 1008, 336, 384, 384, 288, 576, 504, 504], [1584, 1584, 1488, 1776, 816, 336, 816, 336, 720, 48, 96, 96, 0, 288, 216, 216], [432, 432, 336, 624, 2224, 208, 176, 1232, 1104, 432, 480, 480, 384, 672, 600, 600], [912, 912, 816, 1104, 400, 2224, 1424, 176, 816, 144, 192, 192, 96, 384, 312, 312], [432, 432, 336, 624, 176, 1232, 2224, 208, 1104, 432, 480, 480, 384, 672, 600, 600], [912, 912, 816, 1104, 1424, 176, 400, 2224, 816, 144, 192, 192, 96, 384, 312, 312], [144, 144, 48, 336, 144, 432, 144, 432, 1584, 912, 960, 960, 864, 1152, 1080, 1080], [816, 816, 720, 1008, 816, 1104, 816, 1104, 720, 1584, 96, 96, 0, 288, 216, 216], [192, 192, 96, 384, 192, 480, 192, 480, 96, 960, 3312, 240, 1680, 432, 744, 744], [192, 192, 96, 384, 192, 480, 192, 480, 96, 960, 240, 3312, 1680, 432, 744, 744], [384, 384, 288, 576, 384, 672, 384, 672, 288, 1152, 432, 432, 1872, 624, 936, 936], [96, 96, 0, 288, 96, 384, 96, 384, 0, 864, 1680, 1680, 1584, 1872, 648, 648], [312, 312, 216, 504, 312, 600, 312, 600, 216, 1080, 744, 744, 648, 936, 2592, 288], [312, 312, 216, 504, 312, 600, 312, 600, 216, 1080, 744, 744, 648, 936, 288, 2592]]⟩
+theorem row005_inv : checkMatrix row005 row005_w = true := by decide +kernel
+
+def row006_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5], 108, 37, [[228, 12, 114, 24, 66, 30, 66, 30, 60, 6, 30, 12, 30, 12, 24, 6, 12, 12], [12, 228, 114, 24, 66, 30, 66, 30, 60, 6, 30, 12, 30, 12, 24, 6, 12, 12], [24, 24, 126, 36, 78, 42, 78, 42, 72, 18, 42, 24, 42, 24, 36, 18, 24, 24], [114, 114, 108, 126, 60, 24, 60, 24, 54, 0, 24, 6, 24, 6, 18, 0, 6, 6], [30, 30, 24, 42, 156, 12, 12, 84, 78, 24, 48, 30, 48, 30, 42, 24, 30, 30], [66, 66, 60, 78, 30, 156, 102, 12, 60, 6, 30, 12, 30, 12, 24, 6, 12, 12], [30, 30, 24, 42, 12, 84, 156, 12, 78, 24, 48, 30, 48, 30, 42, 24, 30, 30], [66, 66, 60, 78, 102, 12, 30, 156, 60, 6, 30, 12, 30, 12, 24, 6, 12, 12], [6, 6, 0, 18, 6, 24, 6, 24, 108, 54, 78, 60, 78, 60, 72, 54, 60, 60], [60, 60, 54, 72, 60, 78, 60, 78, 54, 108, 24, 6, 24, 6, 18, 0, 6, 6], [12, 12, 6, 24, 12, 30, 12, 30, 6, 60, 156, 30, 12, 102, 78, 60, 66, 66], [30, 30, 24, 42, 30, 48, 30, 48, 24, 78, 12, 156, 84, 12, 42, 24, 30, 30], [12, 12, 6, 24, 12, 30, 12, 30, 6, 60, 12, 102, 156, 30, 78, 60, 66, 66], [30, 30, 24, 42, 30, 48, 30, 48, 24, 78, 84, 12, 12, 156, 42, 24, 30, 30], [6, 6, 0, 18, 6, 24, 6, 24, 0, 54, 24, 60, 24, 60, 126, 108, 114, 114], [24, 24, 18, 36, 24, 42, 24, 42, 18, 72, 42, 78, 42, 78, 36, 126, 24, 24], [12, 12, 6, 24, 12, 30, 12, 30, 6, 60, 30, 66, 30, 66, 24, 114, 228, 12], [12, 12, 6, 24, 12, 30, 12, 30, 6, 60, 30, 66, 30, 66, 24, 114, 12, 228]]⟩
+theorem row006_inv : checkMatrix row006 row006_w = true := by decide +kernel
+
+def row007_w : Witness := ⟨[0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3], 2940, 927, [[5880, 0, 2730, 420, 588, 588, 378, 1008, 588, 588, 378, 1008, 882, 882], [0, 5880, 2730, 420, 588, 588, 378, 1008, 588, 588, 378, 1008, 882, 882], [420, 420, 3150, 840, 1008, 1008, 798, 1428, 1008, 1008, 798, 1428, 1302, 1302], [2730, 2730, 2520, 3150, 378, 378, 168, 798, 378, 378, 168, 798, 672, 672], [588, 588, 378, 1008, 5880, 0, 2730, 420, 588, 588, 378, 1008, 882, 882], [588, 588, 378, 1008, 0, 5880, 2730, 420, 588, 588, 378, 1008, 882, 882], [1008, 1008, 798, 1428, 420, 420, 3150, 840, 1008, 1008, 798, 1428, 1302, 1302], [378, 378, 168, 798, 2730, 2730, 2520, 3150, 378, 378, 168, 798, 672, 672], [588, 588, 378, 1008, 588, 588, 378, 1008, 5880, 0, 2730, 420, 882, 882], [588, 588, 378, 1008, 588, 588, 378, 1008, 0, 5880, 2730, 420, 882, 882], [1008, 1008, 798, 1428, 1008, 1008, 798, 1428, 420, 420, 3150, 840, 1302, 1302], [378, 378, 168, 798, 378, 378, 168, 798, 2730, 2730, 2520, 3150, 672, 672], [882, 882, 672, 1302, 882, 882, 672, 1302, 882, 882, 672, 1302, 4312, 392], [882, 882, 672, 1302, 882, 882, 672, 1302, 882, 882, 672, 1302, 392, 4312]]⟩
+theorem row007_inv : checkMatrix row007 row007_w = true := by decide +kernel
+
+def row008_w : Witness := ⟨[0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4], 1280, 405, [[2560, 0, 1200, 160, 640, 240, 640, 240, 240, 240, 160, 400, 240, 240, 160, 400], [0, 2560, 1200, 160, 640, 240, 640, 240, 240, 240, 160, 400, 240, 240, 160, 400], [160, 160, 1360, 320, 800, 400, 800, 400, 400, 400, 320, 560, 400, 400, 320, 560], [1200, 1200, 1120, 1360, 560, 160, 560, 160, 160, 160, 80, 320, 160, 160, 80, 320], [240, 240, 160, 400, 1648, 224, 112, 736, 480, 480, 400, 640, 480, 480, 400, 640], [640, 640, 560, 800, 256, 1648, 1024, 112, 240, 240, 160, 400, 240, 240, 160, 400], [240, 240, 160, 400, 112, 736, 1648, 224, 480, 480, 400, 640, 480, 480, 400, 640], [640, 640, 560, 800, 1024, 112, 256, 1648, 240, 240, 160, 400, 240, 240, 160, 400], [240, 240, 160, 400, 240, 480, 240, 480, 2560, 0, 1200, 160, 320, 320, 240, 480], [240, 240, 160, 400, 240, 480, 240, 480, 0, 2560, 1200, 160, 320, 320, 240, 480], [400, 400, 320, 560, 400, 640, 400, 640, 160, 160, 1360, 320, 480, 480, 400, 640], [160, 160, 80, 320, 160, 400, 160, 400, 1200, 1200, 1120, 1360, 240, 240, 160, 400], [240, 240, 160, 400, 240, 480, 240, 480, 320, 320, 240, 480, 2560, 0, 1200, 160], [240, 240, 160, 400, 240, 480, 240, 480, 320, 320, 240, 480, 0, 2560, 1200, 160], [400, 400, 320, 560, 400, 640, 400, 640, 480, 480, 400, 640, 160, 160, 1360, 320], [160, 160, 80, 320, 160, 400, 160, 400, 240, 240, 160, 400, 1200, 1200, 1120, 1360]]⟩
+theorem row008_inv : checkMatrix row008 row008_w = true := by decide +kernel
+
+def row009_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5], 108, 35, [[216, 0, 102, 12, 54, 18, 54, 18, 30, 30, 36, 18, 36, 18, 24, 24, 24, 24], [0, 216, 102, 12, 54, 18, 54, 18, 30, 30, 36, 18, 36, 18, 24, 24, 24, 24], [12, 12, 114, 24, 66, 30, 66, 30, 42, 42, 48, 30, 48, 30, 36, 36, 36, 36], [102, 102, 96, 114, 48, 12, 48, 12, 24, 24, 30, 12, 30, 12, 18, 18, 18, 18], [18, 18, 12, 30, 132, 24, 12, 48, 84, 12, 66, 48, 42, 24, 54, 54, 30, 30], [54, 54, 48, 66, 24, 132, 84, 12, 12, 48, 30, 12, 42, 24, 18, 18, 30, 30], [18, 18, 12, 30, 12, 48, 132, 24, 12, 84, 42, 24, 66, 48, 30, 30, 54, 54], [54, 54, 48, 66, 84, 12, 24, 132, 48, 12, 42, 24, 30, 12, 30, 30, 18, 18], [30, 30, 24, 42, 48, 12, 12, 84, 132, 24, 30, 12, 66, 48, 18, 18, 54, 54], [30, 30, 24, 42, 12, 84, 48, 12, 24, 132, 66, 48, 30, 12, 54, 54, 18, 18], [18, 18, 12, 30, 12, 48, 24, 24, 48, 12, 114, 96, 30, 12, 102, 102, 18, 18], [36, 36, 30, 48, 30, 66, 42, 42, 66, 30, 24, 114, 48, 30, 12, 12, 36, 36], [18, 18, 12, 30, 24, 24, 12, 48, 12, 48, 30, 12, 114, 96, 18, 18, 102, 102], [36, 36, 30, 48, 42, 42, 30, 66, 30, 66, 48, 30, 24, 114, 36, 36, 12, 12], [24, 24, 18, 36, 18, 54, 30, 30, 54, 18, 12, 102, 36, 18, 216, 0, 24, 24], [24, 24, 18, 36, 18, 54, 30, 30, 54, 18, 12, 102, 36, 18, 0, 216, 24, 24], [24, 24, 18, 36, 30, 30, 18, 54, 18, 54, 36, 18, 12, 102, 24, 24, 216, 0], [24, 24, 18, 36, 30, 30, 18, 54, 18, 54, 36, 18, 12, 102, 24, 24, 0, 216]]⟩
+theorem row009_inv : checkMatrix row009 row009_w = true := by decide +kernel
+
+def row010_w : Witness := ⟨[0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4], 640, 195, [[1280, 0, 600, 80, 320, 120, 320, 120, 80, 80, 40, 160, 80, 200, 80, 200], [0, 1280, 600, 80, 320, 120, 320, 120, 80, 80, 40, 160, 80, 200, 80, 200], [80, 80, 680, 160, 400, 200, 400, 200, 160, 160, 120, 240, 160, 280, 160, 280], [600, 600, 560, 680, 280, 80, 280, 80, 40, 40, 0, 120, 40, 160, 40, 160], [120, 120, 80, 200, 824, 112, 56, 368, 200, 200, 160, 280, 200, 320, 200, 320], [320, 320, 280, 400, 128, 824, 512, 56, 80, 80, 40, 160, 80, 200, 80, 200], [120, 120, 80, 200, 56, 368, 824, 112, 200, 200, 160, 280, 200, 320, 200, 320], [320, 320, 280, 400, 512, 56, 128, 824, 80, 80, 40, 160, 80, 200, 80, 200], [80, 80, 40, 160, 80, 200, 80, 200, 1280, 0, 600, 80, 320, 120, 320, 120], [80, 80, 40, 160, 80, 200, 80, 200, 0, 1280, 600, 80, 320, 120, 320, 120], [160, 160, 120, 240, 160, 280, 160, 280, 80, 80, 680, 160, 400, 200, 400, 200], [40, 40, 0, 120, 40, 160, 40, 160, 600, 600, 560, 680, 280, 80, 280, 80], [200, 200, 160, 280, 200, 320, 200, 320, 120, 120, 80, 200, 824, 112, 56, 368], [80, 80, 40, 160, 80, 200, 80, 200, 320, 320, 280, 400, 128, 824, 512, 56], [200, 200, 160, 280, 200, 320, 200, 320, 120, 120, 80, 200, 56, 368, 824, 112], [80, 80, 40, 160, 80, 200, 80, 200, 320, 320, 280, 400, 512, 56, 128, 824]]⟩
+theorem row010_inv : checkMatrix row010 row010_w = true := by decide +kernel
+
+def row011_w : Witness := ⟨[0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3], 210, 72, [[420, 0, 195, 30, 105, 45, 105, 45, 36, 36, 21, 66, 57, 57], [0, 420, 195, 30, 105, 45, 105, 45, 36, 36, 21, 66, 57, 57], [30, 30, 225, 60, 135, 75, 135, 75, 66, 66, 51, 96, 87, 87], [195, 195, 180, 225, 90, 30, 90, 30, 21, 21, 6, 51, 42, 42], [45, 45, 30, 75, 270, 60, 30, 120, 81, 81, 66, 111, 102, 102], [105, 105, 90, 135, 45, 270, 165, 30, 36, 36, 21, 66, 57, 57], [45, 45, 30, 75, 30, 120, 270, 60, 81, 81, 66, 111, 102, 102], [105, 105, 90, 135, 165, 30, 45, 270, 36, 36, 21, 66, 57, 57], [36, 36, 21, 66, 36, 81, 36, 81, 429, 9, 204, 39, 72, 72], [36, 36, 21, 66, 36, 81, 36, 81, 9, 429, 204, 39, 72, 72], [66, 66, 51, 96, 66, 111, 66, 111, 39, 39, 234, 69, 102, 102], [21, 21, 6, 51, 21, 66, 21, 66, 204, 204, 189, 234, 57, 57], [57, 57, 42, 87, 57, 102, 57, 102, 72, 72, 57, 102, 317, 37], [57, 57, 42, 87, 57, 102, 57, 102, 72, 72, 57, 102, 37, 317]]⟩
+theorem row011_inv : checkMatrix row011 row011_w = true := by decide +kernel
+
+def row012_w : Witness := ⟨[0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2], 24, 8, [[48, 0, 22, 4, 4, 4, 2, 8, 7, 7, 7, 7], [0, 48, 22, 4, 4, 4, 2, 8, 7, 7, 7, 7], [4, 4, 26, 8, 8, 8, 6, 12, 11, 11, 11, 11], [22, 22, 20, 26, 2, 2, 0, 6, 5, 5, 5, 5], [4, 4, 2, 8, 48, 0, 22, 4, 7, 7, 7, 7], [4, 4, 2, 8, 0, 48, 22, 4, 7, 7, 7, 7], [8, 8, 6, 12, 4, 4, 26, 8, 11, 11, 11, 11], [2, 2, 0, 6, 22, 22, 20, 26, 5, 5, 5, 5], [7, 7, 5, 11, 7, 7, 5, 11, 35, 5, 10, 10], [7, 7, 5, 11, 7, 7, 5, 11, 5, 35, 10, 10], [7, 7, 5, 11, 7, 7, 5, 11, 10, 10, 35, 5], [7, 7, 5, 11, 7, 7, 5, 11, 10, 10, 5, 35]]⟩
+theorem row012_inv : checkMatrix row012 row012_w = true := by decide +kernel
+
+def row013_w : Witness := ⟨[0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], 1176, 386, [[2352, 0, 1092, 168, 196, 196, 112, 364, 448, 252, 448, 252, 448, 252], [0, 2352, 1092, 168, 196, 196, 112, 364, 448, 252, 448, 252, 448, 252], [168, 168, 1260, 336, 364, 364, 280, 532, 616, 420, 616, 420, 616, 420], [1092, 1092, 1008, 1260, 112, 112, 28, 280, 364, 168, 364, 168, 364, 168], [196, 196, 112, 364, 2352, 0, 1092, 168, 252, 448, 252, 448, 252, 448], [196, 196, 112, 364, 0, 2352, 1092, 168, 252, 448, 252, 448, 252, 448], [364, 364, 280, 532, 168, 168, 1260, 336, 420, 616, 420, 616, 420, 616], [112, 112, 28, 280, 1092, 1092, 1008, 1260, 168, 364, 168, 364, 168, 364], [252, 252, 168, 420, 448, 448, 364, 616, 1582, 210, 259, 651, 259, 651], [448, 448, 364, 616, 252, 252, 168, 420, 210, 1582, 651, 259, 651, 259], [252, 252, 168, 420, 448, 448, 364, 616, 259, 651, 1582, 210, 259, 651], [448, 448, 364, 616, 252, 252, 168, 420, 651, 259, 210, 1582, 651, 259], [252, 252, 168, 420, 448, 448, 364, 616, 259, 651, 259, 651, 1582, 210], [448, 448, 364, 616, 252, 252, 168, 420, 651, 259, 651, 259, 210, 1582]]⟩
+theorem row013_inv : checkMatrix row013 row013_w = true := by decide +kernel
+
+def row014_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5], 216, 68, [[432, 0, 204, 24, 108, 36, 108, 36, 60, 60, 72, 36, 72, 36, 60, 24, 36, 36], [0, 432, 204, 24, 108, 36, 108, 36, 60, 60, 72, 36, 72, 36, 60, 24, 36, 36], [24, 24, 228, 48, 132, 60, 132, 60, 84, 84, 96, 60, 96, 60, 84, 48, 60, 60], [204, 204, 192, 228, 96, 24, 96, 24, 48, 48, 60, 24, 60, 24, 48, 12, 24, 24], [36, 36, 24, 60, 270, 36, 18, 108, 150, 42, 144, 54, 72, 90, 96, 60, 72, 72], [108, 108, 96, 132, 45, 270, 171, 18, 33, 87, 54, 45, 90, 27, 60, 24, 36, 36], [36, 36, 24, 60, 18, 108, 270, 36, 42, 150, 72, 90, 144, 54, 96, 60, 72, 72], [108, 108, 96, 132, 171, 18, 45, 270, 87, 33, 90, 27, 54, 45, 60, 24, 36, 36], [60, 60, 48, 84, 87, 42, 33, 150, 291, 21, 42, 87, 150, 33, 84, 48, 60, 60], [60, 60, 48, 84, 33, 150, 87, 42, 21, 291, 150, 33, 42, 87, 84, 48, 60, 60], [36, 36, 24, 60, 45, 54, 27, 90, 33, 87, 270, 45, 18, 171, 132, 96, 108, 108], [72, 72, 60, 96, 54, 144, 90, 72, 150, 42, 36, 270, 108, 18, 60, 24, 36, 36], [36, 36, 24, 60, 27, 90, 45, 54, 87, 33, 18, 171, 270, 45, 132, 96, 108, 108], [72, 72, 60, 96, 90, 72, 54, 144, 42, 150, 108, 18, 36, 270, 60, 24, 36, 36], [24, 24, 12, 48, 24, 60, 24, 60, 48, 48, 24, 96, 24, 96, 228, 192, 204, 204], [60, 60, 48, 84, 60, 96, 60, 96, 84, 84, 60, 132, 60, 132, 48, 228, 24, 24], [36, 36, 24, 60, 36, 72, 36, 72, 60, 60, 36, 108, 36, 108, 24, 204, 432, 0], [36, 36, 24, 60, 36, 72, 36, 72, 60, 60, 36, 108, 36, 108, 24, 204, 0, 432]]⟩
+theorem row014_inv : checkMatrix row014 row014_w = true := by decide +kernel
+
+def row015_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4], 14720, 4945, [[29440, 0, 13800, 1840, 7360, 2760, 7360, 2760, 4600, 3680, 4600, 3680, 2760, 2760, 1840, 4600], [0, 29440, 13800, 1840, 7360, 2760, 7360, 2760, 4600, 3680, 4600, 3680, 2760, 2760, 1840, 4600], [1840, 1840, 15640, 3680, 9200, 4600, 9200, 4600, 6440, 5520, 6440, 5520, 4600, 4600, 3680, 6440], [13800, 13800, 12880, 15640, 6440, 1840, 6440, 1840, 3680, 2760, 3680, 2760, 1840, 1840, 920, 3680], [2760, 2760, 1840, 4600, 18440, 3600, 1800, 7440, 10560, 4520, 10560, 4520, 4880, 4880, 3960, 6720], [7360, 7360, 6440, 9200, 3200, 18440, 11520, 1800, 3000, 4640, 3000, 4640, 3080, 3080, 2160, 4920], [2760, 2760, 1840, 4600, 1800, 7440, 18440, 3600, 4160, 8360, 4160, 8360, 6160, 6160, 5240, 8000], [7360, 7360, 6440, 9200, 11520, 1800, 3200, 18440, 6200, 2720, 6200, 2720, 2440, 2440, 1520, 4280], [3680, 3680, 2760, 5520, 4640, 4520, 2720, 8360, 20312, 2496, 2648, 8384, 5800, 5800, 4880, 7640], [4600, 4600, 3680, 6440, 3000, 10560, 6200, 4160, 1904, 20312, 10736, 2648, 3520, 3520, 2600, 5360], [3680, 3680, 2760, 5520, 4640, 4520, 2720, 8360, 2648, 8384, 20312, 2496, 5800, 5800, 4880, 7640], [4600, 4600, 3680, 6440, 3000, 10560, 6200, 4160, 10736, 2648, 1904, 20312, 3520, 3520, 2600, 5360], [2760, 2760, 1840, 4600, 3080, 4880, 2440, 6160, 3520, 5800, 3520, 5800, 29840, 400, 14200, 2240], [2760, 2760, 1840, 4600, 3080, 4880, 2440, 6160, 3520, 5800, 3520, 5800, 400, 29840, 14200, 2240], [4600, 4600, 3680, 6440, 4920, 6720, 4280, 8000, 5360, 7640, 5360, 7640, 2240, 2240, 16040, 4080], [1840, 1840, 920, 3680, 2160, 3960, 1520, 5240, 2600, 4880, 2600, 4880, 14200, 14200, 13280, 16040]]⟩
+theorem row015_inv : checkMatrix row015 row015_w = true := by decide +kernel
+
+def row016_w : Witness := ⟨[0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3], 980, 323, [[1960, 0, 910, 140, 196, 196, 126, 336, 238, 308, 238, 308, 238, 308], [0, 1960, 910, 140, 196, 196, 126, 336, 238, 308, 238, 308, 238, 308], [140, 140, 1050, 280, 336, 336, 266, 476, 378, 448, 378, 448, 378, 448], [910, 910, 840, 1050, 126, 126, 56, 266, 168, 238, 168, 238, 168, 238], [196, 196, 126, 336, 1960, 0, 910, 140, 238, 308, 238, 308, 238, 308], [196, 196, 126, 336, 0, 1960, 910, 140, 238, 308, 238, 308, 238, 308], [336, 336, 266, 476, 140, 140, 1050, 280, 378, 448, 378, 448, 378, 448], [126, 126, 56, 266, 910, 910, 840, 1050, 168, 238, 168, 238, 168, 238], [308, 308, 238, 448, 308, 308, 238, 448, 1358, 168, 238, 448, 238, 448], [238, 238, 168, 378, 238, 238, 168, 378, 168, 1358, 728, 238, 728, 238], [308, 308, 238, 448, 308, 308, 238, 448, 238, 448, 1358, 168, 238, 448], [238, 238, 168, 378, 238, 238, 168, 378, 728, 238, 168, 1358, 728, 238], [308, 308, 238, 448, 308, 308, 238, 448, 238, 448, 238, 448, 1358, 168], [238, 238, 168, 378, 238, 238, 168, 378, 728, 238, 728, 238, 168, 1358]]⟩
+theorem row016_inv : checkMatrix row016 row016_w = true := by decide +kernel
+
+def row017_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4], 5376, 1843, [[10752, 0, 5040, 672, 2768, 848, 2608, 1168, 1824, 816, 1456, 1552, 1152, 1152, 1528, 1528], [0, 10752, 5040, 672, 2768, 848, 2608, 1168, 1824, 816, 1456, 1552, 1152, 1152, 1528, 1528], [672, 672, 5712, 1344, 3440, 1520, 3280, 1840, 2496, 1488, 2128, 2224, 1824, 1824, 2200, 2200], [5040, 5040, 4704, 5712, 2432, 512, 2272, 832, 1488, 480, 1120, 1216, 816, 816, 1192, 1192], [848, 848, 512, 1520, 6432, 1440, 640, 2272, 3440, 2432, 4096, 1120, 2768, 2768, 1864, 1864], [2768, 2768, 2432, 3440, 1440, 6432, 4096, 1120, 1520, 512, 640, 2272, 848, 848, 1864, 1864], [1168, 1168, 832, 1840, 1120, 2272, 6592, 2080, 2224, 1216, 832, 4000, 1552, 1552, 3208, 3208], [2608, 2608, 2272, 3280, 4096, 640, 1120, 6592, 2128, 1120, 2272, 832, 1456, 1456, 1192, 1192], [816, 816, 480, 1488, 512, 2432, 1120, 1216, 5712, 4704, 2272, 832, 5040, 5040, 1192, 1192], [1824, 1824, 1488, 2496, 1520, 3440, 2128, 2224, 1344, 5712, 3280, 1840, 672, 672, 2200, 2200], [1552, 1552, 1216, 2224, 2272, 1120, 832, 4000, 1840, 832, 6592, 2080, 1168, 1168, 3208, 3208], [1456, 1456, 1120, 2128, 640, 4096, 2272, 832, 3280, 2272, 1120, 6592, 2608, 2608, 1192, 1192], [1152, 1152, 816, 1824, 848, 2768, 1456, 1552, 672, 5040, 2608, 1168, 10752, 0, 1528, 1528], [1152, 1152, 816, 1824, 848, 2768, 1456, 1552, 672, 5040, 2608, 1168, 0, 10752, 1528, 1528], [1528, 1528, 1192, 2200, 1864, 1864, 1192, 3208, 2200, 1192, 1192, 3208, 1528, 1528, 8752, 688], [1528, 1528, 1192, 2200, 1864, 1864, 1192, 3208, 2200, 1192, 1192, 3208, 1528, 1528, 688, 8752]]⟩
+theorem row017_inv : checkMatrix row017 row017_w = true := by decide +kernel
+
+def row018_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5], 252, 83, [[504, 0, 238, 28, 124, 46, 128, 38, 78, 60, 78, 60, 70, 64, 82, 40, 54, 54], [0, 504, 238, 28, 124, 46, 128, 38, 78, 60, 78, 60, 70, 64, 82, 40, 54, 54], [28, 28, 266, 56, 152, 74, 156, 66, 106, 88, 106, 88, 98, 92, 110, 68, 82, 82], [238, 238, 224, 266, 110, 32, 114, 24, 64, 46, 64, 46, 56, 50, 68, 26, 40, 40], [46, 46, 32, 74, 302, 80, 42, 96, 184, 94, 184, 94, 32, 170, 92, 50, 64, 64], [124, 124, 110, 152, 56, 302, 192, 30, 46, 64, 46, 64, 110, 32, 98, 56, 70, 70], [38, 38, 24, 66, 30, 96, 298, 64, 56, 110, 56, 110, 192, 42, 156, 114, 128, 128], [128, 128, 114, 156, 192, 42, 64, 298, 110, 56, 110, 56, 30, 96, 66, 24, 38, 38], [60, 60, 46, 88, 64, 94, 56, 110, 366, 24, 30, 192, 46, 184, 106, 64, 78, 78], [78, 78, 64, 106, 46, 184, 110, 56, 24, 366, 192, 30, 64, 94, 88, 46, 60, 60], [60, 60, 46, 88, 64, 94, 56, 110, 30, 192, 366, 24, 46, 184, 106, 64, 78, 78], [78, 78, 64, 106, 46, 184, 110, 56, 192, 30, 24, 366, 64, 94, 88, 46, 60, 60], [64, 64, 50, 92, 32, 170, 96, 42, 94, 184, 94, 184, 302, 80, 74, 32, 46, 46], [70, 70, 56, 98, 110, 32, 30, 192, 64, 46, 64, 46, 56, 302, 152, 110, 124, 124], [40, 40, 26, 68, 56, 50, 24, 114, 46, 64, 46, 64, 110, 32, 266, 224, 238, 238], [82, 82, 68, 110, 98, 92, 66, 156, 88, 106, 88, 106, 152, 74, 56, 266, 28, 28], [54, 54, 40, 82, 70, 64, 38, 128, 60, 78, 60, 78, 124, 46, 28, 238, 504, 0], [54, 54, 40, 82, 70, 64, 38, 128, 60, 78, 60, 78, 124, 46, 28, 238, 0, 504]]⟩
+theorem row018_inv : checkMatrix row018 row018_w = true := by decide +kernel
+
+def row019_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4], 960, 325, [[1920, 0, 900, 120, 440, 260, 520, 100, 320, 320, 280, 160, 280, 160, 190, 190], [0, 1920, 900, 120, 440, 260, 520, 100, 320, 320, 280, 160, 280, 160, 190, 190], [120, 120, 1020, 240, 560, 380, 640, 220, 440, 440, 400, 280, 400, 280, 310, 310], [900, 900, 840, 1020, 380, 200, 460, 40, 260, 260, 220, 100, 220, 100, 130, 130], [260, 260, 200, 380, 1020, 840, 460, 40, 900, 900, 220, 100, 220, 100, 130, 130], [440, 440, 380, 560, 240, 1020, 640, 220, 120, 120, 400, 280, 400, 280, 310, 310], [100, 100, 40, 220, 220, 40, 940, 520, 100, 100, 700, 580, 700, 580, 610, 610], [520, 520, 460, 640, 640, 460, 400, 940, 520, 520, 160, 40, 160, 40, 70, 70], [320, 320, 260, 440, 120, 900, 520, 100, 1920, 0, 280, 160, 280, 160, 190, 190], [320, 320, 260, 440, 120, 900, 520, 100, 0, 1920, 280, 160, 280, 160, 190, 190], [160, 160, 100, 280, 280, 100, 40, 580, 160, 160, 1336, 448, 184, 832, 670, 670], [280, 280, 220, 400, 400, 220, 160, 700, 280, 280, 112, 1336, 688, 184, 310, 310], [160, 160, 100, 280, 280, 100, 40, 580, 160, 160, 184, 832, 1336, 448, 670, 670], [280, 280, 220, 400, 400, 220, 160, 700, 280, 280, 688, 184, 112, 1336, 310, 310], [190, 190, 130, 310, 310, 130, 70, 610, 190, 190, 310, 670, 310, 670, 1660, 220], [190, 190, 130, 310, 310, 130, 70, 610, 190, 190, 310, 670, 310, 670, 220, 1660]]⟩
+theorem row019_inv : checkMatrix row019 row019_w = true := by decide +kernel
+
+def row020_w : Witness := ⟨[0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3], 784, 274, [[1568, 0, 728, 112, 196, 196, 140, 308, 294, 182, 294, 182, 210, 210], [0, 1568, 728, 112, 196, 196, 140, 308, 294, 182, 294, 182, 210, 210], [112, 112, 840, 224, 308, 308, 252, 420, 406, 294, 406, 294, 322, 322], [728, 728, 672, 840, 140, 140, 84, 252, 238, 126, 238, 126, 154, 154], [196, 196, 140, 308, 1568, 0, 728, 112, 294, 182, 294, 182, 210, 210], [196, 196, 140, 308, 0, 1568, 728, 112, 294, 182, 294, 182, 210, 210], [308, 308, 252, 420, 112, 112, 840, 224, 406, 294, 406, 294, 322, 322], [140, 140, 84, 252, 728, 728, 672, 840, 238, 126, 238, 126, 154, 154], [182, 182, 126, 294, 182, 182, 126, 294, 1015, 315, 133, 609, 490, 490], [294, 294, 238, 406, 294, 294, 238, 406, 147, 1015, 441, 133, 210, 210], [182, 182, 126, 294, 182, 182, 126, 294, 133, 609, 1015, 315, 490, 490], [294, 294, 238, 406, 294, 294, 238, 406, 441, 133, 147, 1015, 210, 210], [210, 210, 154, 322, 210, 210, 154, 322, 210, 490, 210, 490, 1302, 126], [210, 210, 154, 322, 210, 210, 154, 322, 210, 490, 210, 490, 126, 1302]]⟩
+theorem row020_inv : checkMatrix row020 row020_w = true := by decide +kernel
+
+def row021_w : Witness := ⟨[0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], 192, 63, [[384, 0, 180, 24, 48, 48, 36, 72, 48, 48, 48, 48, 36, 72, 36, 72], [0, 384, 180, 24, 48, 48, 36, 72, 48, 48, 48, 48, 36, 72, 36, 72], [24, 24, 204, 48, 72, 72, 60, 96, 72, 72, 72, 72, 60, 96, 60, 96], [180, 180, 168, 204, 36, 36, 24, 60, 36, 36, 36, 36, 24, 60, 24, 60], [48, 48, 36, 72, 384, 0, 180, 24, 48, 48, 48, 48, 36, 72, 36, 72], [48, 48, 36, 72, 0, 384, 180, 24, 48, 48, 48, 48, 36, 72, 36, 72], [72, 72, 60, 96, 24, 24, 204, 48, 72, 72, 72, 72, 60, 96, 60, 96], [36, 36, 24, 60, 180, 180, 168, 204, 36, 36, 36, 36, 24, 60, 24, 60], [48, 48, 36, 72, 48, 48, 36, 72, 284, 20, 28, 148, 72, 60, 144, 36], [48, 48, 36, 72, 48, 48, 36, 72, 20, 284, 148, 28, 144, 36, 72, 60], [48, 48, 36, 72, 48, 48, 36, 72, 28, 148, 284, 20, 72, 60, 144, 36], [48, 48, 36, 72, 48, 48, 36, 72, 148, 28, 20, 284, 144, 36, 72, 60], [72, 72, 60, 96, 72, 72, 60, 96, 36, 60, 36, 60, 240, 36, 24, 108], [36, 36, 24, 60, 36, 36, 24, 60, 144, 72, 144, 72, 60, 240, 132, 24], [72, 72, 60, 96, 72, 72, 60, 96, 60, 36, 60, 36, 24, 108, 240, 36], [36, 36, 24, 60, 36, 36, 24, 60, 72, 144, 72, 144, 132, 24, 60, 240]]⟩
+theorem row021_inv : checkMatrix row021 row021_w = true := by decide +kernel
+
+def row022_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3], 2940, 1075, [[5880, 0, 2730, 420, 1400, 770, 1540, 490, 980, 980, 700, 700, 700, 700], [0, 5880, 2730, 420, 1400, 770, 1540, 490, 980, 980, 700, 700, 700, 700], [420, 420, 3150, 840, 1820, 1190, 1960, 910, 1400, 1400, 1120, 1120, 1120, 1120], [2730, 2730, 2520, 3150, 1190, 560, 1330, 280, 770, 770, 490, 490, 490, 490], [770, 770, 560, 1190, 3150, 2520, 1330, 280, 2730, 2730, 490, 490, 490, 490], [1400, 1400, 1190, 1820, 840, 3150, 1960, 910, 420, 420, 1120, 1120, 1120, 1120], [490, 490, 280, 910, 910, 280, 3010, 1960, 490, 490, 2170, 2170, 2170, 2170], [1540, 1540, 1330, 1960, 1960, 1330, 1120, 3010, 1540, 1540, 280, 280, 280, 280], [980, 980, 770, 1400, 420, 2730, 1540, 490, 5880, 0, 700, 700, 700, 700], [980, 980, 770, 1400, 420, 2730, 1540, 490, 0, 5880, 700, 700, 700, 700], [700, 700, 490, 1120, 1120, 490, 280, 2170, 700, 700, 4928, 1008, 1792, 1792], [700, 700, 490, 1120, 1120, 490, 280, 2170, 700, 700, 1008, 4928, 1792, 1792], [700, 700, 490, 1120, 1120, 490, 280, 2170, 700, 700, 1792, 1792, 4928, 1008], [700, 700, 490, 1120, 1120, 490, 280, 2170, 700, 700, 1792, 1792, 1008, 4928]]⟩
+theorem row022_inv : checkMatrix row022 row022_w = true := by decide +kernel
+
+end Kemeny.Bounds
+end InvPart1Source
+
+noncomputable section SmallPart1Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row001_small : (shortMax row001 && shortMin row001) = true := by decide +kernel
+
+theorem row002_small : (shortMax row002 && shortMin row002) = true := by decide +kernel
+
+theorem row003_small : (shortMax row003 && shortMin row003) = true := by decide +kernel
+
+theorem row004_small : (shortMax row004 && shortMin row004) = true := by decide +kernel
+
+theorem row005_small : (shortMax row005 && shortMin row005) = true := by decide +kernel
+
+theorem row006_small : (shortMax row006 && shortMin row006) = true := by decide +kernel
+
+theorem row007_small : (shortMax row007 && shortMin row007) = true := by decide +kernel
+
+theorem row008_small : (shortMax row008 && shortMin row008) = true := by decide +kernel
+
+theorem row009_small : (shortMax row009 && shortMin row009) = true := by decide +kernel
+
+theorem row010_small : (shortMax row010 && shortMin row010) = true := by decide +kernel
+
+theorem row011_small : (shortMax row011 && shortMin row011) = true := by decide +kernel
+
+theorem row012_small : (shortMax row012 && shortMin row012) = true := by decide +kernel
+
+theorem row013_small : (shortMax row013 && shortMin row013) = true := by decide +kernel
+
+theorem row014_small : (shortMax row014 && shortMin row014) = true := by decide +kernel
+
+theorem row015_small : (shortMax row015 && shortMin row015) = true := by decide +kernel
+
+theorem row016_small : (shortMax row016 && shortMin row016) = true := by decide +kernel
+
+theorem row017_small : (shortMax row017 && shortMin row017) = true := by decide +kernel
+
+theorem row018_small : (shortMax row018 && shortMin row018) = true := by decide +kernel
+
+theorem row019_small : (shortMax row019 && shortMin row019) = true := by decide +kernel
+
+theorem row020_small : (shortMax row020 && shortMin row020) = true := by decide +kernel
+
+theorem row021_small : (shortMax row021 && shortMin row021) = true := by decide +kernel
+
+theorem row022_small : (shortMax row022 && shortMin row022) = true := by decide +kernel
+
+end Kemeny.Bounds
+end SmallPart1Source
+
+noncomputable section BoundPart2Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row023 : Row := ⟨1000112132234354545, [3, 1, 1, 1, 3, 1, 1, 1, 2], [[75, 60, 70, 70, 100, 88, 88, 96, 96], [60, 30, 40, 40, 70, 58, 58, 66, 66], [70, 40, 30, 40, 60, 58, 58, 66, 66], [70, 40, 40, 30, 70, 48, 48, 56, 56], [100, 70, 60, 70, 75, 88, 88, 96, 96], [88, 58, 58, 48, 88, 48, 54, 59, 59], [88, 58, 58, 48, 88, 54, 48, 59, 59], [96, 66, 66, 56, 96, 59, 59, 57, 62], [96, 66, 66, 56, 96, 59, 59, 62, 57]], 15, [73, 0, 0, 0, 73, 0, 0, 17, 17], 16039, 29790⟩
+theorem row023_ok : check row023 = true := by decide +kernel
+
+def row024 : Row := ⟨10001121422343434, [3, 1, 1, 1, 3, 1, 2, 2], [[75, 60, 70, 70, 100, 94, 94, 94], [60, 30, 40, 40, 70, 64, 64, 64], [70, 40, 30, 40, 60, 64, 64, 64], [70, 40, 40, 30, 70, 54, 54, 54], [100, 70, 60, 70, 75, 94, 94, 94], [94, 64, 64, 54, 94, 54, 60, 60], [94, 64, 64, 54, 94, 60, 54, 60], [94, 64, 64, 54, 94, 60, 60, 54]], 15, [108, 0, 0, 0, 108, 13, 13, 13], 22566, 34800⟩
+theorem row024_ok : check row024 = true := by decide +kernel
+
+def row025 : Row := ⟨100021213132233, [3, 1, 1, 1, 2, 3, 3], [[100, 80, 100, 124, 124, 115, 140], [80, 40, 60, 84, 84, 75, 100], [100, 60, 40, 64, 64, 75, 80], [124, 84, 64, 64, 72, 99, 84], [124, 84, 64, 72, 64, 99, 84], [115, 75, 75, 99, 99, 80, 115], [140, 100, 80, 84, 84, 115, 80]], 20, [3, 0, 0, 0, 0, 0, 2], 580, 790⟩
+theorem row025_ok : check row025 = true := by decide +kernel
+
+def row026 : Row := ⟨10001121223343444, [3, 1, 1, 2, 1, 1, 2, 3], [[150, 120, 160, 160, 150, 186, 186, 210], [120, 60, 100, 100, 90, 126, 126, 150], [160, 100, 105, 115, 100, 136, 136, 160], [160, 100, 115, 105, 100, 136, 136, 160], [150, 90, 100, 100, 60, 96, 96, 120], [186, 126, 136, 136, 96, 96, 108, 126], [186, 126, 136, 136, 96, 108, 96, 126], [210, 150, 160, 160, 120, 126, 126, 120]], 30, [3, 0, 0, 0, 0, 0, 0, 2], 870, 1560⟩
+theorem row026_ok : check row026 = true := by decide +kernel
+
+def row027 : Row := ⟨1000111122222, [3, 1, 3, 1, 3, 3], [[300, 240, 345, 300, 404, 404], [240, 120, 225, 180, 284, 284], [345, 225, 240, 225, 329, 329], [300, 180, 225, 120, 224, 224], [404, 284, 329, 224, 220, 256], [404, 284, 329, 224, 256, 220]], 60, [83, 0, 0, 0, 26, 26], 45908, 42150⟩
+theorem row027_ok : check row027 = true := by decide +kernel
+
+def row028 : Row := ⟨10004121213233444, [3, 1, 1, 2, 1, 1, 1, 3], [[300, 240, 404, 404, 372, 372, 300, 345], [240, 120, 284, 284, 252, 252, 180, 225], [404, 284, 228, 248, 236, 236, 224, 329], [404, 284, 248, 228, 236, 236, 224, 329], [372, 252, 236, 236, 192, 216, 192, 297], [372, 252, 236, 236, 216, 192, 192, 297], [300, 180, 224, 224, 192, 192, 120, 225], [345, 225, 329, 329, 297, 297, 225, 240]], 60, [83, 0, 26, 26, 0, 0, 0, 0], 45908, 53190⟩
+theorem row028_ok : check row028 = true := by decide +kernel
+
+def row029 : Row := ⟨100011212233333, [3, 1, 1, 2, 1, 3, 3], [[150, 120, 160, 160, 150, 202, 202], [120, 60, 100, 100, 90, 142, 142], [160, 100, 105, 115, 100, 152, 152], [160, 100, 115, 105, 100, 152, 152], [150, 90, 100, 100, 60, 112, 112], [202, 142, 152, 152, 112, 110, 128], [202, 142, 152, 152, 112, 128, 110]], 30, [83, 0, 0, 0, 0, 26, 26], 22954, 31200⟩
+theorem row029_ok : check row029 = true := by decide +kernel
+
+def row030 : Row := ⟨1000112122334354545, [3, 1, 1, 2, 1, 1, 1, 1, 2], [[150, 120, 160, 160, 150, 186, 186, 202, 202], [120, 60, 100, 100, 90, 126, 126, 142, 142], [160, 100, 105, 115, 100, 136, 136, 152, 152], [160, 100, 115, 105, 100, 136, 136, 152, 152], [150, 90, 100, 100, 60, 96, 96, 112, 112], [186, 126, 136, 136, 96, 96, 108, 118, 118], [186, 126, 136, 136, 96, 108, 96, 118, 118], [202, 142, 152, 152, 112, 118, 118, 114, 124], [202, 142, 152, 152, 112, 118, 118, 124, 114]], 30, [83, 0, 0, 0, 0, 0, 0, 26, 26], 22954, 36720⟩
+theorem row030_ok : check row030 = true := by decide +kernel
+
+def row031 : Row := ⟨100021313132223, [3, 1, 1, 2, 2, 3, 1], [[100, 80, 132, 132, 132, 115, 100], [80, 40, 92, 92, 92, 75, 60], [132, 92, 72, 80, 80, 107, 72], [132, 92, 80, 72, 80, 107, 72], [132, 92, 80, 80, 72, 107, 72], [115, 75, 107, 107, 107, 80, 75], [100, 60, 72, 72, 72, 75, 40]], 20, [257, 0, 50, 50, 50, 3, 0], 45845, 40760⟩
+theorem row031_ok : check row031 = true := by decide +kernel
+
+def row032 : Row := ⟨10001121224343434, [3, 1, 1, 2, 1, 1, 2, 2], [[150, 120, 160, 160, 150, 198, 198, 198], [120, 60, 100, 100, 90, 138, 138, 138], [160, 100, 105, 115, 100, 148, 148, 148], [160, 100, 115, 105, 100, 148, 148, 148], [150, 90, 100, 100, 60, 108, 108, 108], [198, 138, 148, 148, 108, 108, 120, 120], [198, 138, 148, 148, 108, 120, 108, 120], [198, 138, 148, 148, 108, 120, 120, 108]], 30, [41, 0, 0, 0, 0, 8, 8, 8], 10902, 14400⟩
+theorem row032_ok : check row032 = true := by decide +kernel
+
+def row033 : Row := ⟨100011212232333, [3, 1, 1, 2, 1, 2, 3], [[200, 160, 208, 208, 225, 225, 260], [160, 80, 128, 128, 145, 145, 180], [208, 128, 128, 144, 153, 153, 188], [208, 128, 144, 128, 153, 153, 188], [225, 145, 153, 153, 120, 140, 165], [225, 145, 153, 153, 140, 120, 165], [260, 180, 188, 188, 165, 165, 160]], 40, [5, 0, 0, 0, 0, 0, 3], 1780, 2896⟩
+theorem row033_ok : check row033 = true := by decide +kernel
+
+def row034 : Row := ⟨1000211121222, [3, 1, 3, 1, 2, 3], [[825, 660, 1056, 906, 906, 946], [660, 330, 726, 576, 576, 616], [1056, 726, 660, 675, 675, 814], [906, 576, 675, 480, 570, 664], [906, 576, 675, 570, 480, 664], [946, 616, 814, 664, 664, 605]], 165, [12, 0, 7, 0, 0, 0], 17292, 20202⟩
+theorem row034_ok : check row034 = true := by decide +kernel
+
+def row035 : Row := ⟨100011213222333, [3, 1, 1, 1, 3, 1, 3], [[160, 128, 160, 160, 197, 172, 197], [128, 64, 96, 96, 133, 108, 133], [160, 96, 88, 104, 129, 108, 137], [160, 96, 104, 88, 137, 108, 129], [197, 133, 129, 137, 128, 129, 164], [172, 108, 108, 108, 129, 88, 129], [197, 133, 137, 129, 164, 129, 128]], 32, [102, 0, 0, 0, 37, 0, 37], 30898, 42560⟩
+theorem row035_ok : check row035 = true := by decide +kernel
+
+def row036 : Row := ⟨10001121323243444, [3, 1, 1, 1, 1, 1, 1, 3], [[285, 228, 294, 294, 316, 310, 310, 361], [228, 114, 180, 180, 202, 196, 196, 247], [294, 180, 177, 201, 211, 202, 208, 256], [294, 180, 201, 177, 211, 208, 202, 256], [316, 202, 211, 211, 195, 208, 208, 259], [310, 196, 202, 208, 208, 168, 198, 234], [310, 196, 208, 202, 208, 198, 168, 234], [361, 247, 256, 256, 259, 234, 234, 228]], 57, [7, 0, 0, 0, 0, 0, 0, 4], 3439, 4852⟩
+theorem row036_ok : check row036 = true := by decide +kernel
+
+def row037 : Row := ⟨100021212132333, [3, 1, 1, 2, 1, 1, 3], [[900, 720, 996, 996, 980, 960, 1135], [720, 360, 636, 636, 620, 600, 775], [996, 636, 616, 688, 656, 676, 831], [996, 636, 688, 616, 656, 676, 831], [980, 620, 656, 656, 520, 620, 735], [960, 600, 676, 676, 620, 520, 735], [1135, 775, 831, 831, 735, 735, 720]], 180, [83, 0, 0, 0, 0, 0, 47], 128045, 153600⟩
+theorem row037_ok : check row037 = true := by decide +kernel
+
+def row038 : Row := ⟨10001141423232434, [3, 1, 1, 2, 1, 2, 1, 1], [[600, 480, 624, 624, 745, 745, 675, 675], [480, 240, 384, 384, 505, 505, 435, 435], [624, 384, 384, 432, 529, 529, 459, 459], [624, 384, 432, 384, 529, 529, 459, 459], [745, 505, 529, 529, 450, 490, 460, 460], [745, 505, 529, 529, 490, 450, 460, 460], [675, 435, 459, 459, 460, 460, 360, 420], [675, 435, 459, 459, 460, 460, 420, 360]], 120, [110, 0, 0, 0, 29, 29, 0, 0], 109210, 146688⟩
+theorem row038_ok : check row038 = true := by decide +kernel
+
+def row039 : Row := ⟨10001121423233444, [3, 1, 1, 1, 1, 2, 1, 3], [[480, 384, 480, 480, 560, 560, 516, 591], [384, 192, 288, 288, 368, 368, 324, 399], [480, 288, 264, 312, 356, 356, 324, 411], [480, 288, 312, 264, 380, 380, 324, 387], [560, 368, 356, 380, 354, 386, 356, 461], [560, 368, 356, 380, 386, 354, 356, 461], [516, 324, 324, 324, 356, 356, 264, 387], [591, 399, 411, 387, 461, 461, 387, 384]], 96, [1764, 0, 0, 0, 71, 71, 0, 878], 1445138, 1802880⟩
+theorem row039_ok : check row039 = true := by decide +kernel
+
+def row040 : Row := ⟨100031212132333, [3, 1, 1, 2, 1, 1, 3], [[825, 660, 1006, 1006, 906, 906, 946], [660, 330, 676, 676, 576, 576, 616], [1006, 676, 615, 670, 625, 625, 764], [1006, 676, 670, 615, 625, 625, 764], [906, 576, 625, 625, 480, 570, 664], [906, 576, 625, 625, 570, 480, 664], [946, 616, 764, 764, 664, 664, 605]], 165, [4843, 0, 1203, 1203, 0, 0, 11], 6426317, 5303430⟩
+theorem row040_ok : check row040 = true := by decide +kernel
+
+def row041 : Row := ⟨1000112132324354545, [3, 1, 1, 1, 1, 1, 1, 1, 2], [[285, 228, 294, 294, 316, 310, 310, 344, 344], [228, 114, 180, 180, 202, 196, 196, 230, 230], [294, 180, 177, 201, 211, 202, 208, 239, 239], [294, 180, 201, 177, 211, 208, 202, 239, 239], [316, 202, 211, 211, 195, 208, 208, 242, 242], [310, 196, 202, 208, 208, 168, 198, 217, 217], [310, 196, 208, 202, 208, 198, 168, 217, 217], [344, 230, 239, 239, 242, 217, 217, 213, 232], [344, 230, 239, 239, 242, 217, 217, 232, 213]], 57, [243, 0, 0, 0, 0, 0, 0, 59, 59], 109847, 140068⟩
+theorem row041_ok : check row041 = true := by decide +kernel
+
+def row042 : Row := ⟨10004121213243434, [3, 1, 1, 2, 1, 1, 1, 2], [[450, 360, 540, 540, 490, 480, 498, 498], [360, 180, 360, 360, 310, 300, 318, 318], [540, 360, 335, 365, 340, 340, 388, 388], [540, 360, 365, 335, 340, 340, 388, 388], [490, 310, 340, 340, 260, 310, 328, 328], [480, 300, 340, 340, 310, 260, 338, 338], [498, 318, 388, 388, 328, 338, 308, 344], [498, 318, 388, 388, 328, 338, 344, 308]], 90, [38, 0, 9, 9, 0, 0, 0, 0], 26820, 27872⟩
+theorem row042_ok : check row042 = true := by decide +kernel
+
+def row043 : Row := ⟨1000112121222, [3, 1, 1, 2, 2, 3], [[165, 132, 180, 180, 180, 198], [132, 66, 114, 114, 114, 132], [180, 114, 106, 124, 124, 136], [180, 114, 124, 106, 124, 136], [180, 114, 124, 124, 106, 136], [198, 132, 136, 136, 136, 121]], 33, [7, 0, 0, 0, 0, 3], 1749, 1668⟩
+theorem row043_ok : check row043 = true := by decide +kernel
+
+def row044 : Row := ⟨100011213232333, [3, 1, 1, 1, 1, 2, 3], [[3255, 2604, 3318, 3318, 3642, 3642, 3892], [2604, 1302, 2016, 2016, 2340, 2340, 2590], [3318, 2016, 1932, 2226, 2361, 2361, 2674], [3318, 2016, 2226, 1932, 2445, 2445, 2632], [3642, 2340, 2361, 2445, 2157, 2436, 2704], [3642, 2340, 2361, 2445, 2436, 2157, 2704], [3892, 2590, 2674, 2632, 2704, 2704, 2387]], 651, [215, 0, 0, 0, 0, 0, 91], 1053997, 1063128⟩
+theorem row044_ok : check row044 = true := by decide +kernel
+
+end Kemeny.Bounds
+end BoundPart2Source
+
+noncomputable section InvPart2Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row023_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5], 180, 55, [[360, 0, 170, 20, 80, 50, 100, 10, 60, 60, 50, 20, 50, 20, 30, 30, 30, 30], [0, 360, 170, 20, 80, 50, 100, 10, 60, 60, 50, 20, 50, 20, 30, 30, 30, 30], [20, 20, 190, 40, 100, 70, 120, 30, 80, 80, 70, 40, 70, 40, 50, 50, 50, 50], [170, 170, 160, 190, 70, 40, 90, 0, 50, 50, 40, 10, 40, 10, 20, 20, 20, 20], [50, 50, 40, 70, 190, 160, 90, 0, 170, 170, 40, 10, 40, 10, 20, 20, 20, 20], [80, 80, 70, 100, 40, 190, 120, 30, 20, 20, 70, 40, 70, 40, 50, 50, 50, 50], [10, 10, 0, 30, 30, 0, 170, 80, 10, 10, 120, 90, 120, 90, 100, 100, 100, 100], [100, 100, 90, 120, 120, 90, 80, 170, 100, 100, 30, 0, 30, 0, 10, 10, 10, 10], [60, 60, 50, 80, 20, 170, 100, 10, 360, 0, 50, 20, 50, 20, 30, 30, 30, 30], [60, 60, 50, 80, 20, 170, 100, 10, 0, 360, 50, 20, 50, 20, 30, 30, 30, 30], [20, 20, 10, 40, 40, 10, 0, 90, 20, 20, 238, 64, 22, 136, 146, 74, 146, 74], [50, 50, 40, 70, 70, 40, 30, 120, 50, 50, 16, 238, 124, 22, 32, 68, 32, 68], [20, 20, 10, 40, 40, 10, 0, 90, 20, 20, 22, 136, 238, 64, 74, 146, 74, 146], [50, 50, 40, 70, 70, 40, 30, 120, 50, 50, 124, 22, 16, 238, 68, 32, 68, 32], [30, 30, 20, 50, 50, 20, 10, 100, 30, 30, 68, 74, 32, 146, 276, 24, 36, 144], [30, 30, 20, 50, 50, 20, 10, 100, 30, 30, 32, 146, 68, 74, 24, 276, 144, 36], [30, 30, 20, 50, 50, 20, 10, 100, 30, 30, 68, 74, 32, 146, 36, 144, 276, 24], [30, 30, 20, 50, 50, 20, 10, 100, 30, 30, 32, 146, 68, 74, 144, 36, 24, 276]]⟩
+theorem row023_inv : checkMatrix row023 row023_w = true := by decide +kernel
+
+def row024_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4], 1920, 635, [[3840, 0, 1800, 240, 880, 520, 1040, 200, 640, 640, 320, 440, 320, 440, 320, 440], [0, 3840, 1800, 240, 880, 520, 1040, 200, 640, 640, 320, 440, 320, 440, 320, 440], [240, 240, 2040, 480, 1120, 760, 1280, 440, 880, 880, 560, 680, 560, 680, 560, 680], [1800, 1800, 1680, 2040, 760, 400, 920, 80, 520, 520, 200, 320, 200, 320, 200, 320], [520, 520, 400, 760, 2040, 1680, 920, 80, 1800, 1800, 200, 320, 200, 320, 200, 320], [880, 880, 760, 1120, 480, 2040, 1280, 440, 240, 240, 560, 680, 560, 680, 560, 680], [200, 200, 80, 440, 440, 80, 1880, 1040, 200, 200, 1160, 1280, 1160, 1280, 1160, 1280], [1040, 1040, 920, 1280, 1280, 920, 800, 1880, 1040, 1040, 80, 200, 80, 200, 80, 200], [640, 640, 520, 880, 240, 1800, 1040, 200, 3840, 0, 320, 440, 320, 440, 320, 440], [640, 640, 520, 880, 240, 1800, 1040, 200, 0, 3840, 320, 440, 320, 440, 320, 440], [440, 440, 320, 680, 680, 320, 200, 1280, 440, 440, 2936, 368, 632, 1136, 632, 1136], [320, 320, 200, 560, 560, 200, 80, 1160, 320, 320, 512, 2936, 1664, 632, 1664, 632], [440, 440, 320, 680, 680, 320, 200, 1280, 440, 440, 632, 1136, 2936, 368, 632, 1136], [320, 320, 200, 560, 560, 200, 80, 1160, 320, 320, 1664, 632, 512, 2936, 1664, 632], [440, 440, 320, 680, 680, 320, 200, 1280, 440, 440, 632, 1136, 632, 1136, 2936, 368], [320, 320, 200, 560, 560, 200, 80, 1160, 320, 320, 1664, 632, 1664, 632, 512, 2936]]⟩
+theorem row024_inv : checkMatrix row024 row024_w = true := by decide +kernel
+
+def row025_w : Witness := ⟨[0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3], 280, 105, [[590, 30, 290, 70, 20, 160, 80, 40, 80, 40, 125, 125, 50, 50], [30, 590, 290, 70, 20, 160, 80, 40, 80, 40, 125, 125, 50, 50], [70, 70, 330, 110, 60, 200, 120, 80, 120, 80, 165, 165, 90, 90], [290, 290, 270, 330, 0, 140, 60, 20, 60, 20, 105, 105, 30, 30], [160, 160, 140, 200, 290, 150, 70, 30, 70, 30, 185, 185, 40, 40], [20, 20, 0, 60, 150, 290, 210, 170, 210, 170, 45, 45, 180, 180], [40, 40, 20, 80, 170, 30, 398, 134, 62, 246, 65, 65, 200, 200], [80, 80, 60, 120, 210, 70, 46, 398, 214, 62, 105, 105, 100, 100], [40, 40, 20, 80, 170, 30, 62, 246, 398, 134, 65, 65, 200, 200], [80, 80, 60, 120, 210, 70, 214, 62, 46, 398, 105, 105, 100, 100], [125, 125, 105, 165, 45, 185, 105, 65, 105, 65, 465, 45, 75, 75], [125, 125, 105, 165, 45, 185, 105, 65, 105, 65, 45, 465, 75, 75], [50, 50, 30, 90, 180, 40, 100, 200, 100, 200, 75, 75, 490, 70], [50, 50, 30, 90, 180, 40, 100, 200, 100, 200, 75, 75, 70, 490]]⟩
+theorem row025_inv : checkMatrix row025 row025_w = true := by decide +kernel
+
+def row026_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], 3840, 1335, [[7920, 240, 3840, 720, 2160, 960, 2160, 960, 1920, 240, 960, 480, 960, 480, 600, 600], [240, 7920, 3840, 720, 2160, 960, 2160, 960, 1920, 240, 960, 480, 960, 480, 600, 600], [720, 720, 4320, 1200, 2640, 1440, 2640, 1440, 2400, 720, 1440, 960, 1440, 960, 1080, 1080], [3840, 3840, 3600, 4320, 1920, 720, 1920, 720, 1680, 0, 720, 240, 720, 240, 360, 360], [960, 960, 720, 1440, 5440, 400, 320, 2960, 2640, 960, 1680, 1200, 1680, 1200, 1320, 1320], [2160, 2160, 1920, 2640, 880, 5440, 3440, 320, 1920, 240, 960, 480, 960, 480, 600, 600], [960, 960, 720, 1440, 320, 2960, 5440, 400, 2640, 960, 1680, 1200, 1680, 1200, 1320, 1320], [2160, 2160, 1920, 2640, 3440, 320, 880, 5440, 1920, 240, 960, 480, 960, 480, 600, 600], [240, 240, 0, 720, 240, 960, 240, 960, 3840, 2160, 2880, 2400, 2880, 2400, 2520, 2520], [1920, 1920, 1680, 2400, 1920, 2640, 1920, 2640, 1680, 3840, 720, 240, 720, 240, 360, 360], [480, 480, 240, 960, 480, 1200, 480, 1200, 240, 2400, 5424, 1872, 816, 3408, 2760, 2760], [960, 960, 720, 1440, 960, 1680, 960, 1680, 720, 2880, 528, 5424, 2832, 816, 1320, 1320], [480, 480, 240, 960, 480, 1200, 480, 1200, 240, 2400, 816, 3408, 5424, 1872, 2760, 2760], [960, 960, 720, 1440, 960, 1680, 960, 1680, 720, 2880, 2832, 816, 528, 5424, 1320, 1320], [600, 600, 360, 1080, 600, 1320, 600, 1320, 360, 2520, 1320, 2760, 1320, 2760, 6720, 960], [600, 600, 360, 1080, 600, 1320, 600, 1320, 360, 2520, 1320, 2760, 1320, 2760, 960, 6720]]⟩
+theorem row026_inv : checkMatrix row026 row026_w = true := by decide +kernel
+
+def row027_w : Witness := ⟨[0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2], 1440, 515, [[2940, 60, 1380, 300, 570, 570, 720, 120, 240, 240, 240, 240], [60, 2940, 1380, 300, 570, 570, 720, 120, 240, 240, 240, 240], [300, 300, 1620, 540, 810, 810, 960, 360, 480, 480, 480, 480], [1380, 1380, 1260, 1620, 450, 450, 600, 0, 120, 120, 120, 120], [570, 570, 450, 810, 2340, 180, 870, 270, 390, 390, 390, 390], [570, 570, 450, 810, 180, 2340, 870, 270, 390, 390, 390, 390], [120, 120, 0, 360, 270, 270, 1500, 900, 1020, 1020, 1020, 1020], [720, 720, 600, 960, 870, 870, 660, 1500, 180, 180, 180, 180], [240, 240, 120, 480, 390, 390, 180, 1020, 2388, 468, 852, 852], [240, 240, 120, 480, 390, 390, 180, 1020, 468, 2388, 852, 852], [240, 240, 120, 480, 390, 390, 180, 1020, 852, 852, 2388, 468], [240, 240, 120, 480, 390, 390, 180, 1020, 852, 852, 468, 2388]]⟩
+theorem row027_inv : checkMatrix row027 row027_w = true := by decide +kernel
+
+def row028_w : Witness := ⟨[0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4], 7680, 2865, [[16560, 1200, 8400, 2160, 1440, 1440, 1440, 1440, 960, 2400, 960, 2400, 480, 4800, 3720, 3720], [1200, 16560, 8400, 2160, 1440, 1440, 1440, 1440, 960, 2400, 960, 2400, 480, 4800, 3720, 3720], [2160, 2160, 9360, 3120, 2400, 2400, 2400, 2400, 1920, 3360, 1920, 3360, 1440, 5760, 4680, 4680], [8400, 8400, 7920, 9360, 960, 960, 960, 960, 480, 1920, 480, 1920, 0, 4320, 3240, 3240], [1440, 1440, 960, 2400, 12176, 1424, 1936, 6544, 3504, 3408, 6576, 1872, 4560, 1200, 2040, 2040], [1440, 1440, 960, 2400, 1424, 12176, 6544, 1936, 6576, 1872, 3504, 3408, 4560, 1200, 2040, 2040], [1440, 1440, 960, 2400, 1936, 6544, 12176, 1424, 3504, 3408, 6576, 1872, 4560, 1200, 2040, 2040], [1440, 1440, 960, 2400, 6544, 1936, 1424, 12176, 6576, 1872, 3504, 3408, 4560, 1200, 2040, 2040], [2400, 2400, 1920, 3360, 1872, 3408, 1872, 3408, 10608, 1296, 1392, 5904, 5520, 2160, 3000, 3000], [960, 960, 480, 1920, 6576, 3504, 6576, 3504, 3024, 10608, 6096, 1392, 4080, 720, 1560, 1560], [2400, 2400, 1920, 3360, 3408, 1872, 3408, 1872, 1392, 5904, 10608, 1296, 5520, 2160, 3000, 3000], [960, 960, 480, 1920, 3504, 6576, 3504, 6576, 6096, 1392, 3024, 10608, 4080, 720, 1560, 1560], [4800, 4800, 4320, 5760, 1200, 1200, 1200, 1200, 720, 2160, 720, 2160, 7920, 4560, 5400, 5400], [480, 480, 0, 1440, 4560, 4560, 4560, 4560, 4080, 5520, 4080, 5520, 3600, 7920, 1080, 1080], [3720, 3720, 3240, 4680, 2040, 2040, 2040, 2040, 1560, 3000, 1560, 3000, 1080, 5400, 12960, 1440], [3720, 3720, 3240, 4680, 2040, 2040, 2040, 2040, 1560, 3000, 1560, 3000, 1080, 5400, 1440, 12960]]⟩
+theorem row028_inv : checkMatrix row028 row028_w = true := by decide +kernel
+
+def row029_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3], 1470, 480, [[2940, 0, 1365, 210, 735, 315, 735, 315, 630, 105, 210, 210, 210, 210], [0, 2940, 1365, 210, 735, 315, 735, 315, 630, 105, 210, 210, 210, 210], [210, 210, 1575, 420, 945, 525, 945, 525, 840, 315, 420, 420, 420, 420], [1365, 1365, 1260, 1575, 630, 210, 630, 210, 525, 0, 105, 105, 105, 105], [315, 315, 210, 525, 2030, 140, 70, 1120, 945, 420, 525, 525, 525, 525], [735, 735, 630, 945, 245, 2030, 1225, 70, 630, 105, 210, 210, 210, 210], [315, 315, 210, 525, 70, 1120, 2030, 140, 945, 420, 525, 525, 525, 525], [735, 735, 630, 945, 1225, 70, 245, 2030, 630, 105, 210, 210, 210, 210], [105, 105, 0, 315, 105, 420, 105, 420, 1470, 945, 1050, 1050, 1050, 1050], [630, 630, 525, 840, 630, 945, 630, 945, 525, 1470, 105, 105, 105, 105], [210, 210, 105, 420, 210, 525, 210, 525, 105, 1050, 2429, 469, 861, 861], [210, 210, 105, 420, 210, 525, 210, 525, 105, 1050, 469, 2429, 861, 861], [210, 210, 105, 420, 210, 525, 210, 525, 105, 1050, 861, 861, 2429, 469], [210, 210, 105, 420, 210, 525, 210, 525, 105, 1050, 861, 861, 469, 2429]]⟩
+theorem row029_inv : checkMatrix row029 row029_w = true := by decide +kernel
+
+def row030_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], 270, 95, [[570, 30, 285, 60, 165, 75, 165, 75, 150, 15, 75, 30, 75, 30, 45, 45, 45, 45], [30, 570, 285, 60, 165, 75, 165, 75, 150, 15, 75, 30, 75, 30, 45, 45, 45, 45], [60, 60, 315, 90, 195, 105, 195, 105, 180, 45, 105, 60, 105, 60, 75, 75, 75, 75], [285, 285, 270, 315, 150, 60, 150, 60, 135, 0, 60, 15, 60, 15, 30, 30, 30, 30], [75, 75, 60, 105, 390, 30, 30, 210, 195, 60, 120, 75, 120, 75, 90, 90, 90, 90], [165, 165, 150, 195, 75, 390, 255, 30, 150, 15, 75, 30, 75, 30, 45, 45, 45, 45], [75, 75, 60, 105, 30, 210, 390, 30, 195, 60, 120, 75, 120, 75, 90, 90, 90, 90], [165, 165, 150, 195, 255, 30, 75, 390, 150, 15, 75, 30, 75, 30, 45, 45, 45, 45], [15, 15, 0, 45, 15, 60, 15, 60, 270, 135, 195, 150, 195, 150, 165, 165, 165, 165], [150, 150, 135, 180, 150, 195, 150, 195, 135, 270, 60, 15, 60, 15, 30, 30, 30, 30], [30, 30, 15, 60, 30, 75, 30, 75, 15, 150, 372, 111, 48, 219, 234, 126, 234, 126], [75, 75, 60, 105, 75, 120, 75, 120, 60, 195, 39, 372, 201, 48, 63, 117, 63, 117], [30, 30, 15, 60, 30, 75, 30, 75, 15, 150, 48, 219, 372, 111, 126, 234, 126, 234], [75, 75, 60, 105, 75, 120, 75, 120, 60, 195, 201, 48, 39, 372, 117, 63, 117, 63], [45, 45, 30, 75, 45, 90, 45, 90, 30, 165, 117, 126, 63, 234, 429, 51, 69, 231], [45, 45, 30, 75, 45, 90, 45, 90, 30, 165, 63, 234, 117, 126, 51, 429, 231, 69], [45, 45, 30, 75, 45, 90, 45, 90, 30, 165, 117, 126, 63, 234, 69, 231, 429, 51], [45, 45, 30, 75, 45, 90, 45, 90, 30, 165, 63, 234, 117, 126, 231, 69, 51, 429]]⟩
+theorem row030_inv : checkMatrix row030 row030_w = true := by decide +kernel
+
+def row031_w : Witness := ⟨[0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3], 1960, 715, [[4130, 210, 2030, 490, 280, 420, 280, 420, 280, 420, 875, 875, 1120, 140], [210, 4130, 2030, 490, 280, 420, 280, 420, 280, 420, 875, 875, 1120, 140], [490, 490, 2310, 770, 560, 700, 560, 700, 560, 700, 1155, 1155, 1400, 420], [2030, 2030, 1890, 2310, 140, 280, 140, 280, 140, 280, 735, 735, 980, 0], [420, 420, 280, 700, 3038, 434, 686, 1218, 686, 1218, 595, 595, 350, 1330], [280, 280, 140, 560, 546, 3038, 1722, 686, 1722, 686, 455, 455, 210, 1190], [420, 420, 280, 700, 686, 1218, 3038, 434, 686, 1218, 595, 595, 350, 1330], [280, 280, 140, 560, 1722, 686, 546, 3038, 1722, 686, 455, 455, 210, 1190], [420, 420, 280, 700, 686, 1218, 686, 1218, 3038, 434, 595, 595, 350, 1330], [280, 280, 140, 560, 1722, 686, 1722, 686, 546, 3038, 455, 455, 210, 1190], [875, 875, 735, 1155, 455, 595, 455, 595, 455, 595, 3255, 315, 1295, 315], [875, 875, 735, 1155, 455, 595, 455, 595, 455, 595, 315, 3255, 1295, 315], [140, 140, 0, 420, 1190, 1330, 1190, 1330, 1190, 1330, 315, 315, 2030, 1050], [1120, 1120, 980, 1400, 210, 350, 210, 350, 210, 350, 1295, 1295, 1050, 2030]]⟩
+theorem row031_inv : checkMatrix row031 row031_w = true := by decide +kernel
+
+def row032_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], 3840, 1305, [[7920, 240, 3840, 720, 2160, 960, 2160, 960, 1920, 240, 480, 720, 480, 720, 480, 720], [240, 7920, 3840, 720, 2160, 960, 2160, 960, 1920, 240, 480, 720, 480, 720, 480, 720], [720, 720, 4320, 1200, 2640, 1440, 2640, 1440, 2400, 720, 960, 1200, 960, 1200, 960, 1200], [3840, 3840, 3600, 4320, 1920, 720, 1920, 720, 1680, 0, 240, 480, 240, 480, 240, 480], [960, 960, 720, 1440, 5440, 400, 320, 2960, 2640, 960, 1200, 1440, 1200, 1440, 1200, 1440], [2160, 2160, 1920, 2640, 880, 5440, 3440, 320, 1920, 240, 480, 720, 480, 720, 480, 720], [960, 960, 720, 1440, 320, 2960, 5440, 400, 2640, 960, 1200, 1440, 1200, 1440, 1200, 1440], [2160, 2160, 1920, 2640, 3440, 320, 880, 5440, 1920, 240, 480, 720, 480, 720, 480, 720], [240, 240, 0, 720, 240, 960, 240, 960, 3840, 2160, 2400, 2640, 2400, 2640, 2400, 2640], [1920, 1920, 1680, 2400, 1920, 2640, 1920, 2640, 1680, 3840, 240, 480, 240, 480, 240, 480], [720, 720, 480, 1200, 720, 1440, 720, 1440, 480, 2640, 5952, 816, 1344, 2352, 1344, 2352], [480, 480, 240, 960, 480, 1200, 480, 1200, 240, 2400, 1104, 5952, 3408, 1344, 3408, 1344], [720, 720, 480, 1200, 720, 1440, 720, 1440, 480, 2640, 1344, 2352, 5952, 816, 1344, 2352], [480, 480, 240, 960, 480, 1200, 480, 1200, 240, 2400, 3408, 1344, 1104, 5952, 3408, 1344], [720, 720, 480, 1200, 720, 1440, 720, 1440, 480, 2640, 1344, 2352, 1344, 2352, 5952, 816], [480, 480, 240, 960, 480, 1200, 480, 1200, 240, 2400, 3408, 1344, 3408, 1344, 1104, 5952]]⟩
+theorem row032_inv : checkMatrix row032 row032_w = true := by decide +kernel
+
+def row033_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3], 3920, 1380, [[7840, 0, 3640, 560, 1960, 840, 1960, 840, 1260, 700, 1260, 700, 840, 840], [0, 7840, 3640, 560, 1960, 840, 1960, 840, 1260, 700, 1260, 700, 840, 840], [560, 560, 4200, 1120, 2520, 1400, 2520, 1400, 1820, 1260, 1820, 1260, 1400, 1400], [3640, 3640, 3360, 4200, 1680, 560, 1680, 560, 980, 420, 980, 420, 560, 560], [840, 840, 560, 1400, 5152, 896, 448, 2464, 2100, 1540, 2100, 1540, 1680, 1680], [1960, 1960, 1680, 2520, 784, 5152, 3136, 448, 1260, 700, 1260, 700, 840, 840], [840, 840, 560, 1400, 448, 2464, 5152, 896, 2100, 1540, 2100, 1540, 1680, 1680], [1960, 1960, 1680, 2520, 3136, 448, 784, 5152, 1260, 700, 1260, 700, 840, 840], [700, 700, 420, 1260, 700, 1540, 700, 1540, 5145, 1645, 735, 3115, 2520, 2520], [1260, 1260, 980, 1820, 1260, 2100, 1260, 2100, 805, 5145, 2275, 735, 1120, 1120], [700, 700, 420, 1260, 700, 1540, 700, 1540, 735, 3115, 5145, 1645, 2520, 2520], [1260, 1260, 980, 1820, 1260, 2100, 1260, 2100, 2275, 735, 805, 5145, 1120, 1120], [840, 840, 560, 1400, 840, 1680, 840, 1680, 1120, 2520, 1120, 2520, 6580, 700], [840, 840, 560, 1400, 840, 1680, 840, 1680, 1120, 2520, 1120, 2520, 700, 6580]]⟩
+theorem row033_inv : checkMatrix row033 row033_w = true := by decide +kernel
+
+def row034_w : Witness := ⟨[0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2], 3960, 1397, [[7920, 0, 3630, 660, 891, 891, 726, 1386, 726, 1386, 1254, 1254], [0, 7920, 3630, 660, 891, 891, 726, 1386, 726, 1386, 1254, 1254], [660, 660, 4290, 1320, 1551, 1551, 1386, 2046, 1386, 2046, 1914, 1914], [3630, 3630, 3300, 4290, 561, 561, 396, 1056, 396, 1056, 924, 924], [891, 891, 561, 1551, 6534, 594, 2409, 1089, 2409, 1089, 1353, 1353], [891, 891, 561, 1551, 594, 6534, 2409, 1089, 2409, 1089, 1353, 1353], [1386, 1386, 1056, 2046, 1089, 1089, 5064, 1044, 744, 2124, 1848, 1848], [726, 726, 396, 1386, 2409, 2409, 1524, 5064, 2964, 744, 1188, 1188], [1386, 1386, 1056, 2046, 1089, 1089, 744, 2124, 5064, 1044, 1848, 1848], [726, 726, 396, 1386, 2409, 2409, 2964, 744, 1524, 5064, 1188, 1188], [1254, 1254, 924, 1914, 1353, 1353, 1188, 1848, 1188, 1848, 5940, 660], [1254, 1254, 924, 1914, 1353, 1353, 1188, 1848, 1188, 1848, 660, 5940]]⟩
+theorem row034_inv : checkMatrix row034 row034_w = true := by decide +kernel
+
+def row035_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3], 3136, 1168, [[6272, 0, 2912, 448, 1568, 672, 1568, 672, 896, 896, 896, 896, 896, 896], [0, 6272, 2912, 448, 1568, 672, 1568, 672, 896, 896, 896, 896, 896, 896], [448, 448, 3360, 896, 2016, 1120, 2016, 1120, 1344, 1344, 1344, 1344, 1344, 1344], [2912, 2912, 2688, 3360, 1344, 448, 1344, 448, 672, 672, 672, 672, 672, 672], [672, 672, 448, 1120, 3808, 1344, 672, 1344, 1960, 1960, 2352, 784, 1176, 1176], [1568, 1568, 1344, 2016, 784, 3808, 2352, 672, 700, 700, 504, 1288, 1092, 1092], [672, 672, 448, 1120, 672, 1344, 3808, 1344, 1176, 1176, 784, 2352, 1960, 1960], [1568, 1568, 1344, 2016, 2352, 672, 784, 3808, 1092, 1092, 1288, 504, 700, 700], [896, 896, 672, 1344, 700, 1960, 1092, 1176, 5173, 469, 1890, 910, 1155, 1155], [896, 896, 672, 1344, 700, 1960, 1092, 1176, 469, 5173, 1890, 910, 1155, 1155], [896, 896, 672, 1344, 1288, 784, 504, 2352, 910, 910, 3948, 1204, 1890, 1890], [896, 896, 672, 1344, 504, 2352, 1288, 784, 1890, 1890, 1204, 3948, 910, 910], [896, 896, 672, 1344, 1092, 1176, 700, 1960, 1155, 1155, 910, 1890, 5173, 469], [896, 896, 672, 1344, 1092, 1176, 700, 1960, 1155, 1155, 910, 1890, 469, 5173]]⟩
+theorem row035_inv : checkMatrix row035 row035_w = true := by decide +kernel
+
+def row036_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], 3648, 1273, [[7296, 0, 3420, 456, 1824, 684, 1824, 684, 1064, 1064, 1216, 760, 1216, 760, 874, 874], [0, 7296, 3420, 456, 1824, 684, 1824, 684, 1064, 1064, 1216, 760, 1216, 760, 874, 874], [456, 456, 3876, 912, 2280, 1140, 2280, 1140, 1520, 1520, 1672, 1216, 1672, 1216, 1330, 1330], [3420, 3420, 3192, 3876, 1596, 456, 1596, 456, 836, 836, 988, 532, 988, 532, 646, 646], [684, 684, 456, 1140, 4620, 792, 396, 1944, 2708, 788, 2476, 1252, 1324, 1636, 1558, 1558], [1824, 1824, 1596, 2280, 768, 4620, 2880, 396, 584, 1544, 928, 856, 1504, 664, 874, 874], [684, 684, 456, 1140, 396, 1944, 4620, 792, 788, 2708, 1324, 1636, 2476, 1252, 1558, 1558], [1824, 1824, 1596, 2280, 2880, 396, 768, 4620, 1544, 584, 1504, 664, 928, 856, 874, 874], [1064, 1064, 836, 1520, 1544, 788, 584, 2708, 4944, 528, 808, 1504, 2536, 928, 1330, 1330], [1064, 1064, 836, 1520, 584, 2708, 1544, 788, 528, 4944, 2536, 928, 808, 1504, 1330, 1330], [760, 760, 532, 1216, 856, 1252, 664, 1636, 928, 1504, 4600, 1456, 568, 2800, 2242, 2242], [1216, 1216, 988, 1672, 928, 2476, 1504, 1324, 2536, 808, 640, 4600, 1792, 568, 874, 874], [760, 760, 532, 1216, 664, 1636, 856, 1252, 1504, 928, 568, 2800, 4600, 1456, 2242, 2242], [1216, 1216, 988, 1672, 1504, 1324, 928, 2476, 808, 2536, 1792, 568, 640, 4600, 874, 874], [874, 874, 646, 1330, 874, 1558, 874, 1558, 1330, 1330, 874, 2242, 874, 2242, 6004, 532], [874, 874, 646, 1330, 874, 1558, 874, 1558, 1330, 1330, 874, 2242, 874, 2242, 532, 6004]]⟩
+theorem row036_inv : checkMatrix row036 row036_w = true := by decide +kernel
+
+def row037_w : Witness := ⟨[0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], 2520, 875, [[5040, 0, 2340, 360, 570, 950, 570, 950, 770, 550, 980, 480, 605, 605], [0, 5040, 2340, 360, 570, 950, 570, 950, 770, 550, 980, 480, 605, 605], [360, 360, 2700, 720, 930, 1310, 930, 1310, 1130, 910, 1340, 840, 965, 965], [2340, 2340, 2160, 2700, 390, 770, 390, 770, 590, 370, 800, 300, 425, 425], [950, 950, 770, 1310, 3452, 416, 428, 1424, 740, 800, 1370, 590, 785, 785], [570, 570, 390, 930, 384, 3452, 1896, 428, 1760, 700, 710, 1050, 965, 965], [950, 950, 770, 1310, 428, 1424, 3452, 416, 740, 800, 1370, 590, 785, 785], [570, 570, 390, 930, 1896, 428, 384, 3452, 1760, 700, 710, 1050, 965, 965], [550, 550, 370, 910, 700, 800, 700, 800, 3140, 960, 410, 1870, 1505, 1505], [770, 770, 590, 1130, 1760, 740, 1760, 740, 560, 3140, 1190, 410, 605, 605], [480, 480, 300, 840, 1050, 590, 1050, 590, 410, 1870, 3140, 960, 1505, 1505], [980, 980, 800, 1340, 710, 1370, 710, 1370, 1190, 410, 560, 3140, 605, 605], [605, 605, 425, 965, 965, 785, 965, 785, 605, 1505, 605, 1505, 4115, 335], [605, 605, 425, 965, 965, 785, 965, 785, 605, 1505, 605, 1505, 335, 4115]]⟩
+theorem row037_inv : checkMatrix row037 row037_w = true := by decide +kernel
+
+def row038_w : Witness := ⟨[0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], 3840, 1215, [[7680, 0, 3600, 480, 1920, 720, 1920, 720, 720, 720, 720, 720, 480, 1200, 480, 1200], [0, 7680, 3600, 480, 1920, 720, 1920, 720, 720, 720, 720, 720, 480, 1200, 480, 1200], [480, 480, 4080, 960, 2400, 1200, 2400, 1200, 1200, 1200, 1200, 1200, 960, 1680, 960, 1680], [3600, 3600, 3360, 4080, 1680, 480, 1680, 480, 480, 480, 480, 480, 240, 960, 240, 960], [720, 720, 480, 1200, 4944, 672, 336, 2208, 1440, 1440, 1440, 1440, 1200, 1920, 1200, 1920], [1920, 1920, 1680, 2400, 768, 4944, 3072, 336, 720, 720, 720, 720, 480, 1200, 480, 1200], [720, 720, 480, 1200, 336, 2208, 4944, 672, 1440, 1440, 1440, 1440, 1200, 1920, 1200, 1920], [1920, 1920, 1680, 2400, 3072, 336, 768, 4944, 720, 720, 720, 720, 480, 1200, 480, 1200], [720, 720, 480, 1200, 720, 1440, 720, 1440, 5680, 400, 560, 2960, 1440, 1200, 2880, 720], [720, 720, 480, 1200, 720, 1440, 720, 1440, 400, 5680, 2960, 560, 2880, 720, 1440, 1200], [720, 720, 480, 1200, 720, 1440, 720, 1440, 560, 2960, 5680, 400, 1440, 1200, 2880, 720], [720, 720, 480, 1200, 720, 1440, 720, 1440, 2960, 560, 400, 5680, 2880, 720, 1440, 1200], [1200, 1200, 960, 1680, 1200, 1920, 1200, 1920, 720, 1200, 720, 1200, 4800, 720, 480, 2160], [480, 480, 240, 960, 480, 1200, 480, 1200, 2880, 1440, 2880, 1440, 1200, 4800, 2640, 480], [1200, 1200, 960, 1680, 1200, 1920, 1200, 1920, 1200, 720, 1200, 720, 480, 2160, 4800, 720], [480, 480, 240, 960, 480, 1200, 480, 1200, 1440, 2880, 1440, 2880, 2640, 480, 1200, 4800]]⟩
+theorem row038_inv : checkMatrix row038 row038_w = true := by decide +kernel
+
+def row039_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], 12288, 4305, [[24576, 0, 11520, 1536, 6240, 2112, 6048, 2496, 3792, 2880, 3792, 2880, 3024, 3504, 3384, 3384], [0, 24576, 11520, 1536, 6240, 2112, 6048, 2496, 3792, 2880, 3792, 2880, 3024, 3504, 3384, 3384], [1536, 1536, 13056, 3072, 7776, 3648, 7584, 4032, 5328, 4416, 5328, 4416, 4560, 5040, 4920, 4920], [11520, 11520, 10752, 13056, 5472, 1344, 5280, 1728, 3024, 2112, 3024, 2112, 2256, 2736, 2616, 2616], [2112, 2112, 1344, 3648, 14496, 4224, 2016, 4608, 8976, 4992, 8976, 4992, 8208, 2544, 3960, 3960], [6240, 6240, 5472, 7776, 3264, 14496, 9216, 2592, 2352, 2976, 2352, 2976, 1584, 5136, 4248, 4248], [2496, 2496, 1728, 4032, 2592, 4608, 14688, 4992, 3216, 5376, 3216, 5376, 2448, 9072, 7416, 7416], [6048, 6048, 5280, 7584, 9216, 2016, 2880, 14688, 5232, 2784, 5232, 2784, 4464, 1872, 2520, 2520], [2880, 2880, 2112, 4416, 2976, 4992, 2784, 5376, 17936, 1664, 1552, 9856, 8976, 3312, 4728, 4728], [3792, 3792, 3024, 5328, 2352, 8976, 5232, 3216, 1184, 17936, 9376, 1552, 4512, 3456, 3720, 3720], [2880, 2880, 2112, 4416, 2976, 4992, 2784, 5376, 1552, 9856, 17936, 1664, 8976, 3312, 4728, 4728], [3792, 3792, 3024, 5328, 2352, 8976, 5232, 3216, 9376, 1552, 1184, 17936, 4512, 3456, 3720, 3720], [3504, 3504, 2736, 5040, 5136, 2544, 1872, 9072, 3456, 3312, 3456, 3312, 14976, 4704, 7272, 7272], [3024, 3024, 2256, 4560, 1584, 8208, 4464, 2448, 4512, 8976, 4512, 8976, 3744, 14976, 2952, 2952], [3384, 3384, 2616, 4920, 4248, 3960, 2520, 7416, 3720, 4728, 3720, 4728, 2952, 7272, 20016, 1584], [3384, 3384, 2616, 4920, 4248, 3960, 2520, 7416, 3720, 4728, 3720, 4728, 2952, 7272, 1584, 20016]]⟩
+theorem row039_inv : checkMatrix row039 row039_w = true := by decide +kernel
+
+def row040_w : Witness := ⟨[0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3], 32340, 10197, [[64680, 0, 30030, 4620, 6468, 6468, 6468, 6468, 4158, 11088, 4158, 11088, 9702, 9702], [0, 64680, 30030, 4620, 6468, 6468, 6468, 6468, 4158, 11088, 4158, 11088, 9702, 9702], [4620, 4620, 34650, 9240, 11088, 11088, 11088, 11088, 8778, 15708, 8778, 15708, 14322, 14322], [30030, 30030, 27720, 34650, 4158, 4158, 4158, 4158, 1848, 8778, 1848, 8778, 7392, 7392], [6468, 6468, 4158, 11088, 46844, 2744, 3724, 24304, 11214, 9324, 22974, 6384, 9702, 9702], [6468, 6468, 4158, 11088, 2744, 46844, 24304, 3724, 22974, 6384, 11214, 9324, 9702, 9702], [6468, 6468, 4158, 11088, 3724, 24304, 46844, 2744, 11214, 9324, 22974, 6384, 9702, 9702], [6468, 6468, 4158, 11088, 24304, 3724, 2744, 46844, 22974, 6384, 11214, 9324, 9702, 9702], [11088, 11088, 8778, 15708, 6384, 9324, 6384, 9324, 39354, 8064, 4074, 16884, 14322, 14322], [4158, 4158, 1848, 8778, 22974, 11214, 22974, 11214, 8904, 39354, 20664, 4074, 7392, 7392], [11088, 11088, 8778, 15708, 9324, 6384, 9324, 6384, 4074, 16884, 39354, 8064, 14322, 14322], [4158, 4158, 1848, 8778, 11214, 22974, 11214, 22974, 20664, 4074, 8904, 39354, 7392, 7392], [9702, 9702, 7392, 14322, 9702, 9702, 9702, 9702, 7392, 14322, 7392, 14322, 47432, 4312], [9702, 9702, 7392, 14322, 9702, 9702, 9702, 9702, 7392, 14322, 7392, 14322, 4312, 47432]]⟩
+theorem row040_inv : checkMatrix row040 row040_w = true := by decide +kernel
+
+def row041_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], 2052, 665, [[4104, 0, 1938, 228, 1026, 342, 1026, 342, 570, 570, 684, 342, 684, 342, 456, 456, 456, 456], [0, 4104, 1938, 228, 1026, 342, 1026, 342, 570, 570, 684, 342, 684, 342, 456, 456, 456, 456], [228, 228, 2166, 456, 1254, 570, 1254, 570, 798, 798, 912, 570, 912, 570, 684, 684, 684, 684], [1938, 1938, 1824, 2166, 912, 228, 912, 228, 456, 456, 570, 228, 570, 228, 342, 342, 342, 342], [342, 342, 228, 570, 2556, 360, 180, 1008, 1452, 372, 1350, 576, 702, 792, 906, 690, 906, 690], [1026, 1026, 912, 1254, 432, 2556, 1620, 180, 300, 840, 522, 396, 846, 288, 402, 510, 402, 510], [342, 342, 228, 570, 180, 1008, 2556, 360, 372, 1452, 702, 792, 1350, 576, 690, 906, 690, 906], [1026, 1026, 912, 1254, 1620, 180, 432, 2556, 840, 300, 846, 288, 522, 396, 510, 402, 510, 402], [570, 570, 456, 798, 840, 372, 300, 1452, 2724, 240, 426, 732, 1398, 408, 522, 846, 522, 846], [570, 570, 456, 798, 300, 1452, 840, 372, 240, 2724, 1398, 408, 426, 732, 846, 522, 846, 522], [342, 342, 228, 570, 396, 576, 288, 792, 408, 732, 2502, 648, 234, 1404, 1518, 762, 1518, 762], [684, 684, 570, 912, 522, 1350, 846, 702, 1398, 426, 360, 2502, 1008, 234, 348, 564, 348, 564], [342, 342, 228, 570, 288, 792, 396, 576, 732, 408, 234, 1404, 2502, 648, 762, 1518, 762, 1518], [684, 684, 570, 912, 846, 702, 522, 1350, 426, 1398, 1008, 234, 360, 2502, 564, 348, 564, 348], [456, 456, 342, 684, 510, 690, 402, 906, 522, 846, 564, 762, 348, 1518, 3000, 192, 264, 1560], [456, 456, 342, 684, 402, 906, 510, 690, 846, 522, 348, 1518, 564, 762, 192, 3000, 1560, 264], [456, 456, 342, 684, 510, 690, 402, 906, 522, 846, 564, 762, 348, 1518, 264, 1560, 3000, 192], [456, 456, 342, 684, 402, 906, 510, 690, 846, 522, 348, 1518, 564, 762, 1560, 264, 192, 3000]]⟩
+theorem row041_inv : checkMatrix row041 row041_w = true := by decide +kernel
+
+def row042_w : Witness := ⟨[0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4], 11520, 3685, [[23040, 0, 10800, 1440, 2400, 2720, 2400, 2720, 2000, 3520, 1680, 4480, 2400, 4240, 2400, 4240], [0, 23040, 10800, 1440, 2400, 2720, 2400, 2720, 2000, 3520, 1680, 4480, 2400, 4240, 2400, 4240], [1440, 1440, 12240, 2880, 3840, 4160, 3840, 4160, 3440, 4960, 3120, 5920, 3840, 5680, 3840, 5680], [10800, 10800, 10080, 12240, 1680, 2000, 1680, 2000, 1280, 2800, 960, 3760, 1680, 3520, 1680, 3520], [2720, 2720, 2000, 4160, 16640, 960, 1280, 8640, 4080, 3040, 8240, 2080, 3200, 3760, 3200, 3760], [2400, 2400, 1680, 3840, 960, 16640, 8640, 1280, 8240, 2080, 4080, 3040, 4800, 2800, 4800, 2800], [2720, 2720, 2000, 4160, 1280, 8640, 16640, 960, 4080, 3040, 8240, 2080, 3200, 3760, 3200, 3760], [2400, 2400, 1680, 3840, 8640, 1280, 960, 16640, 8240, 2080, 4080, 3040, 4800, 2800, 4800, 2800], [3520, 3520, 2800, 4960, 2080, 3040, 2080, 3040, 13840, 2560, 1360, 5440, 7840, 3280, 7840, 3280], [2000, 2000, 1280, 3440, 8240, 4080, 8240, 4080, 3360, 13840, 7520, 1360, 2480, 3040, 2480, 3040], [4480, 4480, 3760, 5920, 3040, 2080, 3040, 2080, 1360, 5440, 13840, 2560, 3040, 6160, 3040, 6160], [1680, 1680, 960, 3120, 4080, 8240, 4080, 8240, 7520, 1360, 3360, 13840, 4080, 2080, 4080, 2080], [4240, 4240, 3520, 5680, 2800, 3760, 2800, 3760, 3040, 3280, 2080, 6160, 15472, 1696, 1648, 6304], [2400, 2400, 1680, 3840, 4800, 3200, 4800, 3200, 2480, 7840, 4080, 3040, 1344, 15472, 8256, 1648], [4240, 4240, 3520, 5680, 2800, 3760, 2800, 3760, 3040, 3280, 2080, 6160, 1648, 6304, 15472, 1696], [2400, 2400, 1680, 3840, 4800, 3200, 4800, 3200, 2480, 7840, 4080, 3040, 8256, 1648, 1344, 15472]]⟩
+theorem row042_inv : checkMatrix row042 row042_w = true := by decide +kernel
+
+def row043_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2], 1188, 451, [[2376, 0, 1089, 198, 462, 297, 462, 297, 462, 297, 330, 330], [0, 2376, 1089, 198, 462, 297, 462, 297, 462, 297, 330, 330], [198, 198, 1287, 396, 660, 495, 660, 495, 660, 495, 528, 528], [1089, 1089, 990, 1287, 363, 198, 363, 198, 363, 198, 231, 231], [297, 297, 198, 495, 1623, 378, 327, 702, 327, 702, 627, 627], [462, 462, 363, 660, 240, 1623, 672, 327, 672, 327, 396, 396], [297, 297, 198, 495, 327, 702, 1623, 378, 327, 702, 627, 627], [462, 462, 363, 660, 672, 327, 240, 1623, 672, 327, 396, 396], [297, 297, 198, 495, 327, 702, 327, 702, 1623, 378, 627, 627], [462, 462, 363, 660, 672, 327, 672, 327, 240, 1623, 396, 396], [330, 330, 231, 528, 396, 627, 396, 627, 396, 627, 1848, 264], [330, 330, 231, 528, 396, 627, 396, 627, 396, 627, 264, 1848]]⟩
+theorem row043_inv : checkMatrix row043 row043_w = true := by decide +kernel
+
+def row044_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3], 2604, 975, [[5208, 0, 2418, 372, 1320, 522, 1284, 594, 828, 708, 828, 708, 732, 732], [0, 5208, 2418, 372, 1320, 522, 1284, 594, 828, 708, 828, 708, 732, 732], [372, 372, 2790, 744, 1692, 894, 1656, 966, 1200, 1080, 1200, 1080, 1104, 1104], [2418, 2418, 2232, 2790, 1134, 336, 1098, 408, 642, 522, 642, 522, 546, 546], [522, 522, 336, 894, 3270, 792, 378, 1368, 1938, 978, 1938, 978, 1170, 1170], [1320, 1320, 1134, 1692, 624, 3270, 2016, 486, 552, 852, 552, 852, 792, 792], [594, 594, 408, 966, 486, 1368, 3306, 936, 834, 1554, 834, 1554, 1410, 1410], [1284, 1284, 1098, 1656, 2016, 378, 552, 3306, 1104, 564, 1104, 564, 672, 672], [708, 708, 522, 1080, 852, 978, 564, 1554, 3612, 792, 636, 1536, 1356, 1356], [828, 828, 642, 1200, 552, 1938, 1104, 834, 408, 3612, 1896, 636, 888, 888], [708, 708, 522, 1080, 852, 978, 564, 1554, 636, 1536, 3612, 792, 1356, 1356], [828, 828, 642, 1200, 552, 1938, 1104, 834, 1896, 636, 408, 3612, 888, 888], [732, 732, 546, 1104, 792, 1170, 672, 1410, 888, 1356, 888, 1356, 4040, 568], [732, 732, 546, 1104, 792, 1170, 672, 1410, 888, 1356, 888, 1356, 568, 4040]]⟩
+theorem row044_inv : checkMatrix row044 row044_w = true := by decide +kernel
+
+end Kemeny.Bounds
+end InvPart2Source
+
+noncomputable section SmallPart2Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row023_small : (shortMax row023 && shortMin row023) = true := by decide +kernel
+
+theorem row024_small : (shortMax row024 && shortMin row024) = true := by decide +kernel
+
+theorem row025_small : (shortMax row025 && shortMin row025) = true := by decide +kernel
+
+theorem row026_small : (shortMax row026 && shortMin row026) = true := by decide +kernel
+
+theorem row027_small : (shortMax row027 && shortMin row027) = true := by decide +kernel
+
+theorem row028_small : (shortMax row028 && shortMin row028) = true := by decide +kernel
+
+theorem row029_small : (shortMax row029 && shortMin row029) = true := by decide +kernel
+
+theorem row030_small : (shortMax row030 && shortMin row030) = true := by decide +kernel
+
+theorem row031_small : (shortMax row031 && shortMin row031) = true := by decide +kernel
+
+theorem row032_small : (shortMax row032 && shortMin row032) = true := by decide +kernel
+
+theorem row033_small : (shortMax row033 && shortMin row033) = true := by decide +kernel
+
+theorem row034_small : (shortMax row034 && shortMin row034) = true := by decide +kernel
+
+theorem row035_small : (shortMax row035 && shortMin row035) = true := by decide +kernel
+
+theorem row036_small : (shortMax row036 && shortMin row036) = true := by decide +kernel
+
+theorem row037_small : (shortMax row037 && shortMin row037) = true := by decide +kernel
+
+theorem row038_small : (shortMax row038 && shortMin row038) = true := by decide +kernel
+
+theorem row039_small : (shortMax row039 && shortMin row039) = true := by decide +kernel
+
+theorem row040_small : (shortMax row040 && shortMin row040) = true := by decide +kernel
+
+theorem row041_small : (shortMax row041 && shortMin row041) = true := by decide +kernel
+
+theorem row042_small : (shortMax row042 && shortMin row042) = true := by decide +kernel
+
+theorem row043_small : (shortMax row043 && shortMin row043) = true := by decide +kernel
+
+theorem row044_small : (shortMax row044 && shortMin row044) = true := by decide +kernel
+
+end Kemeny.Bounds
+end SmallPart2Source
+
+noncomputable section BoundPart3Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row045 : Row := ⟨1000112122222, [3, 1, 1, 2, 3, 3], [[180, 144, 184, 184, 213, 213], [144, 72, 112, 112, 141, 141], [184, 112, 108, 124, 145, 145], [184, 112, 124, 108, 145, 145], [213, 141, 145, 145, 126, 150], [213, 141, 145, 145, 150, 126]], 36, [50, 0, 0, 0, 11, 11], 13686, 14544⟩
+theorem row045_ok : check row045 = true := by decide +kernel
+
+def row046 : Row := ⟨1000112132424353545, [3, 1, 1, 1, 1, 2, 1, 2, 1], [[240, 192, 240, 240, 280, 280, 280, 280, 258], [192, 96, 144, 144, 184, 184, 184, 184, 162], [240, 144, 132, 156, 178, 178, 190, 190, 162], [240, 144, 156, 132, 190, 190, 178, 178, 162], [280, 184, 178, 190, 177, 193, 215, 215, 178], [280, 184, 178, 190, 193, 177, 215, 215, 178], [280, 184, 190, 178, 215, 215, 177, 193, 178], [280, 184, 190, 178, 215, 215, 193, 177, 178], [258, 162, 162, 162, 178, 178, 178, 178, 132]], 48, [8, 0, 0, 0, 1, 1, 1, 1, 0], 3040, 3600⟩
+theorem row046_ok : check row046 = true := by decide +kernel
+
+def row047 : Row := ⟨100011313232323, [3, 1, 1, 2, 1, 2, 2], [[70, 56, 72, 72, 82, 82, 82], [56, 28, 44, 44, 54, 54, 54], [72, 44, 43, 49, 56, 56, 56], [72, 44, 49, 43, 56, 56, 56], [82, 54, 56, 56, 48, 54, 54], [82, 54, 56, 56, 54, 48, 54], [82, 54, 56, 56, 54, 54, 48]], 14, [15, 0, 0, 0, 2, 2, 2], 1542, 1512⟩
+theorem row047_ok : check row047 = true := by decide +kernel
+
+def row048 : Row := ⟨10001111111, [3, 1, 3, 3, 3], [[175, 140, 202, 202, 202], [140, 70, 132, 132, 132], [202, 132, 119, 144, 144], [202, 132, 144, 119, 144], [202, 132, 144, 144, 119]], 35, [199, 0, 27, 27, 27], 51187, 25270⟩
+theorem row048_ok : check row048 = true := by decide +kernel
+
+def row049 : Row := ⟨10001121423243434, [3, 1, 1, 1, 1, 1, 1, 2], [[1700, 1360, 1740, 1740, 1890, 1900, 1968, 1968], [1360, 680, 1060, 1060, 1210, 1220, 1288, 1288], [1740, 1060, 1025, 1175, 1230, 1245, 1333, 1333], [1740, 1060, 1175, 1025, 1270, 1275, 1323, 1323], [1890, 1210, 1230, 1270, 1100, 1270, 1298, 1298], [1900, 1220, 1245, 1275, 1270, 1145, 1353, 1353], [1968, 1288, 1333, 1323, 1298, 1353, 1193, 1329], [1968, 1288, 1333, 1323, 1298, 1353, 1329, 1193]], 340, [707, 0, 0, 0, 0, 0, 134, 134], 1729324, 1555500⟩
+theorem row049_ok : check row049 = true := by decide +kernel
+
+def row050 : Row := ⟨100021213132323, [3, 1, 1, 1, 2, 1, 2], [[1400, 1120, 1520, 1616, 1616, 1535, 1535], [1120, 560, 960, 1056, 1056, 975, 975], [1520, 960, 880, 1056, 1056, 1055, 1055], [1616, 1056, 1056, 976, 1088, 1111, 1111], [1616, 1056, 1056, 1088, 976, 1111, 1111], [1535, 975, 1055, 1111, 1111, 920, 1060], [1535, 975, 1055, 1111, 1111, 1060, 920]], 280, [146, 0, 0, 27, 27, 0, 0], 291664, 213040⟩
+theorem row050_ok : check row050 = true := by decide +kernel
+
+def row051 : Row := ⟨1000212121222, [3, 1, 1, 2, 2, 3], [[540, 432, 616, 616, 616, 621], [432, 216, 400, 400, 400, 405], [616, 400, 360, 408, 408, 445], [616, 400, 408, 360, 408, 445], [616, 400, 408, 408, 360, 445], [621, 405, 445, 445, 445, 378]], 108, [52, 0, 3, 3, 3, 11], 40455, 19872⟩
+theorem row051_ok : check row051 = true := by decide +kernel
+
+def row052 : Row := ⟨100011213232323, [3, 1, 1, 1, 1, 2, 2], [[90, 72, 92, 92, 103, 103, 103], [72, 36, 56, 56, 67, 67, 67], [92, 56, 54, 62, 69, 69, 69], [92, 56, 62, 54, 69, 69, 69], [103, 67, 69, 69, 62, 71, 71], [103, 67, 69, 69, 71, 62, 71], [103, 67, 69, 69, 71, 71, 62]], 18, [105, 0, 0, 0, 13, 13, 13], 13467, 11052⟩
+theorem row052_ok : check row052 = true := by decide +kernel
+
+def row053 : Row := ⟨1000112132425343545, [3, 1, 1, 1, 1, 1, 1, 1, 1], [[360, 288, 368, 368, 404, 404, 404, 404, 414], [288, 144, 224, 224, 260, 260, 260, 260, 270], [368, 224, 216, 248, 264, 264, 272, 272, 278], [368, 224, 248, 216, 272, 272, 264, 264, 278], [404, 260, 264, 272, 243, 273, 275, 281, 278], [404, 260, 264, 272, 273, 243, 281, 275, 278], [404, 260, 272, 264, 275, 281, 243, 273, 278], [404, 260, 272, 264, 281, 275, 273, 243, 278], [414, 270, 278, 278, 278, 278, 278, 278, 252]], 72, [3, 0, 0, 0, 0, 0, 0, 0, 1], 1494, 1200⟩
+theorem row053_ok : check row053 = true := by decide +kernel
+
+def row054 : Row := ⟨10004121314232434, [3, 1, 1, 1, 1, 1, 1, 1], [[95, 76, 108, 108, 104, 108, 104, 104], [76, 38, 70, 70, 66, 70, 66, 66], [108, 70, 65, 73, 72, 73, 72, 74], [108, 70, 73, 65, 72, 73, 74, 72], [104, 66, 72, 72, 62, 74, 72, 72], [108, 70, 73, 73, 74, 65, 72, 72], [104, 66, 72, 74, 72, 72, 62, 72], [104, 66, 74, 72, 72, 72, 72, 62]], 19, [113, 0, 13, 13, 0, 13, 0, 0], 14947, 9424⟩
+theorem row054_ok : check row054 = true := by decide +kernel
+
+def row055 : Row := ⟨10001121324243434, [3, 1, 1, 1, 1, 2, 1, 2], [[325, 260, 330, 330, 368, 368, 368, 368], [260, 130, 200, 200, 238, 238, 238, 238], [330, 200, 190, 220, 238, 238, 248, 248], [330, 200, 220, 190, 248, 248, 238, 238], [368, 238, 238, 248, 223, 249, 261, 261], [368, 238, 238, 248, 249, 223, 261, 261], [368, 238, 248, 238, 261, 261, 223, 249], [368, 238, 248, 238, 261, 261, 249, 223]], 65, [478, 0, 0, 0, 43, 43, 43, 43], 218646, 183300⟩
+theorem row055_ok : check row055 = true := by decide +kernel
+
+def row056 : Row := ⟨100031213132323, [3, 1, 1, 1, 2, 1, 2], [[560, 448, 630, 632, 632, 632, 632], [448, 224, 406, 408, 408, 408, 408], [630, 406, 364, 422, 422, 422, 422], [632, 408, 422, 379, 427, 445, 445], [632, 408, 422, 427, 379, 445, 445], [632, 408, 422, 445, 445, 379, 427], [632, 408, 422, 445, 445, 427, 379]], 112, [104, 0, 0, 9, 9, 9, 9], 80992, 39984⟩
+theorem row056_ok : check row056 = true := by decide +kernel
+
+def row057 : Row := ⟨1000212121212, [3, 1, 1, 2, 2, 2], [[55, 44, 62, 62, 62, 62], [44, 22, 40, 40, 40, 40], [62, 40, 37, 43, 43, 43], [62, 40, 43, 37, 43, 43], [62, 40, 43, 43, 37, 43], [62, 40, 43, 43, 43, 37]], 11, [82, 0, 7, 7, 7, 7], 6246, 3036⟩
+theorem row057_ok : check row057 = true := by decide +kernel
+
+def row058 : Row := ⟨101020213132233, [1, 1, 2, 1, 2, 3, 3], [[10, 16, 16, 16, 16, 20, 20], [16, 16, 18, 22, 22, 21, 26], [16, 18, 16, 22, 22, 21, 26], [16, 22, 22, 16, 18, 26, 21], [16, 22, 22, 18, 16, 26, 21], [20, 21, 21, 26, 26, 20, 30], [20, 26, 26, 21, 21, 30, 20]], 5, [0, 0, 0, 0, 0, 1, 1], 50, 56⟩
+theorem row058_ok : check row058 = true := by decide +kernel
+
+def row059 : Row := ⟨1010102112222, [1, 2, 1, 3, 3, 3], [[48, 54, 48, 63, 74, 74], [54, 48, 48, 63, 74, 74], [48, 48, 30, 60, 56, 56], [63, 63, 60, 60, 86, 86], [74, 74, 56, 86, 55, 64], [74, 74, 56, 86, 64, 55]], 15, [0, 0, 0, 53, 26, 26], 7652, 5910⟩
+theorem row059_ok : check row059 = true := by decide +kernel
+
+def row060 : Row := ⟨10101021223343444, [1, 2, 1, 1, 1, 1, 2, 3], [[57, 62, 59, 59, 56, 74, 74, 86], [62, 57, 59, 59, 56, 74, 74, 86], [59, 59, 48, 54, 48, 66, 66, 78], [59, 59, 54, 48, 48, 66, 66, 78], [56, 56, 48, 48, 30, 48, 48, 60], [74, 74, 66, 66, 48, 48, 54, 63], [74, 74, 66, 66, 48, 54, 48, 63], [86, 86, 78, 78, 60, 63, 63, 60]], 15, [26, 26, 0, 0, 0, 0, 0, 53], 7652, 7710⟩
+theorem row060_ok : check row060 = true := by decide +kernel
+
+def row061 : Row := ⟨1000102111222, [3, 1, 1, 3, 1, 3], [[24, 24, 24, 31, 26, 31], [24, 16, 20, 24, 20, 26], [24, 20, 16, 26, 20, 24], [31, 24, 26, 24, 24, 31], [26, 20, 20, 24, 16, 24], [31, 26, 24, 31, 24, 24]], 6, [1, 0, 0, 1, 0, 1], 86, 72⟩
+theorem row061_ok : check row061 = true := by decide +kernel
+
+def row062 : Row := ⟨102020212131333, [1, 2, 2, 1, 1, 2, 3], [[18, 20, 20, 18, 24, 24, 28], [20, 18, 20, 18, 24, 24, 28], [20, 20, 18, 18, 24, 24, 28], [18, 18, 18, 10, 16, 16, 20], [24, 24, 24, 16, 16, 18, 21], [24, 24, 24, 16, 18, 16, 21], [28, 28, 28, 20, 21, 21, 20]], 5, [4, 4, 4, 0, 0, 0, 13], 596, 450⟩
+theorem row062_ok : check row062 = true := by decide +kernel
+
+def row063 : Row := ⟨1000101121222, [3, 1, 2, 1, 2, 3], [[32, 33, 33, 37, 37, 44], [33, 24, 28, 30, 30, 37], [33, 28, 24, 30, 30, 37], [37, 30, 30, 24, 28, 33], [37, 30, 30, 28, 24, 33], [44, 37, 37, 33, 33, 32]], 8, [1, 0, 0, 0, 0, 1], 76, 72⟩
+theorem row063_ok : check row063 = true := by decide +kernel
+
+def row064 : Row := ⟨10000011111, [3, 3, 1, 3, 3], [[55, 64, 56, 82, 82], [64, 55, 56, 82, 82], [56, 56, 30, 56, 56], [82, 82, 56, 55, 64], [82, 82, 56, 64, 55]], 15, [1, 1, 0, 1, 1], 283, 118⟩
+theorem row064_ok : check row064 = true := by decide +kernel
+
+def row065 : Row := ⟨101010212233333, [1, 2, 1, 1, 1, 3, 3], [[57, 62, 59, 59, 56, 82, 82], [62, 57, 59, 59, 56, 82, 82], [59, 59, 48, 54, 48, 74, 74], [59, 59, 54, 48, 48, 74, 74], [56, 56, 48, 48, 30, 56, 56], [82, 82, 74, 74, 56, 55, 64], [82, 82, 74, 74, 56, 64, 55]], 15, [1, 1, 0, 0, 0, 1, 1], 283, 186⟩
+theorem row065_ok : check row065 = true := by decide +kernel
+
+def row066 : Row := ⟨1010102122334354545, [1, 2, 1, 1, 1, 1, 1, 1, 2], [[57, 62, 59, 59, 56, 74, 74, 82, 82], [62, 57, 59, 59, 56, 74, 74, 82, 82], [59, 59, 48, 54, 48, 66, 66, 74, 74], [59, 59, 54, 48, 48, 66, 66, 74, 74], [56, 56, 48, 48, 30, 48, 48, 56, 56], [74, 74, 66, 66, 48, 48, 54, 59, 59], [74, 74, 66, 66, 48, 54, 48, 59, 59], [82, 82, 74, 74, 56, 59, 59, 57, 62], [82, 82, 74, 74, 56, 59, 59, 62, 57]], 15, [1, 1, 0, 0, 0, 0, 0, 1, 1], 283, 254⟩
+theorem row066_ok : check row066 = true := by decide +kernel
+
+end Kemeny.Bounds
+end BoundPart3Source
+
+noncomputable section InvPart3Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row045_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2], 144, 57, [[288, 0, 132, 24, 72, 36, 72, 36, 42, 42, 42, 42], [0, 288, 132, 24, 72, 36, 72, 36, 42, 42, 42, 42], [24, 24, 156, 48, 96, 60, 96, 60, 66, 66, 66, 66], [132, 132, 120, 156, 60, 24, 60, 24, 30, 30, 30, 30], [36, 36, 24, 60, 188, 56, 28, 88, 78, 78, 78, 78], [72, 72, 60, 96, 32, 188, 112, 28, 42, 42, 42, 42], [36, 36, 24, 60, 28, 88, 188, 56, 78, 78, 78, 78], [72, 72, 60, 96, 112, 28, 32, 188, 42, 42, 42, 42], [42, 42, 30, 66, 42, 78, 42, 78, 222, 42, 72, 72], [42, 42, 30, 66, 42, 78, 42, 78, 42, 222, 72, 72], [42, 42, 30, 66, 42, 78, 42, 78, 72, 72, 222, 42], [42, 42, 30, 66, 42, 78, 42, 78, 72, 72, 42, 222]]⟩
+theorem row045_inv : checkMatrix row045 row045_w = true := by decide +kernel
+
+def row046_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], 144, 48, [[288, 0, 136, 16, 72, 24, 72, 24, 44, 32, 44, 32, 44, 32, 44, 32, 36, 36], [0, 288, 136, 16, 72, 24, 72, 24, 44, 32, 44, 32, 44, 32, 44, 32, 36, 36], [16, 16, 152, 32, 88, 40, 88, 40, 60, 48, 60, 48, 60, 48, 60, 48, 52, 52], [136, 136, 128, 152, 64, 16, 64, 16, 36, 24, 36, 24, 36, 24, 36, 24, 28, 28], [24, 24, 16, 40, 168, 48, 24, 48, 104, 56, 104, 56, 32, 56, 32, 56, 96, 24], [72, 72, 64, 88, 36, 168, 108, 24, 26, 32, 26, 32, 62, 32, 62, 32, 18, 54], [24, 24, 16, 40, 24, 48, 168, 48, 32, 56, 32, 56, 104, 56, 104, 56, 24, 96], [72, 72, 64, 88, 108, 24, 36, 168, 62, 32, 62, 32, 26, 32, 26, 32, 54, 18], [32, 32, 24, 48, 32, 56, 32, 56, 208, 16, 16, 112, 40, 64, 40, 64, 104, 32], [44, 44, 36, 60, 26, 104, 62, 32, 13, 208, 109, 16, 43, 40, 43, 40, 53, 35], [32, 32, 24, 48, 32, 56, 32, 56, 16, 112, 208, 16, 40, 64, 40, 64, 104, 32], [44, 44, 36, 60, 26, 104, 62, 32, 109, 16, 13, 208, 43, 40, 43, 40, 53, 35], [32, 32, 24, 48, 32, 56, 32, 56, 40, 64, 40, 64, 208, 16, 16, 112, 32, 104], [44, 44, 36, 60, 62, 32, 26, 104, 43, 40, 43, 40, 13, 208, 109, 16, 35, 53], [32, 32, 24, 48, 32, 56, 32, 56, 40, 64, 40, 64, 16, 112, 208, 16, 32, 104], [44, 44, 36, 60, 62, 32, 26, 104, 43, 40, 43, 40, 109, 16, 13, 208, 35, 53], [36, 36, 28, 52, 54, 24, 18, 96, 35, 32, 35, 32, 53, 104, 53, 104, 171, 45], [36, 36, 28, 52, 18, 96, 54, 24, 53, 104, 53, 104, 35, 32, 35, 32, 45, 171]]⟩
+theorem row046_inv : checkMatrix row046 row046_w = true := by decide +kernel
+
+def row047_w : Witness := ⟨[0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3], 14, 5, [[28, 0, 13, 2, 7, 3, 7, 3, 3, 4, 3, 4, 3, 4], [0, 28, 13, 2, 7, 3, 7, 3, 3, 4, 3, 4, 3, 4], [2, 2, 15, 4, 9, 5, 9, 5, 5, 6, 5, 6, 5, 6], [13, 13, 12, 15, 6, 2, 6, 2, 2, 3, 2, 3, 2, 3], [3, 3, 2, 5, 18, 4, 2, 8, 6, 7, 6, 7, 6, 7], [7, 7, 6, 9, 3, 18, 11, 2, 3, 4, 3, 4, 3, 4], [3, 3, 2, 5, 2, 8, 18, 4, 6, 7, 6, 7, 6, 7], [7, 7, 6, 9, 11, 2, 3, 18, 3, 4, 3, 4, 3, 4], [4, 4, 3, 6, 4, 7, 4, 7, 20, 3, 4, 7, 4, 7], [3, 3, 2, 5, 3, 6, 3, 6, 3, 20, 11, 4, 11, 4], [4, 4, 3, 6, 4, 7, 4, 7, 4, 7, 20, 3, 4, 7], [3, 3, 2, 5, 3, 6, 3, 6, 11, 4, 3, 20, 11, 4], [4, 4, 3, 6, 4, 7, 4, 7, 4, 7, 4, 7, 20, 3], [3, 3, 2, 5, 3, 6, 3, 6, 11, 4, 11, 4, 3, 20]]⟩
+theorem row047_inv : checkMatrix row047 row047_w = true := by decide +kernel
+
+def row048_w : Witness := ⟨[0, 0, 0, 1, 1, 1, 1, 1, 1, 1], 700, 273, [[1400, 0, 630, 140, 210, 210, 210, 210, 210, 210], [0, 1400, 630, 140, 210, 210, 210, 210, 210, 210], [140, 140, 770, 280, 350, 350, 350, 350, 350, 350], [630, 630, 560, 770, 140, 140, 140, 140, 140, 140], [210, 210, 140, 350, 1040, 200, 320, 320, 320, 320], [210, 210, 140, 350, 200, 1040, 320, 320, 320, 320], [210, 210, 140, 350, 320, 320, 1040, 200, 320, 320], [210, 210, 140, 350, 320, 320, 200, 1040, 320, 320], [210, 210, 140, 350, 320, 320, 320, 320, 1040, 200], [210, 210, 140, 350, 320, 320, 320, 320, 200, 1040]]⟩
+theorem row048_inv : checkMatrix row048 row048_w = true := by decide +kernel
+
+def row049_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], 87040, 30365, [[174080, 0, 81600, 10880, 43920, 15520, 43120, 17120, 27920, 19120, 26080, 22800, 20800, 24560, 20800, 24560], [0, 174080, 81600, 10880, 43920, 15520, 43120, 17120, 27920, 19120, 26080, 22800, 20800, 24560, 20800, 24560], [10880, 10880, 92480, 21760, 54800, 26400, 54000, 28000, 38800, 30000, 36960, 33680, 31680, 35440, 31680, 35440], [81600, 81600, 76160, 92480, 38480, 10080, 37680, 11680, 22480, 13680, 20640, 17360, 15360, 19120, 15360, 19120], [15520, 15520, 10080, 26400, 108080, 20800, 10000, 42880, 61360, 26960, 62080, 25520, 41440, 32400, 41440, 32400], [43920, 43920, 38480, 54800, 20000, 108080, 67840, 12400, 19360, 23360, 16240, 29600, 18640, 28800, 18640, 28800], [17120, 17120, 11680, 28000, 12400, 42880, 108880, 24000, 27120, 43920, 22720, 52720, 32800, 49360, 32800, 49360], [43120, 43120, 37680, 54000, 67840, 10000, 18400, 108880, 36480, 14880, 35920, 16000, 22960, 20320, 22960, 20320], [19120, 19120, 13680, 30000, 23360, 26960, 14880, 43920, 114880, 21600, 17040, 43200, 65520, 27040, 65520, 27040], [27920, 27920, 22480, 38800, 19360, 61360, 36480, 27120, 13600, 114880, 61680, 18720, 18000, 33280, 18000, 33280], [22800, 22800, 17360, 33680, 29600, 25520, 16000, 52720, 18720, 43200, 118000, 18720, 28240, 48640, 28240, 48640], [26080, 26080, 20640, 36960, 16240, 62080, 35920, 22720, 61680, 17040, 11200, 118000, 36640, 22480, 36640, 22480], [24560, 24560, 19120, 35440, 28800, 32400, 20320, 49360, 33280, 27040, 22480, 48640, 123184, 15072, 18736, 49888], [20800, 20800, 15360, 31680, 18640, 41440, 22960, 32800, 18000, 65520, 36640, 28240, 12928, 123184, 65152, 18736], [24560, 24560, 19120, 35440, 28800, 32400, 20320, 49360, 33280, 27040, 22480, 48640, 18736, 49888, 123184, 15072], [20800, 20800, 15360, 31680, 18640, 41440, 22960, 32800, 18000, 65520, 36640, 28240, 65152, 18736, 12928, 123184]]⟩
+theorem row049_inv : checkMatrix row049 row049_w = true := by decide +kernel
+
+def row050_w : Witness := ⟨[0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], 27440, 9600, [[54880, 0, 25480, 3920, 5320, 10640, 7000, 7280, 7000, 7280, 10360, 6160, 10360, 6160], [0, 54880, 25480, 3920, 5320, 10640, 7000, 7280, 7000, 7280, 10360, 6160, 10360, 6160], [3920, 3920, 29400, 7840, 9240, 14560, 10920, 11200, 10920, 11200, 14280, 10080, 14280, 10080], [25480, 25480, 23520, 29400, 3360, 8680, 5040, 5320, 5040, 5320, 8400, 4200, 8400, 4200], [10640, 10640, 8680, 14560, 35560, 5600, 5880, 10080, 5880, 10080, 15120, 7000, 15120, 7000], [5320, 5320, 3360, 9240, 6720, 35560, 20160, 8680, 20160, 8680, 5880, 13440, 5880, 13440], [7280, 7280, 5320, 11200, 8680, 10080, 38584, 5152, 5656, 16128, 7840, 15400, 7840, 15400], [7000, 7000, 5040, 10920, 20160, 5880, 3808, 38584, 20272, 5656, 9520, 9240, 9520, 9240], [7280, 7280, 5320, 11200, 8680, 10080, 5656, 16128, 38584, 5152, 7840, 15400, 7840, 15400], [7000, 7000, 5040, 10920, 20160, 5880, 20272, 5656, 3808, 38584, 9520, 9240, 9520, 9240], [6160, 6160, 4200, 10080, 13440, 7000, 9240, 15400, 9240, 15400, 36855, 6195, 5985, 16485], [10360, 10360, 8400, 14280, 5880, 15120, 9520, 7840, 9520, 7840, 4795, 36855, 15085, 5985], [6160, 6160, 4200, 10080, 13440, 7000, 9240, 15400, 9240, 15400, 5985, 16485, 36855, 6195], [10360, 10360, 8400, 14280, 5880, 15120, 9520, 7840, 9520, 7840, 15085, 5985, 4795, 36855]]⟩
+theorem row050_inv : checkMatrix row050 row050_w = true := by decide +kernel
+
+def row051_w : Witness := ⟨[0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2], 432, 153, [[864, 0, 396, 72, 96, 132, 96, 132, 96, 132, 126, 126], [0, 864, 396, 72, 96, 132, 96, 132, 96, 132, 126, 126], [72, 72, 468, 144, 168, 204, 168, 204, 168, 204, 198, 198], [396, 396, 360, 468, 60, 96, 60, 96, 60, 96, 90, 90], [132, 132, 96, 204, 596, 104, 116, 200, 116, 200, 186, 186], [96, 96, 60, 168, 80, 596, 320, 116, 320, 116, 150, 150], [132, 132, 96, 204, 116, 200, 596, 104, 116, 200, 186, 186], [96, 96, 60, 168, 320, 116, 80, 596, 320, 116, 150, 150], [132, 132, 96, 204, 116, 200, 116, 200, 596, 104, 186, 186], [96, 96, 60, 168, 320, 116, 320, 116, 80, 596, 150, 150], [126, 126, 90, 198, 150, 186, 150, 186, 150, 186, 630, 90], [126, 126, 90, 198, 150, 186, 150, 186, 150, 186, 90, 630]]⟩
+theorem row051_inv : checkMatrix row051 row051_w = true := by decide +kernel
+
+def row052_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3], 3528, 1314, [[7056, 0, 3276, 504, 1764, 756, 1764, 756, 1008, 1008, 1008, 1008, 1008, 1008], [0, 7056, 3276, 504, 1764, 756, 1764, 756, 1008, 1008, 1008, 1008, 1008, 1008], [504, 504, 3780, 1008, 2268, 1260, 2268, 1260, 1512, 1512, 1512, 1512, 1512, 1512], [3276, 3276, 3024, 3780, 1512, 504, 1512, 504, 756, 756, 756, 756, 756, 756], [756, 756, 504, 1260, 4480, 1120, 560, 1904, 2156, 1372, 2156, 1372, 2156, 1372], [1764, 1764, 1512, 2268, 784, 4480, 2744, 560, 812, 1204, 812, 1204, 812, 1204], [756, 756, 504, 1260, 560, 1904, 4480, 1120, 1372, 2156, 1372, 2156, 1372, 2156], [1764, 1764, 1512, 2268, 2744, 560, 784, 4480, 1204, 812, 1204, 812, 1204, 812], [1008, 1008, 756, 1512, 1204, 1372, 812, 2156, 5054, 742, 1085, 2065, 1085, 2065], [1008, 1008, 756, 1512, 812, 2156, 1204, 1372, 742, 5054, 2065, 1085, 2065, 1085], [1008, 1008, 756, 1512, 1204, 1372, 812, 2156, 1085, 2065, 5054, 742, 1085, 2065], [1008, 1008, 756, 1512, 812, 2156, 1204, 1372, 2065, 1085, 742, 5054, 2065, 1085], [1008, 1008, 756, 1512, 1204, 1372, 812, 2156, 1085, 2065, 1085, 2065, 5054, 742], [1008, 1008, 756, 1512, 812, 2156, 1204, 1372, 2065, 1085, 2065, 1085, 742, 5054]]⟩
+theorem row052_inv : checkMatrix row052 row052_w = true := by decide +kernel
+
+def row053_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], 72, 24, [[144, 0, 68, 8, 36, 12, 36, 12, 22, 16, 22, 16, 22, 16, 22, 16, 18, 18], [0, 144, 68, 8, 36, 12, 36, 12, 22, 16, 22, 16, 22, 16, 22, 16, 18, 18], [8, 8, 76, 16, 44, 20, 44, 20, 30, 24, 30, 24, 30, 24, 30, 24, 26, 26], [68, 68, 64, 76, 32, 8, 32, 8, 18, 12, 18, 12, 18, 12, 18, 12, 14, 14], [12, 12, 8, 20, 88, 16, 8, 32, 50, 20, 50, 20, 18, 36, 18, 36, 30, 30], [36, 36, 32, 44, 16, 88, 56, 8, 14, 20, 14, 20, 30, 12, 30, 12, 18, 18], [12, 12, 8, 20, 8, 32, 88, 16, 18, 36, 18, 36, 50, 20, 50, 20, 30, 30], [36, 36, 32, 44, 56, 8, 16, 88, 30, 12, 30, 12, 14, 20, 14, 20, 18, 18], [16, 16, 12, 24, 20, 20, 12, 36, 96, 12, 12, 36, 16, 52, 28, 28, 52, 16], [22, 22, 18, 30, 14, 50, 30, 18, 9, 96, 51, 12, 25, 16, 19, 28, 13, 31], [16, 16, 12, 24, 20, 20, 12, 36, 12, 36, 96, 12, 28, 28, 16, 52, 16, 52], [22, 22, 18, 30, 14, 50, 30, 18, 51, 12, 9, 96, 19, 28, 25, 16, 31, 13], [16, 16, 12, 24, 12, 36, 20, 20, 16, 52, 28, 28, 96, 12, 12, 36, 52, 16], [22, 22, 18, 30, 30, 18, 14, 50, 25, 16, 19, 28, 9, 96, 51, 12, 13, 31], [16, 16, 12, 24, 12, 36, 20, 20, 28, 28, 16, 52, 12, 36, 96, 12, 16, 52], [22, 22, 18, 30, 30, 18, 14, 50, 19, 28, 25, 16, 51, 12, 9, 96, 31, 13], [18, 18, 14, 26, 18, 30, 18, 30, 31, 16, 13, 52, 31, 16, 13, 52, 99, 9], [18, 18, 14, 26, 18, 30, 18, 30, 13, 52, 31, 16, 13, 52, 31, 16, 9, 99]]⟩
+theorem row053_inv : checkMatrix row053 row053_w = true := by decide +kernel
+
+def row054_w : Witness := ⟨[0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], 1216, 399, [[2432, 0, 1140, 152, 304, 304, 304, 304, 228, 456, 304, 304, 228, 456, 228, 456], [0, 2432, 1140, 152, 304, 304, 304, 304, 228, 456, 304, 304, 228, 456, 228, 456], [152, 152, 1292, 304, 456, 456, 456, 456, 380, 608, 456, 456, 380, 608, 380, 608], [1140, 1140, 1064, 1292, 228, 228, 228, 228, 152, 380, 228, 228, 152, 380, 152, 380], [304, 304, 228, 456, 1632, 160, 224, 544, 276, 440, 864, 224, 852, 248, 468, 376], [304, 304, 228, 456, 160, 1632, 864, 224, 852, 248, 224, 544, 276, 440, 468, 376], [304, 304, 228, 456, 224, 544, 1632, 160, 276, 440, 224, 864, 468, 376, 852, 248], [304, 304, 228, 456, 864, 224, 160, 1632, 852, 248, 544, 224, 468, 376, 276, 440], [456, 456, 380, 608, 248, 440, 248, 440, 1580, 208, 376, 376, 236, 656, 236, 656], [228, 228, 152, 380, 852, 276, 852, 276, 200, 1580, 468, 468, 584, 236, 584, 236], [304, 304, 228, 456, 544, 224, 224, 864, 468, 376, 1632, 160, 276, 440, 852, 248], [304, 304, 228, 456, 224, 864, 544, 224, 468, 376, 160, 1632, 852, 248, 276, 440], [456, 456, 380, 608, 440, 248, 376, 376, 236, 656, 248, 440, 1580, 208, 236, 656], [228, 228, 152, 380, 276, 852, 468, 468, 584, 236, 852, 276, 200, 1580, 584, 236], [456, 456, 380, 608, 376, 376, 440, 248, 236, 656, 440, 248, 236, 656, 1580, 208], [228, 228, 152, 380, 468, 468, 276, 852, 584, 236, 276, 852, 584, 236, 200, 1580]]⟩
+theorem row054_inv : checkMatrix row054 row054_w = true := by decide +kernel
+
+def row055_w : Witness := ⟨[0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], 16640, 5915, [[33280, 0, 15600, 2080, 8320, 3120, 8320, 3120, 5200, 4160, 5200, 4160, 5200, 4160, 5200, 4160], [0, 33280, 15600, 2080, 8320, 3120, 8320, 3120, 5200, 4160, 5200, 4160, 5200, 4160, 5200, 4160], [2080, 2080, 17680, 4160, 10400, 5200, 10400, 5200, 7280, 6240, 7280, 6240, 7280, 6240, 7280, 6240], [15600, 15600, 14560, 17680, 7280, 2080, 7280, 2080, 4160, 3120, 4160, 3120, 4160, 3120, 4160, 3120], [3120, 3120, 2080, 5200, 20400, 4960, 2480, 7520, 12160, 6000, 12160, 6000, 4480, 8560, 4480, 8560], [8320, 8320, 7280, 10400, 3840, 20400, 12800, 2480, 3280, 4800, 3280, 4800, 7120, 3520, 7120, 3520], [3120, 3120, 2080, 5200, 2480, 7520, 20400, 4960, 4480, 8560, 4480, 8560, 12160, 6000, 12160, 6000], [8320, 8320, 7280, 10400, 12800, 2480, 3840, 20400, 7120, 3520, 7120, 3520, 3280, 4800, 3280, 4800], [4160, 4160, 3120, 6240, 4800, 6000, 3520, 8560, 23184, 3712, 3216, 10368, 5520, 9600, 5520, 9600], [5200, 5200, 4160, 7280, 3280, 12160, 7120, 4480, 2208, 23184, 12192, 3216, 5280, 5520, 5280, 5520], [4160, 4160, 3120, 6240, 4800, 6000, 3520, 8560, 3216, 10368, 23184, 3712, 5520, 9600, 5520, 9600], [5200, 5200, 4160, 7280, 3280, 12160, 7120, 4480, 12192, 3216, 2208, 23184, 5280, 5520, 5280, 5520], [4160, 4160, 3120, 6240, 3520, 8560, 4800, 6000, 5520, 9600, 5520, 9600, 23184, 3712, 3216, 10368], [5200, 5200, 4160, 7280, 7120, 4480, 3280, 12160, 5280, 5520, 5280, 5520, 2208, 23184, 12192, 3216], [4160, 4160, 3120, 6240, 3520, 8560, 4800, 6000, 5520, 9600, 5520, 9600, 3216, 10368, 23184, 3712], [5200, 5200, 4160, 7280, 7120, 4480, 3280, 12160, 5280, 5520, 5280, 5520, 12192, 3216, 2208, 23184]]⟩
+theorem row055_inv : checkMatrix row055 row055_w = true := by decide +kernel
+
+def row056_w : Witness := ⟨[0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3], 784, 264, [[1568, 0, 728, 112, 196, 196, 168, 252, 168, 252, 168, 252, 168, 252], [0, 1568, 728, 112, 196, 196, 168, 252, 168, 252, 168, 252, 168, 252], [112, 112, 840, 224, 308, 308, 280, 364, 280, 364, 280, 364, 280, 364], [728, 728, 672, 840, 140, 140, 112, 196, 112, 196, 112, 196, 112, 196], [196, 196, 140, 308, 1029, 147, 168, 301, 168, 301, 560, 203, 560, 203], [196, 196, 140, 308, 147, 1029, 560, 203, 560, 203, 168, 301, 168, 301], [252, 252, 196, 364, 203, 301, 1064, 147, 168, 371, 224, 357, 224, 357], [168, 168, 112, 280, 560, 168, 112, 1064, 560, 168, 336, 224, 336, 224], [252, 252, 196, 364, 203, 301, 168, 371, 1064, 147, 224, 357, 224, 357], [168, 168, 112, 280, 560, 168, 560, 168, 112, 1064, 336, 224, 336, 224], [252, 252, 196, 364, 301, 203, 224, 357, 224, 357, 1064, 147, 168, 371], [168, 168, 112, 280, 168, 560, 336, 224, 336, 224, 112, 1064, 560, 168], [252, 252, 196, 364, 301, 203, 224, 357, 224, 357, 168, 371, 1064, 147], [168, 168, 112, 280, 168, 560, 336, 224, 336, 224, 560, 168, 112, 1064]]⟩
+theorem row056_inv : checkMatrix row056 row056_w = true := by decide +kernel
+
+def row057_w : Witness := ⟨[0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2], 1584, 583, [[3168, 0, 1452, 264, 396, 528, 396, 528, 396, 528, 396, 528], [0, 3168, 1452, 264, 396, 528, 396, 528, 396, 528, 396, 528], [264, 264, 1716, 528, 660, 792, 660, 792, 660, 792, 660, 792], [1452, 1452, 1320, 1716, 264, 396, 264, 396, 264, 396, 264, 396], [528, 528, 396, 792, 2220, 336, 492, 768, 492, 768, 492, 768], [396, 396, 264, 660, 360, 2220, 936, 492, 936, 492, 936, 492], [528, 528, 396, 792, 492, 768, 2220, 336, 492, 768, 492, 768], [396, 396, 264, 660, 936, 492, 360, 2220, 936, 492, 936, 492], [528, 528, 396, 792, 492, 768, 492, 768, 2220, 336, 492, 768], [396, 396, 264, 660, 936, 492, 936, 492, 360, 2220, 936, 492], [528, 528, 396, 792, 492, 768, 492, 768, 492, 768, 2220, 336], [396, 396, 264, 660, 936, 492, 936, 492, 936, 492, 360, 2220]]⟩
+theorem row057_inv : checkMatrix row057 row057_w = true := by decide +kernel
+
+def row058_w : Witness := ⟨[0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3], 980, 285, [[910, 420, 140, 0, 140, 0, 630, 490, 630, 490, 35, 35, 525, 525], [420, 910, 630, 490, 630, 490, 140, 0, 140, 0, 525, 525, 35, 35], [490, 0, 1288, 364, 112, 756, 210, 70, 210, 70, 595, 595, 105, 105], [630, 140, 56, 1288, 644, 112, 350, 210, 350, 210, 245, 245, 245, 245], [490, 0, 112, 756, 1288, 364, 210, 70, 210, 70, 595, 595, 105, 105], [630, 140, 644, 112, 56, 1288, 350, 210, 350, 210, 245, 245, 245, 245], [0, 490, 210, 70, 210, 70, 1288, 364, 112, 756, 105, 105, 595, 595], [140, 630, 350, 210, 350, 210, 56, 1288, 644, 112, 245, 245, 245, 245], [0, 490, 210, 70, 210, 70, 112, 756, 1288, 364, 105, 105, 595, 595], [140, 630, 350, 210, 350, 210, 644, 112, 56, 1288, 245, 245, 245, 245], [525, 35, 245, 595, 245, 595, 245, 105, 245, 105, 1610, 140, 140, 140], [525, 35, 245, 595, 245, 595, 245, 105, 245, 105, 140, 1610, 140, 140], [35, 525, 245, 105, 245, 105, 245, 595, 245, 595, 140, 140, 1610, 140], [35, 525, 245, 105, 245, 105, 245, 595, 245, 595, 140, 140, 140, 1610]]⟩
+theorem row058_inv : checkMatrix row058 row058_w = true := by decide +kernel
+
+def row059_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2], 360, 95, [[456, 108, 24, 252, 150, 0, 195, 195, 30, 30, 30, 30], [12, 456, 228, 24, 210, 60, 75, 75, 90, 90, 90, 90], [24, 252, 456, 108, 150, 0, 195, 195, 30, 30, 30, 30], [228, 24, 12, 456, 210, 60, 75, 75, 90, 90, 90, 90], [60, 0, 60, 0, 330, 180, 15, 15, 210, 210, 210, 210], [210, 150, 210, 150, 120, 330, 165, 165, 0, 0, 0, 0], [75, 195, 75, 195, 165, 15, 570, 30, 45, 45, 45, 45], [75, 195, 75, 195, 165, 15, 30, 570, 45, 45, 45, 45], [90, 30, 90, 30, 0, 210, 45, 45, 552, 72, 168, 168], [90, 30, 90, 30, 0, 210, 45, 45, 72, 552, 168, 168], [90, 30, 90, 30, 0, 210, 45, 45, 168, 168, 552, 72], [90, 30, 90, 30, 0, 210, 45, 45, 168, 168, 72, 552]]⟩
+theorem row059_inv : checkMatrix row059 row059_w = true := by decide +kernel
+
+def row060_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4], 960, 285, [[1432, 88, 152, 728, 348, 336, 732, 144, 480, 60, 240, 120, 240, 120, 150, 150], [88, 1432, 728, 152, 732, 144, 348, 336, 480, 60, 240, 120, 240, 120, 150, 150], [152, 728, 1432, 88, 348, 336, 732, 144, 480, 60, 240, 120, 240, 120, 150, 150], [728, 152, 88, 1432, 732, 144, 348, 336, 480, 60, 240, 120, 240, 120, 150, 150], [144, 336, 144, 336, 1236, 72, 84, 648, 600, 180, 360, 240, 360, 240, 270, 270], [732, 348, 732, 348, 288, 1236, 672, 84, 420, 0, 180, 60, 180, 60, 90, 90], [336, 144, 336, 144, 84, 648, 1236, 72, 600, 180, 360, 240, 360, 240, 270, 270], [348, 732, 348, 732, 672, 84, 288, 1236, 420, 0, 180, 60, 180, 60, 90, 90], [60, 60, 60, 60, 0, 180, 0, 180, 900, 480, 660, 540, 660, 540, 570, 570], [480, 480, 480, 480, 420, 600, 420, 600, 360, 900, 120, 0, 120, 0, 30, 30], [120, 120, 120, 120, 60, 240, 60, 240, 0, 540, 1296, 408, 144, 792, 630, 630], [240, 240, 240, 240, 180, 360, 180, 360, 120, 660, 72, 1296, 648, 144, 270, 270], [120, 120, 120, 120, 60, 240, 60, 240, 0, 540, 144, 792, 1296, 408, 630, 630], [240, 240, 240, 240, 180, 360, 180, 360, 120, 660, 648, 144, 72, 1296, 270, 270], [150, 150, 150, 150, 90, 270, 90, 270, 30, 570, 270, 630, 270, 630, 1620, 180], [150, 150, 150, 150, 90, 270, 90, 270, 30, 570, 270, 630, 270, 630, 180, 1620]]⟩
+theorem row060_inv : checkMatrix row060 row060_w = true := by decide +kernel
+
+def row061_w : Witness := ⟨[0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2], 144, 35, [[216, 0, 66, 18, 66, 18, 30, 30, 30, 30, 30, 30], [0, 216, 66, 18, 66, 18, 30, 30, 30, 30, 30, 30], [18, 18, 156, 36, 12, 36, 66, 66, 84, 12, 30, 30], [66, 66, 36, 156, 84, 12, 18, 18, 12, 36, 30, 30], [18, 18, 12, 36, 156, 36, 30, 30, 12, 84, 66, 66], [66, 66, 84, 12, 36, 156, 30, 30, 36, 12, 18, 18], [30, 30, 18, 66, 30, 30, 216, 0, 66, 18, 30, 30], [30, 30, 18, 66, 30, 30, 0, 216, 66, 18, 30, 30], [30, 30, 36, 12, 12, 84, 18, 18, 156, 36, 66, 66], [30, 30, 12, 84, 36, 12, 66, 66, 36, 156, 18, 18], [30, 30, 30, 30, 18, 66, 30, 30, 18, 66, 216, 0], [30, 30, 30, 30, 18, 66, 30, 30, 18, 66, 0, 216]]⟩
+theorem row061_inv : checkMatrix row061 row061_w = true := by decide +kernel
+
+def row062_w : Witness := ⟨[0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3], 980, 275, [[1414, 112, 238, 504, 238, 504, 70, 560, 280, 140, 280, 140, 175, 175], [168, 1414, 756, 238, 756, 238, 0, 490, 210, 70, 210, 70, 105, 105], [238, 504, 1414, 112, 238, 504, 70, 560, 280, 140, 280, 140, 175, 175], [756, 238, 168, 1414, 756, 238, 0, 490, 210, 70, 210, 70, 105, 105], [238, 504, 238, 504, 1414, 112, 70, 560, 280, 140, 280, 140, 175, 175], [756, 238, 756, 238, 168, 1414, 0, 490, 210, 70, 210, 70, 105, 105], [490, 560, 490, 560, 490, 560, 910, 420, 140, 0, 140, 0, 35, 35], [0, 70, 0, 70, 0, 70, 420, 910, 630, 490, 630, 490, 525, 525], [70, 140, 70, 140, 70, 140, 490, 0, 1288, 364, 112, 756, 595, 595], [210, 280, 210, 280, 210, 280, 630, 140, 56, 1288, 644, 112, 245, 245], [70, 140, 70, 140, 70, 140, 490, 0, 112, 756, 1288, 364, 595, 595], [210, 280, 210, 280, 210, 280, 630, 140, 644, 112, 56, 1288, 245, 245], [105, 175, 105, 175, 105, 175, 525, 35, 245, 595, 245, 595, 1610, 140], [105, 175, 105, 175, 105, 175, 525, 35, 245, 595, 245, 595, 140, 1610]]⟩
+theorem row062_inv : checkMatrix row062 row062_w = true := by decide +kernel
+
+def row063_w : Witness := ⟨[0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2], 144, 31, [[216, 0, 66, 18, 66, 18, 36, 12, 36, 12, 18, 18], [0, 216, 66, 18, 66, 18, 36, 12, 36, 12, 18, 18], [18, 18, 165, 9, 3, 63, 54, 30, 54, 30, 36, 36], [66, 66, 33, 165, 87, 3, 30, 6, 30, 6, 12, 12], [18, 18, 3, 63, 165, 9, 54, 30, 54, 30, 36, 36], [66, 66, 87, 3, 33, 165, 30, 6, 30, 6, 12, 12], [12, 12, 6, 30, 6, 30, 165, 33, 3, 87, 66, 66], [36, 36, 30, 54, 30, 54, 9, 165, 63, 3, 18, 18], [12, 12, 6, 30, 6, 30, 3, 87, 165, 33, 66, 66], [36, 36, 30, 54, 30, 54, 63, 3, 9, 165, 18, 18], [18, 18, 12, 36, 12, 36, 18, 66, 18, 66, 216, 0], [18, 18, 12, 36, 12, 36, 18, 66, 18, 66, 0, 216]]⟩
+theorem row063_inv : checkMatrix row063 row063_w = true := by decide +kernel
+
+def row064_w : Witness := ⟨[0, 0, 0, 0, 0, 1, 1, 1, 1, 1], 300, 69, [[440, 40, 120, 120, 150, 0, 30, 30, 30, 30], [40, 440, 120, 120, 150, 0, 30, 30, 30, 30], [120, 120, 440, 40, 150, 0, 30, 30, 30, 30], [120, 120, 40, 440, 150, 0, 30, 30, 30, 30], [0, 0, 0, 0, 270, 120, 150, 150, 150, 150], [150, 150, 150, 150, 120, 270, 0, 0, 0, 0], [30, 30, 30, 30, 0, 150, 440, 40, 120, 120], [30, 30, 30, 30, 0, 150, 40, 440, 120, 120], [30, 30, 30, 30, 0, 150, 120, 120, 440, 40], [30, 30, 30, 30, 0, 150, 120, 120, 40, 440]]⟩
+theorem row064_inv : checkMatrix row064 row064_w = true := by decide +kernel
+
+def row065_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3], 2940, 795, [[4228, 112, 308, 2072, 882, 924, 2058, 336, 1260, 210, 420, 420, 420, 420], [112, 4228, 2072, 308, 2058, 336, 882, 924, 1260, 210, 420, 420, 420, 420], [308, 2072, 4228, 112, 882, 924, 2058, 336, 1260, 210, 420, 420, 420, 420], [2072, 308, 112, 4228, 2058, 336, 882, 924, 1260, 210, 420, 420, 420, 420], [336, 924, 336, 924, 3654, 168, 126, 1932, 1680, 630, 840, 840, 840, 840], [2058, 882, 2058, 882, 672, 3654, 1848, 126, 1050, 0, 210, 210, 210, 210], [924, 336, 924, 336, 126, 1932, 3654, 168, 1680, 630, 840, 840, 840, 840], [882, 2058, 882, 2058, 1848, 126, 672, 3654, 1050, 0, 210, 210, 210, 210], [210, 210, 210, 210, 0, 630, 0, 630, 2730, 1680, 1890, 1890, 1890, 1890], [1260, 1260, 1260, 1260, 1050, 1680, 1050, 1680, 840, 2730, 0, 0, 0, 0], [420, 420, 420, 420, 210, 840, 210, 840, 0, 1890, 4648, 728, 1512, 1512], [420, 420, 420, 420, 210, 840, 210, 840, 0, 1890, 728, 4648, 1512, 1512], [420, 420, 420, 420, 210, 840, 210, 840, 0, 1890, 1512, 1512, 4648, 728], [420, 420, 420, 420, 210, 840, 210, 840, 0, 1890, 1512, 1512, 728, 4648]]⟩
+theorem row065_inv : checkMatrix row065 row065_w = true := by decide +kernel
+
+def row066_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5], 180, 55, [[276, 24, 36, 144, 74, 68, 146, 32, 100, 10, 50, 20, 50, 20, 30, 30, 30, 30], [24, 276, 144, 36, 146, 32, 74, 68, 100, 10, 50, 20, 50, 20, 30, 30, 30, 30], [36, 144, 276, 24, 74, 68, 146, 32, 100, 10, 50, 20, 50, 20, 30, 30, 30, 30], [144, 36, 24, 276, 146, 32, 74, 68, 100, 10, 50, 20, 50, 20, 30, 30, 30, 30], [32, 68, 32, 68, 238, 16, 22, 124, 120, 30, 70, 40, 70, 40, 50, 50, 50, 50], [146, 74, 146, 74, 64, 238, 136, 22, 90, 0, 40, 10, 40, 10, 20, 20, 20, 20], [68, 32, 68, 32, 22, 124, 238, 16, 120, 30, 70, 40, 70, 40, 50, 50, 50, 50], [74, 146, 74, 146, 136, 22, 64, 238, 90, 0, 40, 10, 40, 10, 20, 20, 20, 20], [10, 10, 10, 10, 0, 30, 0, 30, 170, 80, 120, 90, 120, 90, 100, 100, 100, 100], [100, 100, 100, 100, 90, 120, 90, 120, 80, 170, 30, 0, 30, 0, 10, 10, 10, 10], [20, 20, 20, 20, 10, 40, 10, 40, 0, 90, 238, 64, 22, 136, 146, 74, 146, 74], [50, 50, 50, 50, 40, 70, 40, 70, 30, 120, 16, 238, 124, 22, 32, 68, 32, 68], [20, 20, 20, 20, 10, 40, 10, 40, 0, 90, 22, 136, 238, 64, 74, 146, 74, 146], [50, 50, 50, 50, 40, 70, 40, 70, 30, 120, 124, 22, 16, 238, 68, 32, 68, 32], [30, 30, 30, 30, 20, 50, 20, 50, 10, 100, 68, 74, 32, 146, 276, 24, 36, 144], [30, 30, 30, 30, 20, 50, 20, 50, 10, 100, 32, 146, 68, 74, 24, 276, 144, 36], [30, 30, 30, 30, 20, 50, 20, 50, 10, 100, 68, 74, 32, 146, 36, 144, 276, 24], [30, 30, 30, 30, 20, 50, 20, 50, 10, 100, 32, 146, 68, 74, 144, 36, 24, 276]]⟩
+theorem row066_inv : checkMatrix row066 row066_w = true := by decide +kernel
+
+end Kemeny.Bounds
+end InvPart3Source
+
+noncomputable section SmallPart3Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row045_small : (shortMax row045 && shortMin row045) = true := by decide +kernel
+
+theorem row046_small : (shortMax row046 && shortMin row046) = true := by decide +kernel
+
+theorem row047_small : (shortMax row047 && shortMin row047) = true := by decide +kernel
+
+theorem row048_small : (shortMax row048 && shortMin row048) = true := by decide +kernel
+
+theorem row049_small : (shortMax row049 && shortMin row049) = true := by decide +kernel
+
+theorem row050_small : (shortMax row050 && shortMin row050) = true := by decide +kernel
+
+theorem row051_small : (shortMax row051 && shortMin row051) = true := by decide +kernel
+
+theorem row052_small : (shortMax row052 && shortMin row052) = true := by decide +kernel
+
+theorem row053_small : (shortMax row053 && shortMin row053) = true := by decide +kernel
+
+theorem row054_small : (shortMax row054 && shortMin row054) = true := by decide +kernel
+
+theorem row055_small : (shortMax row055 && shortMin row055) = true := by decide +kernel
+
+theorem row056_small : (shortMax row056 && shortMin row056) = true := by decide +kernel
+
+theorem row057_small : (shortMax row057 && shortMin row057) = true := by decide +kernel
+
+theorem row058_small : (shortMax row058 && shortMin row058) = true := by decide +kernel
+
+theorem row059_small : (shortMax row059 && shortMin row059) = true := by decide +kernel
+
+theorem row060_small : (shortMax row060 && shortMin row060) = true := by decide +kernel
+
+theorem row061_small : (shortMax row061 && shortMin row061) = true := by decide +kernel
+
+theorem row062_small : (shortMax row062 && shortMin row062) = true := by decide +kernel
+
+theorem row063_small : (shortMax row063 && shortMin row063) = true := by decide +kernel
+
+theorem row064_small : (shortMax row064 && shortMin row064) = true := by decide +kernel
+
+theorem row065_small : (shortMax row065 && shortMin row065) = true := by decide +kernel
+
+theorem row066_small : (shortMax row066 && shortMin row066) = true := by decide +kernel
+
+end Kemeny.Bounds
+end SmallPart3Source
+
+noncomputable section BoundPart4Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row067 : Row := ⟨101020312132233, [1, 1, 1, 1, 1, 3, 3], [[100, 108, 108, 108, 108, 135, 135], [108, 88, 104, 104, 108, 123, 133], [108, 104, 88, 108, 104, 133, 123], [108, 104, 108, 88, 104, 123, 133], [108, 108, 104, 104, 88, 133, 123], [135, 123, 133, 123, 133, 120, 160], [135, 133, 123, 133, 123, 160, 120]], 30, [0, 0, 0, 0, 0, 1, 1], 280, 212⟩
+theorem row067_ok : check row067 = true := by decide +kernel
+
+def row068 : Row := ⟨101010213222333, [1, 2, 1, 1, 3, 1, 3], [[22, 24, 22, 22, 29, 24, 29], [24, 22, 22, 22, 29, 24, 29], [22, 22, 16, 20, 24, 20, 26], [22, 22, 20, 16, 26, 20, 24], [29, 29, 24, 26, 24, 24, 31], [24, 24, 20, 20, 24, 16, 24], [29, 29, 26, 24, 31, 24, 24]], 6, [1, 1, 0, 0, 4, 0, 4], 278, 212⟩
+theorem row068_ok : check row068 = true := by decide +kernel
+
+def row069 : Row := ⟨1010101122222, [1, 2, 2, 1, 3, 3], [[54, 60, 60, 54, 80, 80], [60, 54, 60, 54, 80, 80], [60, 60, 54, 54, 80, 80], [54, 54, 54, 30, 56, 56], [80, 80, 80, 56, 55, 64], [80, 80, 80, 56, 64, 55]], 15, [41, 41, 41, 0, 66, 66], 17694, 7320⟩
+theorem row069_ok : check row069 = true := by decide +kernel
+
+def row070 : Row := ⟨10101021224343434, [1, 2, 1, 1, 1, 1, 2, 2], [[57, 62, 59, 59, 56, 80, 80, 80], [62, 57, 59, 59, 56, 80, 80, 80], [59, 59, 48, 54, 48, 72, 72, 72], [59, 59, 54, 48, 48, 72, 72, 72], [56, 56, 48, 48, 30, 54, 54, 54], [80, 80, 72, 72, 54, 54, 60, 60], [80, 80, 72, 72, 54, 60, 54, 60], [80, 80, 72, 72, 54, 60, 60, 54]], 15, [66, 66, 0, 0, 0, 41, 41, 41], 17694, 11520⟩
+theorem row070_ok : check row070 = true := by decide +kernel
+
+def row071 : Row := ⟨101010212232333, [1, 2, 1, 1, 1, 2, 3], [[90, 98, 92, 92, 104, 104, 125], [98, 90, 92, 92, 104, 104, 125], [92, 92, 72, 84, 90, 90, 111], [92, 92, 84, 72, 90, 90, 111], [104, 104, 90, 90, 72, 84, 99], [104, 104, 90, 90, 84, 72, 99], [125, 125, 111, 111, 99, 99, 96]], 24, [29, 29, 0, 0, 0, 0, 62], 13202, 10128⟩
+theorem row071_ok : check row071 = true := by decide +kernel
+
+def row072 : Row := ⟨102020213131323, [1, 2, 2, 1, 2, 2, 1], [[18, 20, 20, 26, 26, 26, 18], [20, 18, 20, 26, 26, 26, 18], [20, 20, 18, 26, 26, 26, 18], [26, 26, 26, 18, 20, 20, 18], [26, 26, 26, 20, 18, 20, 18], [26, 26, 26, 20, 20, 18, 18], [18, 18, 18, 18, 18, 18, 10]], 5, [1, 1, 1, 1, 1, 1, 0], 136, 56⟩
+theorem row072_ok : check row072 = true := by decide +kernel
+
+def row073 : Row := ⟨10101021323243444, [1, 2, 1, 1, 1, 1, 1, 3], [[112, 122, 114, 114, 126, 124, 124, 151], [122, 112, 114, 114, 126, 124, 124, 151], [114, 114, 88, 104, 108, 104, 108, 133], [114, 114, 104, 88, 108, 108, 104, 133], [126, 126, 108, 108, 100, 108, 108, 135], [124, 124, 104, 108, 108, 88, 104, 123], [124, 124, 108, 104, 108, 104, 88, 123], [151, 151, 133, 133, 135, 123, 123, 120]], 30, [31, 31, 0, 0, 0, 0, 0, 68], 17522, 12580⟩
+theorem row073_ok : check row073 = true := by decide +kernel
+
+def row074 : Row := ⟨10101021423233444, [1, 2, 1, 1, 1, 2, 1, 3], [[22, 24, 22, 22, 27, 27, 24, 29], [24, 22, 22, 22, 27, 27, 24, 29], [22, 22, 16, 20, 22, 22, 20, 26], [22, 22, 20, 16, 24, 24, 20, 24], [27, 27, 22, 24, 22, 24, 22, 29], [27, 27, 22, 24, 24, 22, 22, 29], [24, 24, 20, 20, 22, 22, 16, 24], [29, 29, 26, 24, 29, 29, 24, 24]], 6, [5, 5, 0, 0, 5, 5, 0, 16], 964, 696⟩
+theorem row074_ok : check row074 = true := by decide +kernel
+
+def row075 : Row := ⟨10001011111, [3, 1, 2, 3, 3], [[336, 342, 342, 413, 413], [342, 240, 288, 335, 335], [342, 288, 240, 335, 335], [413, 335, 335, 294, 350], [413, 335, 335, 350, 294]], 84, [26, 0, 0, 11, 11], 17822, 9360⟩
+theorem row075_ok : check row075 = true := by decide +kernel
+
+def row076 : Row := ⟨1010202111222, [1, 1, 2, 3, 1, 3], [[952, 1196, 1196, 1365, 1148, 1372], [1196, 1102, 1246, 1539, 1252, 1392], [1196, 1246, 1102, 1539, 1252, 1392], [1365, 1539, 1539, 1344, 1365, 1673], [1148, 1252, 1252, 1365, 952, 1344], [1372, 1392, 1392, 1673, 1344, 1232]], 336, [0, 0, 0, 63, 0, 47], 163303, 59460⟩
+theorem row076_ok : check row076 = true := by decide +kernel
+
+def row077 : Row := ⟨10101041423232434, [1, 2, 1, 1, 1, 2, 1, 1], [[45, 49, 46, 46, 59, 59, 52, 52], [49, 45, 46, 46, 59, 59, 52, 52], [46, 46, 36, 42, 52, 52, 45, 45], [46, 46, 42, 36, 52, 52, 45, 45], [59, 59, 52, 52, 45, 49, 46, 46], [59, 59, 52, 52, 49, 45, 46, 46], [52, 52, 45, 45, 46, 46, 36, 42], [52, 52, 45, 45, 46, 46, 42, 36]], 12, [1, 1, 0, 0, 1, 1, 0, 0], 212, 128⟩
+theorem row077_ok : check row077 = true := by decide +kernel
+
+def row078 : Row := ⟨1020202111212, [1, 2, 2, 3, 1, 2], [[264, 297, 297, 374, 304, 304], [297, 264, 297, 374, 304, 304], [297, 297, 264, 374, 304, 304], [374, 374, 374, 308, 315, 315], [304, 304, 304, 315, 224, 266], [304, 304, 304, 315, 266, 224]], 77, [1, 1, 1, 4, 0, 0], 2354, 1092⟩
+theorem row078_ok : check row078 = true := by decide +kernel
+
+def row079 : Row := ⟨101020212132333, [1, 1, 2, 1, 1, 1, 3], [[850, 1008, 1008, 980, 940, 980, 1205], [1008, 928, 1034, 1048, 1028, 1018, 1268], [1008, 1034, 928, 1048, 1028, 1018, 1268], [980, 1048, 1048, 880, 950, 980, 1210], [940, 1028, 1028, 950, 760, 910, 1080], [980, 1018, 1018, 980, 910, 760, 1080], [1205, 1268, 1268, 1210, 1080, 1080, 1060]], 265, [0, 104, 104, 0, 0, 0, 287], 567964, 211230⟩
+theorem row079_ok : check row079 = true := by decide +kernel
+
+def row080 : Row := ⟨1010102132324354545, [1, 2, 1, 1, 1, 1, 1, 1, 2], [[56, 61, 57, 57, 63, 62, 62, 71, 71], [61, 56, 57, 57, 63, 62, 62, 71, 71], [57, 57, 44, 52, 54, 52, 54, 62, 62], [57, 57, 52, 44, 54, 54, 52, 62, 62], [63, 63, 54, 54, 50, 54, 54, 63, 63], [62, 62, 52, 54, 54, 44, 52, 57, 57], [62, 62, 54, 52, 54, 52, 44, 57, 57], [71, 71, 62, 62, 63, 57, 57, 56, 61], [71, 71, 62, 62, 63, 57, 57, 61, 56]], 15, [1, 1, 0, 0, 0, 0, 0, 1, 1], 259, 182⟩
+theorem row080_ok : check row080 = true := by decide +kernel
+
+def row081 : Row := ⟨1000102121212, [3, 1, 1, 1, 2, 2], [[56, 57, 57, 66, 66, 66], [57, 40, 48, 53, 53, 53], [57, 48, 40, 53, 53, 53], [66, 53, 53, 48, 55, 55], [66, 53, 53, 55, 48, 55], [66, 53, 53, 55, 55, 48]], 14, [4, 0, 0, 1, 1, 1], 422, 140⟩
+theorem row081_ok : check row081 = true := by decide +kernel
+
+def row082 : Row := ⟨10102031213243444, [1, 1, 1, 1, 1, 1, 1, 3], [[588, 646, 646, 646, 646, 642, 642, 798], [646, 561, 637, 631, 651, 604, 628, 772], [646, 637, 561, 651, 631, 628, 604, 772], [646, 631, 651, 561, 637, 604, 628, 772], [646, 651, 631, 637, 561, 628, 604, 772], [642, 604, 628, 604, 628, 480, 576, 684], [642, 628, 604, 628, 604, 576, 480, 684], [798, 772, 772, 772, 772, 684, 684, 672]], 168, [156, 11, 11, 11, 11, 0, 0, 304], 362744, 110208⟩
+theorem row082_ok : check row082 = true := by decide +kernel
+
+def row083 : Row := ⟨102020312121333, [1, 2, 1, 1, 2, 1, 3], [[68, 76, 72, 80, 80, 76, 93], [76, 68, 72, 80, 80, 76, 93], [72, 72, 56, 76, 76, 68, 81], [80, 80, 76, 68, 76, 72, 93], [80, 80, 76, 76, 68, 72, 93], [76, 76, 68, 72, 72, 56, 81], [93, 93, 81, 93, 93, 81, 80]], 20, [13, 13, 0, 13, 13, 0, 68], 10276, 3680⟩
+theorem row083_ok : check row083 = true := by decide +kernel
+
+def row084 : Row := ⟨1010102132424353545, [1, 2, 1, 1, 1, 2, 1, 2, 1], [[22, 24, 22, 22, 27, 27, 27, 27, 24], [24, 22, 22, 22, 27, 27, 27, 27, 24], [22, 22, 16, 20, 22, 22, 24, 24, 20], [22, 22, 20, 16, 24, 24, 22, 22, 20], [27, 27, 22, 24, 22, 24, 27, 27, 22], [27, 27, 22, 24, 24, 22, 27, 27, 22], [27, 27, 24, 22, 27, 27, 22, 24, 22], [27, 27, 24, 22, 27, 27, 24, 22, 22], [24, 24, 20, 20, 22, 22, 22, 22, 16]], 6, [1, 1, 0, 0, 1, 1, 1, 1, 0], 154, 108⟩
+theorem row084_ok : check row084 = true := by decide +kernel
+
+def row085 : Row := ⟨1010102122222, [1, 2, 1, 1, 3, 3], [[312, 340, 316, 316, 387, 387], [340, 312, 316, 316, 387, 387], [316, 316, 240, 288, 335, 335], [316, 316, 288, 240, 335, 335], [387, 387, 335, 335, 294, 350], [387, 387, 335, 335, 350, 294]], 84, [65, 65, 0, 0, 61, 61], 89594, 30576⟩
+theorem row085_ok : check row085 = true := by decide +kernel
+
+def row086 : Row := ⟨101010213232333, [1, 2, 1, 1, 1, 2, 3], [[623, 679, 630, 630, 717, 717, 784], [679, 623, 630, 630, 717, 717, 784], [630, 630, 476, 574, 598, 598, 686], [630, 630, 574, 476, 626, 626, 672], [717, 717, 598, 626, 551, 623, 696], [717, 717, 598, 626, 623, 551, 696], [784, 784, 686, 672, 696, 696, 616]], 168, [12, 12, 0, 0, 0, 0, 19], 30520, 10524⟩
+theorem row086_ok : check row086 = true := by decide +kernel
+
+def row087 : Row := ⟨101010313232323, [1, 2, 1, 1, 1, 2, 2], [[861, 938, 875, 875, 1052, 1052, 1052], [938, 861, 875, 875, 1052, 1052, 1052], [875, 875, 672, 798, 912, 912, 912], [875, 875, 798, 672, 912, 912, 912], [1052, 1052, 912, 912, 792, 891, 891], [1052, 1052, 912, 912, 891, 792, 891], [1052, 1052, 912, 912, 891, 891, 792]], 231, [582, 582, 0, 0, 305, 305, 305], 2009598, 626472⟩
+theorem row087_ok : check row087 = true := by decide +kernel
+
+def row088 : Row := ⟨10001010111, [3, 1, 2, 2, 3], [[165, 184, 184, 184, 210], [184, 140, 167, 167, 184], [184, 167, 140, 167, 184], [184, 167, 167, 140, 184], [210, 184, 184, 184, 165]], 45, [1, 0, 0, 0, 1], 375, 70⟩
+theorem row088_ok : check row088 = true := by decide +kernel
+
+end Kemeny.Bounds
+end BoundPart4Source
+
+noncomputable section InvPart4Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row067_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3], 2940, 680, [[3535, 105, 245, 805, 245, 805, 1715, 315, 1715, 315, 665, 665, 665, 665], [105, 3535, 1715, 315, 1715, 315, 245, 805, 245, 805, 665, 665, 665, 665], [315, 805, 3297, 721, 553, 329, 63, 1799, 847, 231, 1365, 1365, 385, 385], [1715, 245, 189, 3297, 1561, 553, 1071, 63, 679, 847, 315, 315, 805, 805], [315, 805, 553, 329, 3297, 721, 847, 231, 63, 1799, 385, 385, 1365, 1365], [1715, 245, 1561, 553, 189, 3297, 679, 847, 1071, 63, 805, 805, 315, 315], [805, 315, 63, 1799, 847, 231, 3297, 721, 553, 329, 1365, 1365, 385, 385], [245, 1715, 1071, 63, 679, 847, 189, 3297, 1561, 553, 315, 315, 805, 805], [805, 315, 847, 231, 63, 1799, 553, 329, 3297, 721, 385, 385, 1365, 1365], [245, 1715, 679, 847, 1071, 63, 1561, 553, 189, 3297, 805, 805, 315, 315], [665, 665, 315, 1365, 805, 385, 315, 1365, 805, 385, 4410, 0, 490, 490], [665, 665, 315, 1365, 805, 385, 315, 1365, 805, 385, 0, 4410, 490, 490], [665, 665, 805, 385, 315, 1365, 805, 385, 315, 1365, 490, 490, 4410, 0], [665, 665, 805, 385, 315, 1365, 805, 385, 315, 1365, 490, 490, 0, 4410]]⟩
+theorem row067_inv : checkMatrix row067 row067_w = true := by decide +kernel
+
+def row068_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3], 1176, 288, [[1568, 0, 0, 784, 308, 168, 700, 168, 203, 203, 154, 350, 301, 301], [0, 1568, 784, 0, 700, 168, 308, 168, 301, 301, 350, 154, 203, 203], [0, 784, 1568, 0, 308, 168, 700, 168, 203, 203, 154, 350, 301, 301], [784, 0, 0, 1568, 700, 168, 308, 168, 301, 301, 350, 154, 203, 203], [168, 168, 168, 168, 1260, 336, 84, 336, 567, 567, 714, 126, 273, 273], [700, 308, 700, 308, 224, 1260, 616, 84, 119, 119, 70, 266, 217, 217], [168, 168, 168, 168, 84, 336, 1260, 336, 273, 273, 126, 714, 567, 567], [308, 700, 308, 700, 616, 84, 224, 1260, 217, 217, 266, 70, 119, 119], [301, 203, 301, 203, 119, 567, 217, 273, 1778, 14, 553, 161, 259, 259], [301, 203, 301, 203, 119, 567, 217, 273, 14, 1778, 553, 161, 259, 259], [154, 350, 154, 350, 266, 126, 70, 714, 161, 161, 1288, 308, 553, 553], [350, 154, 350, 154, 70, 714, 266, 126, 553, 553, 308, 1288, 161, 161], [203, 301, 203, 301, 217, 273, 119, 567, 259, 259, 161, 553, 1778, 14], [203, 301, 203, 301, 217, 273, 119, 567, 259, 259, 161, 553, 14, 1778]]⟩
+theorem row068_inv : checkMatrix row068 row068_w = true := by decide +kernel
+
+def row069_w : Witness := ⟨[0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2], 60, 15, [[83, 4, 11, 28, 11, 28, 30, 5, 10, 10, 10, 10], [6, 83, 42, 11, 42, 11, 25, 0, 5, 5, 5, 5], [11, 28, 83, 4, 11, 28, 30, 5, 10, 10, 10, 10], [42, 11, 6, 83, 42, 11, 25, 0, 5, 5, 5, 5], [11, 28, 11, 28, 83, 4, 30, 5, 10, 10, 10, 10], [42, 11, 42, 11, 6, 83, 25, 0, 5, 5, 5, 5], [0, 5, 0, 5, 0, 5, 55, 30, 35, 35, 35, 35], [25, 30, 25, 30, 25, 30, 20, 55, 0, 0, 0, 0], [5, 10, 5, 10, 5, 10, 0, 35, 92, 12, 28, 28], [5, 10, 5, 10, 5, 10, 0, 35, 12, 92, 28, 28], [5, 10, 5, 10, 5, 10, 0, 35, 28, 28, 92, 12], [5, 10, 5, 10, 5, 10, 0, 35, 28, 28, 12, 92]]⟩
+theorem row069_inv : checkMatrix row069 row069_w = true := by decide +kernel
+
+def row070_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4], 1920, 555, [[2864, 176, 304, 1456, 696, 672, 1464, 288, 960, 120, 240, 360, 240, 360, 240, 360], [176, 2864, 1456, 304, 1464, 288, 696, 672, 960, 120, 240, 360, 240, 360, 240, 360], [304, 1456, 2864, 176, 696, 672, 1464, 288, 960, 120, 240, 360, 240, 360, 240, 360], [1456, 304, 176, 2864, 1464, 288, 696, 672, 960, 120, 240, 360, 240, 360, 240, 360], [288, 672, 288, 672, 2472, 144, 168, 1296, 1200, 360, 480, 600, 480, 600, 480, 600], [1464, 696, 1464, 696, 576, 2472, 1344, 168, 840, 0, 120, 240, 120, 240, 120, 240], [672, 288, 672, 288, 168, 1296, 2472, 144, 1200, 360, 480, 600, 480, 600, 480, 600], [696, 1464, 696, 1464, 1344, 168, 576, 2472, 840, 0, 120, 240, 120, 240, 120, 240], [120, 120, 120, 120, 0, 360, 0, 360, 1800, 960, 1080, 1200, 1080, 1200, 1080, 1200], [960, 960, 960, 960, 840, 1200, 840, 1200, 720, 1800, 0, 120, 0, 120, 0, 120], [360, 360, 360, 360, 240, 600, 240, 600, 120, 1200, 2856, 288, 552, 1056, 552, 1056], [240, 240, 240, 240, 120, 480, 120, 480, 0, 1080, 432, 2856, 1584, 552, 1584, 552], [360, 360, 360, 360, 240, 600, 240, 600, 120, 1200, 552, 1056, 2856, 288, 552, 1056], [240, 240, 240, 240, 120, 480, 120, 480, 0, 1080, 1584, 552, 432, 2856, 1584, 552], [360, 360, 360, 360, 240, 600, 240, 600, 120, 1200, 552, 1056, 552, 1056, 2856, 288], [240, 240, 240, 240, 120, 480, 120, 480, 0, 1080, 1584, 552, 1584, 552, 432, 2856]]⟩
+theorem row070_inv : checkMatrix row070 row070_w = true := by decide +kernel
+
+def row071_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3], 2352, 577, [[3234, 0, 98, 1568, 616, 532, 1498, 238, 637, 301, 637, 301, 385, 385], [0, 3234, 1568, 98, 1498, 238, 616, 532, 637, 301, 637, 301, 385, 385], [98, 1568, 3234, 0, 616, 532, 1498, 238, 637, 301, 637, 301, 385, 385], [1568, 98, 0, 3234, 1498, 238, 616, 532, 637, 301, 637, 301, 385, 385], [238, 532, 238, 532, 2716, 280, 70, 1162, 973, 637, 973, 637, 721, 721], [1498, 616, 1498, 616, 448, 2716, 1330, 70, 469, 133, 469, 133, 217, 217], [532, 238, 532, 238, 70, 1162, 2716, 280, 973, 637, 973, 637, 721, 721], [616, 1498, 616, 1498, 1330, 70, 448, 2716, 469, 133, 469, 133, 217, 217], [301, 301, 301, 301, 133, 637, 133, 637, 2800, 700, 154, 1582, 1225, 1225], [637, 637, 637, 637, 469, 973, 469, 973, 196, 2800, 1078, 154, 385, 385], [301, 301, 301, 301, 133, 637, 133, 637, 154, 1582, 2800, 700, 1225, 1225], [637, 637, 637, 637, 469, 973, 469, 973, 1078, 154, 196, 2800, 385, 385], [385, 385, 385, 385, 217, 721, 217, 721, 385, 1225, 385, 1225, 3661, 133], [385, 385, 385, 385, 217, 721, 217, 721, 385, 1225, 385, 1225, 133, 3661]]⟩
+theorem row071_inv : checkMatrix row071 row071_w = true := by decide +kernel
+
+def row072_w : Witness := ⟨[0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3], 980, 265, [[1414, 112, 238, 504, 238, 504, 140, 210, 140, 210, 140, 210, 560, 70], [168, 1414, 756, 238, 756, 238, 70, 140, 70, 140, 70, 140, 490, 0], [238, 504, 1414, 112, 238, 504, 140, 210, 140, 210, 140, 210, 560, 70], [756, 238, 168, 1414, 756, 238, 70, 140, 70, 140, 70, 140, 490, 0], [238, 504, 238, 504, 1414, 112, 140, 210, 140, 210, 140, 210, 560, 70], [756, 238, 756, 238, 168, 1414, 70, 140, 70, 140, 70, 140, 490, 0], [140, 210, 140, 210, 140, 210, 1414, 112, 238, 504, 238, 504, 70, 560], [70, 140, 70, 140, 70, 140, 168, 1414, 756, 238, 756, 238, 0, 490], [140, 210, 140, 210, 140, 210, 238, 504, 1414, 112, 238, 504, 70, 560], [70, 140, 70, 140, 70, 140, 756, 238, 168, 1414, 756, 238, 0, 490], [140, 210, 140, 210, 140, 210, 238, 504, 238, 504, 1414, 112, 70, 560], [70, 140, 70, 140, 70, 140, 756, 238, 756, 238, 168, 1414, 0, 490], [0, 70, 0, 70, 0, 70, 490, 560, 490, 560, 490, 560, 910, 420], [490, 560, 490, 560, 490, 560, 0, 70, 0, 70, 0, 70, 420, 910]]⟩
+theorem row072_inv : checkMatrix row072 row072_w = true := by decide +kernel
+
+def row073_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4], 3840, 969, [[5248, 0, 128, 2560, 1040, 736, 2448, 352, 624, 1264, 912, 688, 1296, 560, 744, 744], [0, 5248, 2560, 128, 2448, 352, 1040, 736, 1264, 624, 1296, 560, 912, 688, 744, 744], [128, 2560, 5248, 0, 1040, 736, 2448, 352, 624, 1264, 912, 688, 1296, 560, 744, 744], [2560, 128, 0, 5248, 2448, 352, 1040, 736, 1264, 624, 1296, 560, 912, 688, 744, 744], [352, 736, 352, 736, 4336, 448, 112, 1600, 2384, 464, 2160, 912, 1008, 1296, 1224, 1224], [2448, 1040, 2448, 1040, 800, 4336, 2208, 112, 384, 1024, 672, 448, 1056, 320, 504, 504], [736, 352, 736, 352, 112, 1600, 4336, 448, 464, 2384, 1008, 1296, 2160, 912, 1224, 1224], [1040, 2448, 1040, 2448, 2208, 112, 800, 4336, 1024, 384, 1056, 320, 672, 448, 504, 504], [624, 1264, 624, 1264, 1024, 464, 384, 2384, 4704, 224, 384, 1184, 2304, 544, 984, 984], [1264, 624, 1264, 624, 384, 2384, 1024, 464, 224, 4704, 2304, 544, 384, 1184, 984, 984], [560, 688, 560, 688, 448, 912, 320, 1296, 544, 1184, 4416, 1120, 192, 2528, 1944, 1944], [1296, 912, 1296, 912, 672, 2160, 1056, 1008, 2304, 384, 288, 4416, 1440, 192, 504, 504], [688, 560, 688, 560, 320, 1296, 448, 912, 1184, 544, 192, 2528, 4416, 1120, 1944, 1944], [912, 1296, 912, 1296, 1056, 1008, 672, 2160, 384, 2304, 1440, 192, 288, 4416, 504, 504], [744, 744, 744, 744, 504, 1224, 504, 1224, 984, 984, 504, 1944, 504, 1944, 5904, 144], [744, 744, 744, 744, 504, 1224, 504, 1224, 984, 984, 504, 1944, 504, 1944, 144, 5904]]⟩
+theorem row073_inv : checkMatrix row073 row073_w = true := by decide +kernel
+
+def row074_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4], 384, 95, [[516, 8, 4, 264, 112, 48, 236, 60, 68, 72, 68, 72, 44, 124, 104, 104], [0, 516, 256, 4, 236, 44, 104, 56, 128, 68, 128, 68, 104, 56, 68, 68], [4, 264, 516, 8, 112, 48, 236, 60, 68, 72, 68, 72, 44, 124, 104, 104], [256, 4, 0, 516, 236, 44, 104, 56, 128, 68, 128, 68, 104, 56, 68, 68], [44, 48, 44, 48, 408, 88, 20, 100, 236, 112, 236, 112, 212, 36, 80, 80], [236, 112, 236, 112, 88, 408, 212, 36, 44, 48, 44, 48, 20, 100, 80, 80], [56, 60, 56, 60, 36, 100, 416, 112, 56, 124, 56, 124, 32, 240, 188, 188], [104, 236, 104, 236, 212, 20, 80, 416, 104, 44, 104, 44, 80, 32, 44, 44], [68, 72, 68, 72, 48, 112, 44, 124, 516, 8, 4, 264, 236, 60, 104, 104], [128, 68, 128, 68, 44, 236, 104, 56, 0, 516, 256, 4, 104, 56, 68, 68], [68, 72, 68, 72, 48, 112, 44, 124, 4, 264, 516, 8, 236, 60, 104, 104], [128, 68, 128, 68, 44, 236, 104, 56, 256, 4, 0, 516, 104, 56, 68, 68], [56, 124, 56, 124, 100, 36, 32, 240, 56, 60, 56, 60, 416, 112, 188, 188], [104, 44, 104, 44, 20, 212, 80, 32, 104, 236, 104, 236, 80, 416, 44, 44], [68, 104, 68, 104, 80, 80, 44, 188, 68, 104, 68, 104, 44, 188, 584, 8], [68, 104, 68, 104, 80, 80, 44, 188, 68, 104, 68, 104, 44, 188, 8, 584]]⟩
+theorem row074_inv : checkMatrix row074 row074_w = true := by decide +kernel
+
+def row075_w : Witness := ⟨[0, 0, 0, 1, 0, 1, 1, 1, 1, 1], 840, 210, [[1260, 0, 378, 126, 378, 126, 168, 168, 168, 168], [0, 1260, 378, 126, 378, 126, 168, 168, 168, 168], [126, 126, 954, 162, 54, 342, 294, 294, 294, 294], [378, 378, 186, 954, 486, 54, 126, 126, 126, 126], [126, 126, 54, 342, 954, 162, 294, 294, 294, 294], [378, 378, 486, 54, 186, 954, 126, 126, 126, 126], [168, 168, 126, 294, 126, 294, 1141, 91, 266, 266], [168, 168, 126, 294, 126, 294, 91, 1141, 266, 266], [168, 168, 126, 294, 126, 294, 266, 266, 1141, 91], [168, 168, 126, 294, 126, 294, 266, 266, 91, 1141]]⟩
+theorem row075_inv : checkMatrix row075 row075_w = true := by decide +kernel
+
+def row076_w : Witness := ⟨[0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2], 8064, 1981, [[8904, 2016, 1092, 1512, 1092, 1512, 3738, 3738, 4788, 588, 1428, 1428], [1008, 8904, 4620, 1680, 4620, 1680, 882, 882, 252, 2772, 2268, 2268], [1680, 1512, 9900, 1200, 684, 3504, 1554, 1554, 924, 3444, 2940, 2940], [4620, 1092, 216, 9900, 4824, 684, 1974, 1974, 2184, 1344, 1512, 1512], [1680, 1512, 684, 3504, 9900, 1200, 1554, 1554, 924, 3444, 2940, 2940], [4620, 1092, 4824, 684, 216, 9900, 1974, 1974, 2184, 1344, 1512, 1512], [882, 3738, 1974, 1554, 1974, 1554, 12096, 0, 3654, 1134, 1638, 1638], [882, 3738, 1974, 1554, 1974, 1554, 0, 12096, 3654, 1134, 1638, 1638], [2772, 588, 1344, 3444, 1344, 3444, 1134, 1134, 9072, 1512, 3024, 3024], [252, 4788, 2184, 924, 2184, 924, 3654, 3654, 1848, 9072, 1176, 1176], [2268, 1428, 1512, 2940, 1512, 2940, 1638, 1638, 1176, 3024, 11256, 504], [2268, 1428, 1512, 2940, 1512, 2940, 1638, 1638, 1176, 3024, 504, 11256]]⟩
+theorem row076_inv : checkMatrix row076 row076_w = true := by decide +kernel
+
+def row077_w : Witness := ⟨[0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4], 192, 43, [[264, 0, 8, 128, 52, 40, 124, 16, 28, 28, 28, 28, 16, 52, 16, 52], [0, 264, 128, 8, 124, 16, 52, 40, 28, 28, 28, 28, 16, 52, 16, 52], [8, 128, 264, 0, 52, 40, 124, 16, 28, 28, 28, 28, 16, 52, 16, 52], [128, 8, 0, 264, 124, 16, 52, 40, 28, 28, 28, 28, 16, 52, 16, 52], [16, 40, 16, 40, 220, 16, 4, 88, 52, 52, 52, 52, 40, 76, 40, 76], [124, 52, 124, 52, 40, 220, 112, 4, 16, 16, 16, 16, 4, 40, 4, 40], [40, 16, 40, 16, 4, 88, 220, 16, 52, 52, 52, 52, 40, 76, 40, 76], [52, 124, 52, 124, 112, 4, 40, 220, 16, 16, 16, 16, 4, 40, 4, 40], [28, 28, 28, 28, 16, 52, 16, 52, 264, 0, 8, 128, 52, 40, 124, 16], [28, 28, 28, 28, 16, 52, 16, 52, 0, 264, 128, 8, 124, 16, 52, 40], [28, 28, 28, 28, 16, 52, 16, 52, 8, 128, 264, 0, 52, 40, 124, 16], [28, 28, 28, 28, 16, 52, 16, 52, 128, 8, 0, 264, 124, 16, 52, 40], [52, 52, 52, 52, 40, 76, 40, 76, 16, 40, 16, 40, 220, 16, 4, 88], [16, 16, 16, 16, 4, 40, 4, 40, 124, 52, 124, 52, 40, 220, 112, 4], [52, 52, 52, 52, 40, 76, 40, 76, 40, 16, 40, 16, 4, 88, 220, 16], [16, 16, 16, 16, 4, 40, 4, 40, 52, 124, 52, 124, 112, 4, 40, 220]]⟩
+theorem row077_inv : checkMatrix row077 row077_w = true := by decide +kernel
+
+def row078_w : Witness := ⟨[0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2], 5544, 1232, [[6996, 330, 660, 1914, 660, 1914, 1155, 1155, 924, 1848, 924, 1848], [198, 6996, 3366, 660, 3366, 660, 693, 693, 462, 1386, 462, 1386], [660, 1914, 6996, 330, 660, 1914, 1155, 1155, 924, 1848, 924, 1848], [3366, 660, 198, 6996, 3366, 660, 693, 693, 462, 1386, 462, 1386], [660, 1914, 660, 1914, 6996, 330, 1155, 1155, 924, 1848, 924, 1848], [3366, 660, 3366, 660, 198, 6996, 693, 693, 462, 1386, 462, 1386], [693, 1155, 693, 1155, 693, 1155, 8316, 0, 2541, 693, 2541, 693], [693, 1155, 693, 1155, 693, 1155, 0, 8316, 2541, 693, 2541, 693], [1386, 1848, 1386, 1848, 1386, 1848, 693, 693, 6258, 630, 210, 2142], [462, 924, 462, 924, 462, 924, 2541, 2541, 1302, 6258, 3318, 210], [1386, 1848, 1386, 1848, 1386, 1848, 693, 693, 210, 2142, 6258, 630], [462, 924, 462, 924, 462, 924, 2541, 2541, 3318, 210, 1302, 6258]]⟩
+theorem row078_inv : checkMatrix row078 row078_w = true := by decide +kernel
+
+def row079_w : Witness := ⟨[0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3], 7420, 1715, [[8730, 340, 560, 1840, 560, 1840, 4430, 550, 4110, 1190, 1320, 2120, 1920, 1920], [740, 8730, 4470, 1270, 4470, 1270, 360, 2640, 1160, 1040, 2570, 570, 1070, 1070], [1270, 1840, 9452, 316, 548, 3284, 890, 3170, 1690, 1570, 3100, 1100, 1600, 1600], [4470, 560, 24, 9452, 4476, 548, 2130, 1330, 2370, 850, 1680, 1080, 1230, 1230], [1270, 1840, 548, 3284, 9452, 316, 890, 3170, 1690, 1570, 3100, 1100, 1600, 1600], [4470, 560, 4476, 548, 24, 9452, 2130, 1330, 2370, 850, 1680, 1080, 1230, 1230], [2640, 550, 1330, 3170, 1330, 3170, 8980, 620, 1100, 1540, 3350, 790, 1430, 1430], [360, 4430, 2130, 890, 2130, 890, 120, 8980, 4140, 940, 930, 2010, 1740, 1740], [1040, 1190, 850, 1570, 850, 1570, 940, 1540, 8180, 1900, 350, 4510, 3470, 3470], [1160, 4110, 2370, 1690, 2370, 1690, 4140, 1100, 600, 8180, 2430, 150, 720, 720], [570, 2120, 1080, 1100, 1080, 1100, 2010, 790, 150, 4510, 8280, 1800, 3420, 3420], [2570, 1320, 1680, 3100, 1680, 3100, 930, 3350, 2430, 350, 900, 8280, 870, 870], [1070, 1920, 1230, 1600, 1230, 1600, 1740, 1430, 720, 3470, 870, 3420, 11130, 0], [1070, 1920, 1230, 1600, 1230, 1600, 1740, 1430, 720, 3470, 870, 3420, 0, 11130]]⟩
+theorem row079_inv : checkMatrix row079 row079_w = true := by decide +kernel
+
+def row080_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5], 180, 43, [[246, 0, 6, 120, 50, 32, 116, 14, 28, 58, 44, 26, 62, 20, 30, 36, 30, 36], [0, 246, 120, 6, 116, 14, 50, 32, 58, 28, 62, 20, 44, 26, 36, 30, 36, 30], [6, 120, 246, 0, 50, 32, 116, 14, 28, 58, 44, 26, 62, 20, 30, 36, 30, 36], [120, 6, 0, 246, 116, 14, 50, 32, 58, 28, 62, 20, 44, 26, 36, 30, 36, 30], [14, 32, 14, 32, 202, 16, 4, 70, 108, 18, 100, 34, 46, 52, 62, 44, 62, 44], [116, 50, 116, 50, 40, 202, 106, 4, 18, 48, 34, 16, 52, 10, 20, 26, 20, 26], [32, 14, 32, 14, 4, 70, 202, 16, 18, 108, 46, 52, 100, 34, 44, 62, 44, 62], [50, 116, 50, 116, 106, 4, 40, 202, 48, 18, 52, 10, 34, 16, 26, 20, 26, 20], [28, 58, 28, 58, 48, 18, 18, 108, 218, 8, 18, 48, 108, 18, 28, 58, 28, 58], [58, 28, 58, 28, 18, 108, 48, 18, 8, 218, 108, 18, 18, 48, 58, 28, 58, 28], [20, 26, 20, 26, 16, 34, 10, 52, 18, 48, 202, 40, 4, 106, 116, 50, 116, 50], [62, 44, 62, 44, 34, 100, 52, 46, 108, 18, 16, 202, 70, 4, 14, 32, 14, 32], [26, 20, 26, 20, 10, 52, 16, 34, 48, 18, 4, 106, 202, 40, 50, 116, 50, 116], [44, 62, 44, 62, 52, 46, 34, 100, 18, 108, 70, 4, 16, 202, 32, 14, 32, 14], [30, 36, 30, 36, 26, 44, 20, 62, 28, 58, 32, 50, 14, 116, 246, 0, 6, 120], [36, 30, 36, 30, 20, 62, 26, 44, 58, 28, 14, 116, 32, 50, 0, 246, 120, 6], [30, 36, 30, 36, 26, 44, 20, 62, 28, 58, 32, 50, 14, 116, 6, 120, 246, 0], [36, 30, 36, 30, 20, 62, 26, 44, 58, 28, 14, 116, 32, 50, 120, 6, 0, 246]]⟩
+theorem row080_inv : checkMatrix row080 row080_w = true := by decide +kernel
+
+def row081_w : Witness := ⟨[0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2], 1008, 245, [[1512, 0, 462, 126, 462, 126, 210, 210, 210, 210, 210, 210], [0, 1512, 462, 126, 462, 126, 210, 210, 210, 210, 210, 210], [126, 126, 1128, 144, 48, 360, 444, 228, 444, 228, 444, 228], [462, 462, 240, 1128, 600, 48, 132, 204, 132, 204, 132, 204], [126, 126, 48, 360, 1128, 144, 228, 444, 228, 444, 228, 444], [462, 462, 600, 48, 240, 1128, 204, 132, 204, 132, 204, 132], [210, 210, 204, 228, 132, 444, 1284, 60, 150, 438, 150, 438], [210, 210, 132, 444, 204, 228, 60, 1284, 438, 150, 438, 150], [210, 210, 204, 228, 132, 444, 150, 438, 1284, 60, 150, 438], [210, 210, 132, 444, 204, 228, 438, 150, 60, 1284, 438, 150], [210, 210, 204, 228, 132, 444, 150, 438, 150, 438, 1284, 60], [210, 210, 132, 444, 204, 228, 438, 150, 438, 150, 60, 1284]]⟩
+theorem row081_inv : checkMatrix row081 row081_w = true := by decide +kernel
+
+def row082_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4], 2688, 609, [[3360, 0, 252, 840, 252, 840, 1596, 168, 1596, 168, 756, 420, 756, 420, 504, 504], [0, 3360, 1596, 168, 1596, 168, 252, 840, 252, 840, 756, 420, 756, 420, 504, 504], [168, 840, 3236, 80, 292, 592, 100, 1648, 740, 368, 1500, 396, 348, 780, 672, 672], [1596, 252, 104, 3236, 1576, 292, 1000, 100, 680, 740, 384, 432, 960, 240, 420, 420], [168, 840, 292, 592, 3236, 80, 740, 368, 100, 1648, 348, 780, 1500, 396, 672, 672], [1596, 252, 1576, 292, 104, 3236, 680, 740, 1000, 100, 960, 240, 384, 432, 420, 420], [840, 168, 100, 1648, 740, 368, 3236, 80, 292, 592, 1500, 396, 348, 780, 672, 672], [252, 1596, 1000, 100, 680, 740, 104, 3236, 1576, 292, 384, 432, 960, 240, 420, 420], [840, 168, 740, 368, 100, 1648, 292, 592, 3236, 80, 348, 780, 1500, 396, 672, 672], [252, 1596, 680, 740, 1000, 100, 1576, 292, 104, 3236, 960, 240, 384, 432, 420, 420], [420, 420, 432, 396, 240, 780, 432, 396, 240, 780, 2952, 696, 72, 1656, 1260, 1260], [756, 756, 384, 1500, 960, 348, 384, 1500, 960, 348, 216, 2952, 792, 72, 252, 252], [420, 420, 240, 780, 432, 396, 240, 780, 432, 396, 72, 1656, 2952, 696, 1260, 1260], [756, 756, 960, 348, 384, 1500, 960, 348, 384, 1500, 792, 72, 216, 2952, 252, 252], [504, 504, 420, 672, 420, 672, 420, 672, 420, 672, 252, 1260, 252, 1260, 4032, 0], [504, 504, 420, 672, 420, 672, 420, 672, 420, 672, 252, 1260, 252, 1260, 0, 4032]]⟩
+theorem row082_inv : checkMatrix row082 row082_w = true := by decide +kernel
+
+def row083_w : Witness := ⟨[0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3], 1960, 470, [[2457, 161, 105, 945, 413, 329, 399, 847, 399, 847, 707, 231, 350, 350], [49, 2457, 1225, 105, 1141, 273, 343, 399, 343, 399, 259, 567, 490, 490], [105, 945, 2457, 161, 413, 329, 399, 847, 399, 847, 707, 231, 350, 350], [1225, 105, 49, 2457, 1141, 273, 343, 399, 343, 399, 259, 567, 490, 490], [273, 329, 273, 329, 2149, 497, 567, 231, 567, 231, 91, 1183, 910, 910], [1141, 413, 1141, 413, 273, 2149, 259, 707, 259, 707, 567, 91, 210, 210], [399, 847, 399, 847, 707, 231, 2457, 161, 105, 945, 413, 329, 350, 350], [343, 399, 343, 399, 259, 567, 49, 2457, 1225, 105, 1141, 273, 490, 490], [399, 847, 399, 847, 707, 231, 105, 945, 2457, 161, 413, 329, 350, 350], [343, 399, 343, 399, 259, 567, 1225, 105, 49, 2457, 1141, 273, 490, 490], [567, 231, 567, 231, 91, 1183, 273, 329, 273, 329, 2149, 497, 910, 910], [259, 707, 259, 707, 567, 91, 1141, 413, 1141, 413, 273, 2149, 210, 210], [490, 350, 490, 350, 210, 910, 490, 350, 490, 350, 210, 910, 2940, 0], [490, 350, 490, 350, 210, 910, 490, 350, 490, 350, 210, 910, 0, 2940]]⟩
+theorem row083_inv : checkMatrix row083 row083_w = true := by decide +kernel
+
+def row084_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5], 108, 25, [[144, 0, 0, 72, 30, 12, 66, 12, 18, 18, 18, 18, 36, 18, 36, 18, 12, 30], [0, 144, 72, 0, 66, 12, 30, 12, 36, 18, 36, 18, 18, 18, 18, 18, 30, 12], [0, 72, 144, 0, 30, 12, 66, 12, 18, 18, 18, 18, 36, 18, 36, 18, 12, 30], [72, 0, 0, 144, 66, 12, 30, 12, 36, 18, 36, 18, 18, 18, 18, 18, 30, 12], [12, 12, 12, 12, 114, 24, 6, 24, 66, 30, 66, 30, 12, 30, 12, 30, 60, 6], [66, 30, 66, 30, 24, 114, 60, 6, 12, 12, 12, 12, 30, 12, 30, 12, 6, 24], [12, 12, 12, 12, 6, 24, 114, 24, 12, 30, 12, 30, 66, 30, 66, 30, 6, 60], [30, 66, 30, 66, 60, 6, 24, 114, 30, 12, 30, 12, 12, 12, 12, 12, 24, 6], [18, 18, 18, 18, 12, 30, 12, 30, 144, 0, 0, 72, 18, 36, 18, 36, 66, 12], [36, 18, 36, 18, 12, 66, 30, 12, 0, 144, 72, 0, 18, 18, 18, 18, 30, 12], [18, 18, 18, 18, 12, 30, 12, 30, 0, 72, 144, 0, 18, 36, 18, 36, 66, 12], [36, 18, 36, 18, 12, 66, 30, 12, 72, 0, 0, 144, 18, 18, 18, 18, 30, 12], [18, 18, 18, 18, 12, 30, 12, 30, 18, 36, 18, 36, 144, 0, 0, 72, 12, 66], [18, 36, 18, 36, 30, 12, 12, 66, 18, 18, 18, 18, 0, 144, 72, 0, 12, 30], [18, 18, 18, 18, 12, 30, 12, 30, 18, 36, 18, 36, 0, 72, 144, 0, 12, 66], [18, 36, 18, 36, 30, 12, 12, 66, 18, 18, 18, 18, 72, 0, 0, 144, 12, 30], [12, 30, 12, 30, 24, 6, 6, 60, 12, 12, 12, 12, 30, 66, 30, 66, 114, 24], [30, 12, 30, 12, 6, 60, 24, 6, 30, 66, 30, 66, 12, 12, 12, 12, 24, 114]]⟩
+theorem row084_inv : checkMatrix row084 row084_w = true := by decide +kernel
+
+def row085_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2], 168, 44, [[228, 0, 4, 112, 42, 36, 102, 24, 37, 37, 37, 37], [0, 228, 112, 4, 102, 24, 42, 36, 37, 37, 37, 37], [4, 112, 228, 0, 42, 36, 102, 24, 37, 37, 37, 37], [112, 4, 0, 228, 102, 24, 42, 36, 37, 37, 37, 37], [24, 36, 24, 36, 190, 40, 10, 76, 65, 65, 65, 65], [102, 42, 102, 42, 28, 190, 88, 10, 23, 23, 23, 23], [36, 24, 36, 24, 10, 76, 190, 40, 65, 65, 65, 65], [42, 102, 42, 102, 88, 10, 28, 190, 23, 23, 23, 23], [37, 37, 37, 37, 23, 65, 23, 65, 233, 23, 58, 58], [37, 37, 37, 37, 23, 65, 23, 65, 23, 233, 58, 58], [37, 37, 37, 37, 23, 65, 23, 65, 58, 58, 233, 23], [37, 37, 37, 37, 23, 65, 23, 65, 58, 58, 23, 233]]⟩
+theorem row085_inv : checkMatrix row085 row085_w = true := by decide +kernel
+
+def row086_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3], 1176, 313, [[1603, 21, 35, 805, 329, 217, 735, 175, 231, 301, 231, 301, 287, 287], [0, 1603, 784, 35, 735, 133, 308, 238, 392, 217, 392, 217, 252, 252], [35, 805, 1603, 21, 329, 217, 735, 175, 231, 301, 231, 301, 287, 287], [784, 35, 0, 1603, 735, 133, 308, 238, 392, 217, 392, 217, 252, 252], [133, 217, 133, 217, 1309, 217, 49, 469, 721, 301, 721, 301, 385, 385], [735, 329, 735, 329, 245, 1309, 651, 91, 147, 217, 147, 217, 203, 203], [238, 175, 238, 175, 91, 469, 1330, 280, 238, 553, 238, 553, 490, 490], [308, 735, 308, 735, 651, 49, 224, 1330, 308, 133, 308, 133, 168, 168], [217, 301, 217, 301, 217, 301, 133, 553, 1477, 217, 133, 553, 469, 469], [392, 231, 392, 231, 147, 721, 308, 238, 56, 1477, 728, 133, 252, 252], [217, 301, 217, 301, 217, 301, 133, 553, 133, 553, 1477, 217, 469, 469], [392, 231, 392, 231, 147, 721, 308, 238, 728, 133, 56, 1477, 252, 252], [252, 287, 252, 287, 203, 385, 168, 490, 252, 469, 252, 469, 1680, 112], [252, 287, 252, 287, 203, 385, 168, 490, 252, 469, 252, 469, 112, 1680]]⟩
+theorem row086_inv : checkMatrix row086 row086_w = true := by decide +kernel
+
+def row087_w : Witness := ⟨[0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3], 6468, 1583, [[8820, 0, 196, 4312, 1694, 1316, 4046, 728, 1022, 1484, 1022, 1484, 1022, 1484], [0, 8820, 4312, 196, 4046, 728, 1694, 1316, 1022, 1484, 1022, 1484, 1022, 1484], [196, 4312, 8820, 0, 1694, 1316, 4046, 728, 1022, 1484, 1022, 1484, 1022, 1484], [4312, 196, 0, 8820, 4046, 728, 1694, 1316, 1022, 1484, 1022, 1484, 1022, 1484], [728, 1316, 728, 1316, 7322, 1064, 266, 2828, 1946, 2408, 1946, 2408, 1946, 2408], [4046, 1694, 4046, 1694, 1232, 7322, 3584, 266, 560, 1022, 560, 1022, 560, 1022], [1316, 728, 1316, 728, 266, 2828, 7322, 1064, 1946, 2408, 1946, 2408, 1946, 2408], [1694, 4046, 1694, 4046, 3584, 266, 1232, 7322, 560, 1022, 560, 1022, 560, 1022], [1484, 1484, 1484, 1484, 1022, 2408, 1022, 2408, 8414, 560, 1022, 2408, 1022, 2408], [1022, 1022, 1022, 1022, 560, 1946, 560, 1946, 560, 8414, 4256, 1022, 4256, 1022], [1484, 1484, 1484, 1484, 1022, 2408, 1022, 2408, 1022, 2408, 8414, 560, 1022, 2408], [1022, 1022, 1022, 1022, 560, 1946, 560, 1946, 4256, 1022, 560, 8414, 4256, 1022], [1484, 1484, 1484, 1484, 1022, 2408, 1022, 2408, 1022, 2408, 1022, 2408, 8414, 560], [1022, 1022, 1022, 1022, 560, 1946, 560, 1946, 4256, 1022, 4256, 1022, 560, 8414]]⟩
+theorem row087_inv : checkMatrix row087 row087_w = true := by decide +kernel
+
+def row088_w : Witness := ⟨[0, 0, 0, 1, 0, 1, 0, 1, 1, 1], 900, 177, [[1200, 0, 270, 120, 270, 120, 270, 120, 150, 150], [0, 1200, 270, 120, 270, 120, 270, 120, 150, 150], [120, 120, 1030, 80, 70, 320, 70, 320, 270, 270], [270, 270, 80, 1030, 320, 70, 320, 70, 120, 120], [120, 120, 70, 320, 1030, 80, 70, 320, 270, 270], [270, 270, 320, 70, 80, 1030, 320, 70, 120, 120], [120, 120, 70, 320, 70, 320, 1030, 80, 270, 270], [270, 270, 320, 70, 320, 70, 80, 1030, 120, 120], [150, 150, 120, 270, 120, 270, 120, 270, 1200, 0], [150, 150, 120, 270, 120, 270, 120, 270, 0, 1200]]⟩
+theorem row088_inv : checkMatrix row088 row088_w = true := by decide +kernel
+
+end Kemeny.Bounds
+end InvPart4Source
+
+noncomputable section SmallPart4Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row067_small : (shortMax row067 && shortMin row067) = true := by decide +kernel
+
+theorem row068_small : (shortMax row068 && shortMin row068) = true := by decide +kernel
+
+theorem row069_small : (shortMax row069 && shortMin row069) = true := by decide +kernel
+
+theorem row070_small : (shortMax row070 && shortMin row070) = true := by decide +kernel
+
+theorem row071_small : (shortMax row071 && shortMin row071) = true := by decide +kernel
+
+theorem row072_small : (shortMax row072 && shortMin row072) = true := by decide +kernel
+
+theorem row073_small : (shortMax row073 && shortMin row073) = true := by decide +kernel
+
+theorem row074_small : (shortMax row074 && shortMin row074) = true := by decide +kernel
+
+theorem row075_small : (shortMax row075 && shortMin row075) = true := by decide +kernel
+
+theorem row076_small : (shortMax row076 && shortMin row076) = true := by decide +kernel
+
+theorem row077_small : (shortMax row077 && shortMin row077) = true := by decide +kernel
+
+theorem row078_small : (shortMax row078 && shortMin row078) = true := by decide +kernel
+
+theorem row079_small : (shortMax row079 && shortMin row079) = true := by decide +kernel
+
+theorem row080_small : (shortMax row080 && shortMin row080) = true := by decide +kernel
+
+theorem row081_small : (shortMax row081 && shortMin row081) = true := by decide +kernel
+
+theorem row082_small : (shortMax row082 && shortMin row082) = true := by decide +kernel
+
+theorem row083_small : (shortMax row083 && shortMin row083) = true := by decide +kernel
+
+theorem row084_small : (shortMax row084 && shortMin row084) = true := by decide +kernel
+
+theorem row085_small : (shortMax row085 && shortMin row085) = true := by decide +kernel
+
+theorem row086_small : (shortMax row086 && shortMin row086) = true := by decide +kernel
+
+theorem row087_small : (shortMax row087 && shortMin row087) = true := by decide +kernel
+
+theorem row088_small : (shortMax row088 && shortMin row088) = true := by decide +kernel
+
+end Kemeny.Bounds
+end SmallPart4Source
+
+noncomputable section BoundPart5Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row089 : Row := ⟨10101021423243434, [1, 2, 1, 1, 1, 1, 1, 2], [[2955, 3220, 2995, 2995, 3370, 3385, 3559, 3559], [3220, 2955, 2995, 2995, 3370, 3385, 3559, 3559], [2995, 2995, 2280, 2730, 2820, 2850, 3084, 3084], [2995, 2995, 2730, 2280, 2940, 2940, 3054, 3054], [3370, 3370, 2820, 2940, 2550, 2940, 3024, 3024], [3385, 3385, 2850, 2940, 2940, 2640, 3144, 3144], [3559, 3559, 3084, 3054, 3024, 3144, 2784, 3102], [3559, 3559, 3084, 3054, 3024, 3144, 3102, 2784]], 795, [1232, 1232, 0, 0, 0, 0, 943, 943], 14319874, 5333400⟩
+theorem row089_ok : check row089 = true := by decide +kernel
+
+def row090 : Row := ⟨101010213232323, [1, 2, 1, 1, 1, 2, 2], [[156, 170, 158, 158, 185, 185, 185], [170, 156, 158, 158, 185, 185, 185], [158, 158, 120, 144, 159, 159, 159], [158, 158, 144, 120, 159, 159, 159], [185, 185, 159, 159, 144, 165, 165], [185, 185, 159, 159, 165, 144, 165], [185, 185, 159, 159, 165, 165, 144]], 42, [81, 81, 0, 0, 44, 44, 44], 50826, 16968⟩
+theorem row090_ok : check row090 = true := by decide +kernel
+
+def row091 : Row := ⟨1010102132425343545, [1, 2, 1, 1, 1, 1, 1, 1, 1], [[624, 680, 632, 632, 720, 720, 720, 720, 746], [680, 624, 632, 632, 720, 720, 720, 720, 746], [632, 632, 480, 576, 604, 604, 628, 628, 642], [632, 632, 576, 480, 628, 628, 604, 604, 642], [720, 720, 604, 628, 561, 631, 637, 651, 646], [720, 720, 604, 628, 631, 561, 651, 637, 646], [720, 720, 628, 604, 637, 651, 561, 631, 646], [720, 720, 628, 604, 651, 637, 631, 561, 646], [746, 746, 642, 642, 646, 646, 646, 646, 588]], 168, [25, 25, 0, 0, 2, 2, 2, 2, 26], 57756, 18144⟩
+theorem row091_ok : check row091 = true := by decide +kernel
+
+def row092 : Row := ⟨10101021324243434, [1, 2, 1, 1, 1, 2, 1, 2], [[111, 121, 112, 112, 130, 130, 130, 130], [121, 111, 112, 112, 130, 130, 130, 130], [112, 112, 84, 102, 108, 108, 114, 114], [112, 112, 102, 84, 114, 114, 108, 108], [130, 130, 108, 114, 102, 114, 120, 120], [130, 130, 108, 114, 114, 102, 120, 120], [130, 130, 114, 108, 120, 120, 102, 114], [130, 130, 114, 108, 120, 120, 114, 102]], 30, [16, 16, 0, 0, 7, 7, 7, 7], 7352, 2640⟩
+theorem row092_ok : check row092 = true := by decide +kernel
+
+def row093 : Row := ⟨1010102121222, [1, 2, 1, 1, 2, 3], [[10857, 12111, 11682, 12297, 12297, 13882], [12111, 10857, 11682, 12297, 12297, 13882], [11682, 11682, 9570, 11670, 11670, 12760], [12297, 12297, 11670, 9945, 11655, 12880], [12297, 12297, 11670, 11655, 9945, 12880], [13882, 13882, 12760, 12880, 12880, 11495]], 3135, [217, 217, 0, 0, 0, 436], 11036608, 1310700⟩
+theorem row093_ok : check row093 = true := by decide +kernel
+
+def row094 : Row := ⟨101020312132333, [1, 1, 1, 1, 1, 1, 3], [[264, 297, 291, 297, 291, 300, 338], [297, 264, 291, 297, 300, 291, 338], [291, 291, 246, 300, 291, 291, 320], [297, 297, 300, 264, 291, 291, 338], [291, 300, 291, 291, 246, 291, 320], [300, 291, 291, 291, 291, 246, 320], [338, 338, 320, 338, 320, 320, 286]], 78, [1, 1, 0, 1, 0, 0, 3], 1872, 180⟩
+theorem row094_ok : check row094 = true := by decide +kernel
+
+def row095 : Row := ⟨102020312131323, [1, 2, 1, 1, 1, 2, 1], [[226, 252, 244, 254, 274, 274, 256], [252, 226, 244, 254, 274, 274, 256], [244, 244, 202, 242, 254, 254, 242], [254, 254, 242, 202, 244, 244, 242], [274, 274, 254, 244, 226, 252, 256], [274, 274, 254, 244, 252, 226, 256], [256, 256, 242, 242, 256, 256, 210]], 65, [1, 1, 0, 0, 1, 1, 0], 1026, 124⟩
+theorem row095_ok : check row095 = true := by decide +kernel
+
+def row096 : Row := ⟨101020213132323, [1, 1, 2, 1, 2, 1, 2], [[60, 74, 74, 74, 74, 75, 75], [74, 69, 77, 83, 83, 79, 79], [74, 77, 69, 83, 83, 79, 79], [74, 83, 83, 69, 77, 79, 79], [74, 83, 83, 77, 69, 79, 79], [75, 79, 79, 79, 79, 65, 75], [75, 79, 79, 79, 79, 75, 65]], 20, [0, 9, 9, 9, 9, 2, 2], 3124, 320⟩
+theorem row096_ok : check row096 = true := by decide +kernel
+
+def row097 : Row := ⟨100000000, [3, 3, 3, 3], [[40, 49, 49, 49], [49, 40, 49, 49], [49, 49, 40, 49], [49, 49, 49, 40]], 12, [1, 1, 1, 1], 187, 0⟩
+theorem row097_ok : check row097 = true := by decide +kernel
+
+def row098 : Row := ⟨10102031214243434, [1, 1, 1, 1, 1, 1, 1, 2], [[3530, 3970, 3870, 3995, 3925, 4035, 4269, 4269], [3970, 3530, 3870, 3995, 4035, 3925, 4269, 4269], [3870, 3870, 3230, 4020, 3910, 3910, 3914, 3914], [3995, 3995, 4020, 3575, 3940, 3940, 4324, 4324], [3925, 4035, 3910, 3940, 3365, 3915, 4119, 4119], [4035, 3925, 3910, 3940, 3915, 3365, 4119, 4119], [4269, 4269, 3914, 4324, 4119, 4119, 3629, 4047], [4269, 4269, 3914, 4324, 4119, 4119, 4047, 3629]], 1045, [1715, 1715, 0, 2824, 0, 0, 3143, 3143], 50979314, 4735940⟩
+theorem row098_ok : check row098 = true := by decide +kernel
+
+def row099 : Row := ⟨10101011111, [1, 2, 2, 3, 3], [[1260, 1435, 1435, 1572, 1572], [1435, 1260, 1435, 1572, 1572], [1435, 1435, 1260, 1572, 1572], [1572, 1572, 1572, 1309, 1584], [1572, 1572, 1572, 1584, 1309]], 385, [251, 251, 251, 586, 586], 2879014, 0⟩
+theorem row099_ok : check row099 = true := by decide +kernel
+
+def row100 : Row := ⟨1010202121222, [1, 1, 2, 1, 2, 3], [[288, 334, 334, 334, 334, 369], [334, 297, 337, 353, 353, 370], [334, 337, 297, 353, 353, 370], [334, 353, 353, 297, 337, 370], [334, 353, 353, 337, 297, 370], [369, 370, 370, 370, 370, 315]], 90, [0, 11, 11, 11, 11, 28], 25100, 144⟩
+theorem row100_ok : check row100 = true := by decide +kernel
+
+def row101 : Row := ⟨10101010111, [1, 2, 2, 2, 3], [[92, 108, 108, 108, 115], [108, 92, 108, 108, 115], [108, 108, 92, 108, 115], [108, 108, 108, 92, 115], [115, 115, 115, 115, 98]], 28, [17, 17, 17, 17, 44], 12132, 0⟩
+theorem row101_ok : check row101 = true := by decide +kernel
+
+def row102 : Row := ⟨1020202121212, [1, 2, 2, 1, 2, 2], [[90, 102, 102, 110, 110, 110], [102, 90, 102, 110, 110, 110], [102, 102, 90, 110, 110, 110], [110, 110, 110, 90, 102, 102], [110, 110, 110, 102, 90, 102], [110, 110, 110, 102, 102, 90]], 27, [1, 1, 1, 1, 1, 1], 624, 0⟩
+theorem row102_ok : check row102 = true := by decide +kernel
+
+def row103 : Row := ⟨1010203121425343545, [1, 1, 1, 1, 1, 1, 1, 1, 1], [[153, 172, 169, 172, 169, 174, 180, 181, 181], [172, 153, 169, 172, 174, 169, 181, 180, 181], [169, 169, 144, 174, 169, 169, 169, 169, 174], [172, 172, 174, 153, 169, 169, 181, 181, 180], [169, 174, 169, 169, 144, 169, 169, 174, 169], [174, 169, 169, 169, 169, 144, 174, 169, 169], [180, 181, 169, 181, 169, 174, 153, 172, 172], [181, 180, 169, 181, 174, 169, 172, 153, 172], [181, 181, 174, 180, 169, 169, 172, 172, 153]], 45, [1, 1, 0, 1, 0, 0, 1, 1, 1], 1039, 90⟩
+theorem row103_ok : check row103 = true := by decide +kernel
+
+def row104 : Row := ⟨101020313132323, [1, 1, 1, 1, 2, 1, 2], [[1148, 1316, 1330, 1339, 1339, 1402, 1402], [1316, 1148, 1330, 1402, 1402, 1339, 1339], [1330, 1330, 1190, 1409, 1409, 1409, 1409], [1339, 1402, 1409, 1205, 1358, 1439, 1439], [1339, 1402, 1409, 1358, 1205, 1439, 1439], [1402, 1339, 1409, 1439, 1439, 1205, 1358], [1402, 1339, 1409, 1439, 1439, 1358, 1205]], 357, [0, 0, 65, 73, 73, 73, 73], 488778, 8568⟩
+theorem row104_ok : check row104 = true := by decide +kernel
+
+def row105 : Row := ⟨1010202121212, [1, 1, 2, 1, 2, 2], [[1232, 1441, 1441, 1484, 1484, 1484], [1441, 1298, 1463, 1539, 1539, 1539], [1441, 1463, 1298, 1539, 1539, 1539], [1484, 1539, 1539, 1288, 1498, 1498], [1484, 1539, 1539, 1498, 1288, 1498], [1484, 1539, 1539, 1498, 1498, 1288]], 385, [0, 333, 333, 317, 317, 317], 2383002, 24024⟩
+theorem row105_ok : check row105 = true := by decide +kernel
+
+def row106 : Row := ⟨10101010101, [1, 2, 2, 2, 2], [[50, 59, 59, 59, 59], [59, 50, 59, 59, 59], [59, 59, 50, 59, 59], [59, 59, 59, 50, 59], [59, 59, 59, 59, 50]], 15, [1, 1, 1, 1, 1], 286, 0⟩
+theorem row106_ok : check row106 = true := by decide +kernel
+
+def row107 : Row := ⟨1010102021212, [1, 2, 1, 2, 1, 2], [[40, 46, 47, 47, 47, 47], [46, 40, 47, 47, 47, 47], [47, 47, 40, 46, 47, 47], [47, 47, 46, 40, 47, 47], [47, 47, 47, 47, 40, 46], [47, 47, 47, 47, 46, 40]], 12, [1, 1, 1, 1, 1, 1], 274, 0⟩
+theorem row107_ok : check row107 = true := by decide +kernel
+
+def row108 : Row := ⟨101020312132323, [1, 1, 1, 1, 1, 1, 2], [[800, 904, 904, 904, 904, 955, 955], [904, 794, 902, 922, 934, 939, 939], [904, 902, 794, 934, 922, 939, 939], [904, 922, 934, 794, 902, 939, 939], [904, 934, 922, 902, 794, 939, 939], [955, 939, 939, 939, 939, 810, 930], [955, 939, 939, 939, 939, 930, 810]], 240, [64, 53, 53, 53, 53, 102, 102], 437668, 0⟩
+theorem row108_ok : check row108 = true := by decide +kernel
+
+def row109 : Row := ⟨10102041314232434, [1, 1, 1, 1, 1, 1, 1, 1], [[555, 631, 634, 631, 634, 651, 658, 658], [631, 555, 634, 651, 658, 631, 634, 658], [634, 634, 564, 658, 654, 658, 654, 660], [631, 651, 658, 555, 634, 631, 658, 634], [634, 658, 654, 634, 564, 658, 660, 654], [651, 631, 658, 631, 658, 555, 634, 634], [658, 634, 654, 658, 660, 634, 564, 654], [658, 658, 660, 634, 654, 634, 654, 564]], 168, [13, 13, 29, 13, 29, 13, 29, 29], 107020, 0⟩
+theorem row109_ok : check row109 = true := by decide +kernel
+
+def row110 : Row := ⟨1010203141524253435, [1, 1, 1, 1, 1, 1, 1, 1, 1], [[30, 34, 34, 34, 34, 35, 35, 35, 35], [34, 30, 34, 35, 35, 34, 34, 35, 35], [34, 34, 30, 35, 35, 35, 35, 34, 34], [34, 35, 35, 30, 34, 34, 35, 34, 35], [34, 35, 35, 34, 30, 35, 34, 35, 34], [35, 34, 35, 34, 35, 30, 34, 34, 35], [35, 34, 35, 35, 34, 34, 30, 35, 34], [35, 35, 34, 34, 35, 34, 35, 30, 34], [35, 35, 34, 35, 34, 35, 34, 34, 30]], 9, [1, 1, 1, 1, 1, 1, 1, 1, 1], 306, 0⟩
+theorem row110_ok : check row110 = true := by decide +kernel
+
+end Kemeny.Bounds
+end BoundPart5Source
+
+noncomputable section InvPart5Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def row089_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4], 50880, 12925, [[69420, 600, 1580, 34520, 14380, 8920, 32320, 5980, 10840, 10540, 9280, 13660, 9100, 13720, 9100, 13720], [0, 69420, 33920, 1580, 32320, 4780, 13780, 9520, 17260, 7360, 16660, 8560, 10720, 10540, 10720, 10540], [1580, 34520, 69420, 600, 14380, 8920, 32320, 5980, 10840, 10540, 9280, 13660, 9100, 13720, 9100, 13720], [33920, 1580, 0, 69420, 32320, 4780, 13780, 9520, 17260, 7360, 16660, 8560, 10720, 10540, 10720, 10540], [4780, 8920, 4780, 8920, 56620, 7000, 1600, 19420, 30040, 10540, 30400, 9820, 18700, 13720, 18700, 13720], [32320, 14380, 32320, 14380, 11200, 56620, 29140, 2800, 7660, 7360, 6100, 10480, 5920, 10540, 5920, 10540], [9520, 5980, 9520, 5980, 2800, 19420, 57220, 8800, 10780, 20080, 8260, 25120, 13840, 23260, 13840, 23260], [13780, 32320, 13780, 32320, 29140, 1600, 10600, 57220, 14080, 4180, 13480, 5380, 7540, 7360, 7540, 7360], [7360, 10540, 7360, 10540, 7360, 10540, 4180, 20080, 61420, 7360, 4180, 20080, 32800, 10540, 32800, 10540], [17260, 10840, 17260, 10840, 7660, 30040, 14080, 10780, 3160, 61420, 31360, 5020, 5260, 13720, 5260, 13720], [8560, 13660, 8560, 13660, 10480, 9820, 5380, 25120, 5020, 20080, 62980, 5920, 10960, 23260, 10960, 23260], [16660, 9280, 16660, 9280, 6100, 30400, 13480, 8260, 31360, 4180, 1960, 62980, 16180, 7360, 16180, 7360], [10540, 13720, 10540, 13720, 10540, 13720, 7360, 23260, 13720, 10540, 7360, 23260, 66508, 3544, 5452, 23896], [10720, 9100, 10720, 9100, 5920, 18700, 7540, 13840, 5260, 32800, 16180, 10960, 2176, 66508, 32704, 5452], [10540, 13720, 10540, 13720, 10540, 13720, 7360, 23260, 13720, 10540, 7360, 23260, 5452, 23896, 66508, 3544], [10720, 9100, 10720, 9100, 5920, 18700, 7540, 13840, 5260, 32800, 16180, 10960, 32704, 5452, 2176, 66508]]⟩
+theorem row089_inv : checkMatrix row089 row089_w = true := by decide +kernel
+
+def row090_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3], 1176, 302, [[1596, 0, 28, 784, 308, 224, 728, 140, 224, 308, 224, 308, 224, 308], [0, 1596, 784, 28, 728, 140, 308, 224, 308, 224, 308, 224, 308, 224], [28, 784, 1596, 0, 308, 224, 728, 140, 224, 308, 224, 308, 224, 308], [784, 28, 0, 1596, 728, 140, 308, 224, 308, 224, 308, 224, 308, 224], [140, 224, 140, 224, 1316, 224, 56, 476, 560, 308, 560, 308, 560, 308], [728, 308, 728, 308, 224, 1316, 644, 56, 140, 224, 140, 224, 140, 224], [224, 140, 224, 140, 56, 476, 1316, 224, 308, 560, 308, 560, 308, 560], [308, 728, 308, 728, 644, 56, 224, 1316, 224, 140, 224, 140, 224, 140], [224, 308, 224, 308, 224, 308, 140, 560, 1526, 98, 203, 539, 203, 539], [308, 224, 308, 224, 140, 560, 224, 308, 98, 1526, 539, 203, 539, 203], [224, 308, 224, 308, 224, 308, 140, 560, 203, 539, 1526, 98, 203, 539], [308, 224, 308, 224, 140, 560, 224, 308, 539, 203, 98, 1526, 539, 203], [224, 308, 224, 308, 224, 308, 140, 560, 203, 539, 203, 539, 1526, 98], [308, 224, 308, 224, 140, 560, 224, 308, 539, 203, 539, 203, 98, 1526]]⟩
+theorem row090_inv : checkMatrix row090 row090_w = true := by decide +kernel
+
+def row091_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5], 1512, 368, [[2052, 0, 36, 1008, 420, 240, 960, 132, 288, 324, 288, 324, 504, 216, 504, 216, 312, 312], [0, 2052, 1008, 36, 960, 132, 420, 240, 504, 216, 504, 216, 288, 324, 288, 324, 312, 312], [36, 1008, 2052, 0, 420, 240, 960, 132, 288, 324, 288, 324, 504, 216, 504, 216, 312, 312], [1008, 36, 0, 2052, 960, 132, 420, 240, 504, 216, 504, 216, 288, 324, 288, 324, 312, 312], [132, 240, 132, 240, 1668, 192, 48, 516, 888, 276, 888, 276, 240, 600, 240, 600, 480, 480], [960, 420, 960, 420, 336, 1668, 876, 48, 204, 240, 204, 240, 420, 132, 420, 132, 228, 228], [240, 132, 240, 132, 48, 516, 1668, 192, 240, 600, 240, 600, 888, 276, 888, 276, 480, 480], [420, 960, 420, 960, 876, 48, 336, 1668, 420, 132, 420, 132, 204, 240, 204, 240, 228, 228], [216, 324, 216, 324, 240, 276, 132, 600, 1854, 108, 90, 612, 198, 936, 450, 432, 942, 186], [504, 288, 504, 288, 204, 888, 420, 240, 63, 1854, 945, 90, 351, 198, 225, 450, 123, 501], [216, 324, 216, 324, 240, 276, 132, 600, 90, 612, 1854, 108, 450, 432, 198, 936, 186, 942], [504, 288, 504, 288, 204, 888, 420, 240, 945, 90, 63, 1854, 225, 450, 351, 198, 501, 123], [324, 216, 324, 216, 132, 600, 240, 276, 198, 936, 450, 432, 1854, 108, 90, 612, 942, 186], [288, 504, 288, 504, 420, 240, 204, 888, 351, 198, 225, 450, 63, 1854, 945, 90, 123, 501], [324, 216, 324, 216, 132, 600, 240, 276, 450, 432, 198, 936, 90, 612, 1854, 108, 186, 942], [288, 504, 288, 504, 420, 240, 204, 888, 225, 450, 351, 198, 945, 90, 63, 1854, 501, 123], [312, 312, 312, 312, 228, 480, 228, 480, 501, 186, 123, 942, 501, 186, 123, 942, 1929, 39], [312, 312, 312, 312, 228, 480, 228, 480, 123, 942, 501, 186, 123, 942, 501, 186, 39, 1929]]⟩
+theorem row091_inv : checkMatrix row091 row091_w = true := by decide +kernel
+
+def row092_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4], 1920, 481, [[2592, 0, 32, 1280, 520, 304, 1192, 208, 352, 424, 352, 424, 640, 328, 640, 328], [0, 2592, 1280, 32, 1192, 208, 520, 304, 640, 328, 640, 328, 352, 424, 352, 424], [32, 1280, 2592, 0, 520, 304, 1192, 208, 352, 424, 352, 424, 640, 328, 640, 328], [1280, 32, 0, 2592, 1192, 208, 520, 304, 640, 328, 640, 328, 352, 424, 352, 424], [208, 304, 208, 304, 2104, 352, 88, 640, 1168, 472, 1168, 472, 304, 760, 304, 760], [1192, 520, 1192, 520, 400, 2104, 1072, 88, 232, 304, 232, 304, 520, 208, 520, 208], [304, 208, 304, 208, 88, 640, 2104, 352, 304, 760, 304, 760, 1168, 472, 1168, 472], [520, 1192, 520, 1192, 1072, 88, 400, 2104, 520, 208, 520, 208, 232, 304, 232, 304], [328, 424, 328, 424, 304, 472, 208, 760, 2440, 208, 136, 976, 424, 880, 424, 880], [640, 352, 640, 352, 232, 1168, 520, 304, 64, 2440, 1216, 136, 352, 424, 352, 424], [328, 424, 328, 424, 304, 472, 208, 760, 136, 976, 2440, 208, 424, 880, 424, 880], [640, 352, 640, 352, 232, 1168, 520, 304, 1216, 136, 64, 2440, 352, 424, 352, 424], [424, 328, 424, 328, 208, 760, 304, 472, 424, 880, 424, 880, 2440, 208, 136, 976], [352, 640, 352, 640, 520, 304, 232, 1168, 352, 424, 352, 424, 64, 2440, 1216, 136], [424, 328, 424, 328, 208, 760, 304, 472, 424, 880, 424, 880, 136, 976, 2440, 208], [352, 640, 352, 640, 520, 304, 232, 1168, 352, 424, 352, 424, 1216, 136, 64, 2440]]⟩
+theorem row092_inv : checkMatrix row092 row092_w = true := by decide +kernel
+
+def row093_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2], 150480, 34969, [[188892, 7128, 8316, 67320, 24684, 34584, 61644, 25344, 61644, 25344, 32604, 32604], [0, 188892, 90288, 8316, 86064, 16764, 27984, 31284, 27984, 31284, 30624, 30624], [8316, 67320, 188892, 7128, 24684, 34584, 61644, 25344, 61644, 25344, 32604, 32604], [90288, 8316, 0, 188892, 86064, 16764, 27984, 31284, 27984, 31284, 30624, 30624], [16764, 34584, 16764, 34584, 172524, 24024, 19404, 62304, 19404, 62304, 53724, 53724], [86064, 24684, 86064, 24684, 12144, 172524, 49104, 12804, 49104, 12804, 20064, 20064], [31284, 25344, 31284, 25344, 12804, 62304, 179364, 20664, 15204, 61704, 52404, 52404], [27984, 61644, 27984, 61644, 49104, 19404, 11184, 179364, 65904, 15204, 25344, 25344], [31284, 25344, 31284, 25344, 12804, 62304, 15204, 61704, 179364, 20664, 52404, 52404], [27984, 61644, 27984, 61644, 49104, 19404, 65904, 15204, 11184, 179364, 25344, 25344], [30624, 32604, 30624, 32604, 20064, 53724, 25344, 52404, 25344, 52404, 207504, 6864], [30624, 32604, 30624, 32604, 20064, 53724, 25344, 52404, 25344, 52404, 6864, 207504]]⟩
+theorem row093_inv : checkMatrix row093 row093_w = true := by decide +kernel
+
+def row094_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3], 7644, 1587, [[9114, 0, 294, 2352, 630, 1680, 4410, 294, 4158, 798, 1806, 1386, 1470, 1470], [0, 9114, 4410, 294, 4158, 798, 294, 2352, 630, 1680, 1806, 1386, 1470, 1470], [294, 2352, 9114, 0, 630, 1680, 294, 4410, 1806, 1386, 4158, 798, 1470, 1470], [4410, 294, 0, 9114, 4158, 798, 2352, 294, 1806, 1386, 630, 1680, 1470, 1470], [798, 1680, 798, 1680, 8778, 1008, 1386, 1386, 546, 3066, 546, 3066, 2562, 2562], [4158, 630, 4158, 630, 84, 8778, 1806, 1806, 2436, 546, 2436, 546, 924, 924], [2352, 294, 294, 4410, 1806, 1386, 9114, 0, 630, 1680, 4158, 798, 1470, 1470], [294, 4410, 2352, 294, 1806, 1386, 0, 9114, 4158, 798, 630, 1680, 1470, 1470], [1680, 798, 1386, 1386, 546, 3066, 798, 1680, 8778, 1008, 546, 3066, 2562, 2562], [630, 4158, 1806, 1806, 2436, 546, 4158, 630, 84, 8778, 2436, 546, 924, 924], [1386, 1386, 1680, 798, 546, 3066, 1680, 798, 546, 3066, 8778, 1008, 2562, 2562], [1806, 1806, 630, 4158, 2436, 546, 630, 4158, 2436, 546, 84, 8778, 924, 924], [1470, 1470, 1470, 1470, 924, 2562, 1470, 1470, 924, 2562, 924, 2562, 10388, 196], [1470, 1470, 1470, 1470, 924, 2562, 1470, 1470, 924, 2562, 924, 2562, 196, 10388]]⟩
+theorem row094_inv : checkMatrix row094 row094_w = true := by decide +kernel
+
+def row095_w : Witness := ⟨[0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3], 12740, 2829, [[16002, 448, 714, 5544, 2086, 2800, 1596, 5250, 2968, 2506, 2968, 2506, 5194, 1764], [0, 16002, 7644, 714, 7448, 1106, 2058, 2576, 1862, 2968, 1862, 2968, 2324, 2814], [714, 5544, 16002, 448, 2086, 2800, 1596, 5250, 2968, 2506, 2968, 2506, 5194, 1764], [7644, 714, 0, 16002, 7448, 1106, 2058, 2576, 1862, 2968, 1862, 2968, 2324, 2814], [1106, 2800, 1106, 2800, 14630, 1232, 4340, 1722, 2576, 5250, 2576, 5250, 1274, 5684], [7448, 2086, 7448, 2086, 1176, 14630, 686, 4340, 2058, 1596, 2058, 1596, 4284, 854], [2576, 5250, 2576, 5250, 4340, 1722, 14630, 1232, 1106, 2800, 1106, 2800, 5684, 1274], [2058, 1596, 2058, 1596, 686, 4340, 1176, 14630, 7448, 2086, 7448, 2086, 854, 4284], [2968, 2506, 2968, 2506, 1596, 5250, 2086, 2800, 16002, 448, 714, 5544, 1764, 5194], [1862, 2968, 1862, 2968, 2058, 2576, 7448, 1106, 0, 16002, 7644, 714, 2814, 2324], [2968, 2506, 2968, 2506, 1596, 5250, 2086, 2800, 714, 5544, 16002, 448, 1764, 5194], [1862, 2968, 1862, 2968, 2058, 2576, 7448, 1106, 7644, 714, 0, 16002, 2814, 2324], [2814, 1764, 2814, 1764, 854, 5684, 4284, 1274, 2324, 5194, 2324, 5194, 15134, 924], [2324, 5194, 2324, 5194, 4284, 1274, 854, 5684, 2814, 1764, 2814, 1764, 924, 15134]]⟩
+theorem row095_inv : checkMatrix row095 row095_w = true := by decide +kernel
+
+def row096_w : Witness := ⟨[0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3], 1960, 458, [[2198, 238, 168, 378, 168, 378, 1148, 378, 1148, 378, 203, 693, 203, 693], [238, 2198, 1148, 378, 1148, 378, 168, 378, 168, 378, 693, 203, 693, 203], [378, 378, 2464, 126, 112, 910, 308, 518, 308, 518, 833, 343, 833, 343], [1148, 168, 0, 2464, 1176, 112, 588, 308, 588, 308, 378, 378, 378, 378], [378, 378, 112, 910, 2464, 126, 308, 518, 308, 518, 833, 343, 833, 343], [1148, 168, 1176, 112, 0, 2464, 588, 308, 588, 308, 378, 378, 378, 378], [378, 378, 308, 518, 308, 518, 2464, 126, 112, 910, 343, 833, 343, 833], [168, 1148, 588, 308, 588, 308, 0, 2464, 1176, 112, 378, 378, 378, 378], [378, 378, 308, 518, 308, 518, 112, 910, 2464, 126, 343, 833, 343, 833], [168, 1148, 588, 308, 588, 308, 1176, 112, 0, 2464, 378, 378, 378, 378], [203, 693, 378, 343, 378, 343, 378, 833, 378, 833, 2373, 168, 168, 903], [693, 203, 378, 833, 378, 833, 378, 343, 378, 343, 168, 2373, 903, 168], [203, 693, 378, 343, 378, 343, 378, 833, 378, 833, 168, 903, 2373, 168], [693, 203, 378, 833, 378, 833, 378, 343, 378, 343, 903, 168, 168, 2373]]⟩
+theorem row096_inv : checkMatrix row096 row096_w = true := by decide +kernel
+
+def row097_w : Witness := ⟨[0, 0, 0, 0, 0, 0, 0, 0], 192, 25, [[224, 0, 28, 28, 28, 28, 28, 28], [0, 224, 28, 28, 28, 28, 28, 28], [28, 28, 224, 0, 28, 28, 28, 28], [28, 28, 0, 224, 28, 28, 28, 28], [28, 28, 28, 28, 224, 0, 28, 28], [28, 28, 28, 28, 0, 224, 28, 28], [28, 28, 28, 28, 28, 28, 224, 0], [28, 28, 28, 28, 28, 28, 0, 224]]⟩
+theorem row097_inv : checkMatrix row097 row097_w = true := by decide +kernel
+
+def row098_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4], 267520, 59641, [[323296, 7616, 13536, 92096, 33136, 52896, 159776, 18976, 154416, 29696, 69936, 57856, 34656, 69616, 34656, 69616], [2816, 323296, 157696, 13536, 151696, 25536, 14656, 85056, 27216, 59936, 69456, 45856, 80256, 42256, 80256, 42256], [13536, 92096, 323296, 7616, 33136, 52896, 18976, 159776, 69936, 57856, 154416, 29696, 34656, 69616, 34656, 69616], [157696, 13536, 2816, 323296, 151696, 25536, 85056, 14656, 69456, 45856, 27216, 59936, 80256, 42256, 80256, 42256], [25536, 52896, 25536, 52896, 303696, 31616, 43776, 43776, 17936, 95456, 17936, 95456, 159296, 48336, 159296, 48336], [151696, 33136, 151696, 33136, 16416, 303696, 72656, 72656, 95456, 27056, 95456, 27056, 17936, 52896, 17936, 52896], [85056, 18976, 14656, 159776, 72656, 43776, 327296, 3456, 27536, 67936, 154256, 25696, 49856, 60496, 49856, 60496], [14656, 159776, 85056, 18976, 72656, 43776, 3456, 327296, 154256, 25696, 27536, 67936, 49856, 60496, 49856, 60496], [59936, 29696, 45856, 57856, 27056, 95456, 25696, 67936, 314736, 24896, 19056, 123456, 52896, 112176, 52896, 112176], [27216, 154416, 69456, 69936, 95456, 17936, 154256, 27536, 10656, 314736, 95136, 19056, 48336, 34656, 48336, 34656], [45856, 57856, 59936, 29696, 27056, 95456, 67936, 25696, 19056, 123456, 314736, 24896, 52896, 112176, 52896, 112176], [69456, 69936, 27216, 154416, 95456, 17936, 27536, 154256, 95136, 19056, 10656, 314736, 48336, 34656, 48336, 34656], [42256, 69616, 42256, 69616, 52896, 48336, 60496, 60496, 34656, 112176, 34656, 112176, 336528, 11552, 15504, 118560], [80256, 34656, 80256, 34656, 17936, 159296, 49856, 49856, 48336, 52896, 48336, 52896, 0, 336528, 160512, 15504], [42256, 69616, 42256, 69616, 52896, 48336, 60496, 60496, 34656, 112176, 34656, 112176, 15504, 118560, 336528, 11552], [80256, 34656, 80256, 34656, 17936, 159296, 49856, 49856, 48336, 52896, 48336, 52896, 160512, 15504, 0, 336528]]⟩
+theorem row098_inv : checkMatrix row098 row098_w = true := by decide +kernel
+
+def row099_w : Witness := ⟨[0, 1, 0, 1, 0, 1, 1, 1, 1, 1], 1540, 329, [[1834, 168, 154, 448, 154, 448, 406, 406, 406, 406], [0, 1834, 840, 154, 840, 154, 252, 252, 252, 252], [154, 448, 1834, 168, 154, 448, 406, 406, 406, 406], [840, 154, 0, 1834, 840, 154, 252, 252, 252, 252], [154, 448, 154, 448, 1834, 168, 406, 406, 406, 406], [840, 154, 840, 154, 0, 1834, 252, 252, 252, 252], [252, 406, 252, 406, 252, 406, 1968, 120, 384, 384], [252, 406, 252, 406, 252, 406, 120, 1968, 384, 384], [252, 406, 252, 406, 252, 406, 384, 384, 1968, 120], [252, 406, 252, 406, 252, 406, 384, 384, 120, 1968]]⟩
+theorem row099_inv : checkMatrix row099 row099_w = true := by decide +kernel
+
+def row100_w : Witness := ⟨[0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2], 1440, 325, [[1672, 88, 100, 352, 100, 352, 820, 208, 820, 208, 310, 310], [88, 1672, 820, 208, 820, 208, 100, 352, 100, 352, 310, 310], [208, 352, 1740, 168, 140, 488, 220, 472, 220, 472, 430, 430], [820, 100, 0, 1740, 800, 140, 400, 220, 400, 220, 250, 250], [208, 352, 140, 488, 1740, 168, 220, 472, 220, 472, 430, 430], [820, 100, 800, 140, 0, 1740, 400, 220, 400, 220, 250, 250], [352, 208, 220, 472, 220, 472, 1740, 168, 140, 488, 430, 430], [100, 820, 400, 220, 400, 220, 0, 1740, 800, 140, 250, 250], [352, 208, 220, 472, 220, 472, 140, 488, 1740, 168, 430, 430], [100, 820, 400, 220, 400, 220, 800, 140, 0, 1740, 250, 250], [310, 310, 250, 430, 250, 430, 250, 430, 250, 430, 1900, 100], [310, 310, 250, 430, 250, 430, 250, 430, 250, 430, 100, 1900]]⟩
+theorem row100_inv : checkMatrix row100 row100_w = true := by decide +kernel
+
+def row101_w : Witness := ⟨[0, 1, 0, 1, 0, 1, 0, 1, 1, 1], 1400, 256, [[1640, 80, 140, 380, 140, 380, 140, 380, 340, 340], [0, 1640, 500, 140, 500, 140, 500, 140, 200, 200], [140, 380, 1640, 80, 140, 380, 140, 380, 340, 340], [500, 140, 0, 1640, 500, 140, 500, 140, 200, 200], [140, 380, 140, 380, 1640, 80, 140, 380, 340, 340], [500, 140, 500, 140, 0, 1640, 500, 140, 200, 200], [140, 380, 140, 380, 140, 380, 1640, 80, 340, 340], [500, 140, 500, 140, 500, 140, 0, 1640, 200, 200], [200, 340, 200, 340, 200, 340, 200, 340, 1775, 25], [200, 340, 200, 340, 200, 340, 200, 340, 25, 1775]]⟩
+theorem row101_inv : checkMatrix row101 row101_w = true := by decide +kernel
+
+def row102_w : Witness := ⟨[0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], 216, 41, [[258, 12, 18, 60, 18, 60, 38, 56, 38, 56, 38, 56], [0, 258, 120, 18, 120, 18, 20, 38, 20, 38, 20, 38], [18, 60, 258, 12, 18, 60, 38, 56, 38, 56, 38, 56], [120, 18, 0, 258, 120, 18, 20, 38, 20, 38, 20, 38], [18, 60, 18, 60, 258, 12, 38, 56, 38, 56, 38, 56], [120, 18, 120, 18, 0, 258, 20, 38, 20, 38, 20, 38], [38, 56, 38, 56, 38, 56, 258, 12, 18, 60, 18, 60], [20, 38, 20, 38, 20, 38, 0, 258, 120, 18, 120, 18], [38, 56, 38, 56, 38, 56, 18, 60, 258, 12, 18, 60], [20, 38, 20, 38, 20, 38, 120, 18, 0, 258, 120, 18], [38, 56, 38, 56, 38, 56, 18, 60, 18, 60, 258, 12], [20, 38, 20, 38, 20, 38, 120, 18, 120, 18, 0, 258]]⟩
+theorem row102_inv : checkMatrix row102 row102_w = true := by decide +kernel
+
+def row103_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5], 180, 37, [[216, 0, 8, 56, 18, 36, 104, 8, 102, 12, 46, 28, 18, 54, 26, 38, 50, 26], [0, 216, 104, 8, 102, 12, 8, 56, 18, 36, 46, 28, 54, 18, 50, 26, 26, 38], [8, 56, 216, 0, 18, 36, 8, 104, 46, 28, 102, 12, 26, 38, 18, 54, 26, 50], [104, 8, 0, 216, 102, 12, 56, 8, 46, 28, 18, 36, 50, 26, 54, 18, 38, 26], [12, 36, 12, 36, 206, 8, 28, 28, 10, 64, 10, 64, 102, 18, 102, 18, 46, 46], [102, 18, 102, 18, 8, 206, 46, 46, 64, 10, 64, 10, 12, 36, 12, 36, 28, 28], [56, 8, 8, 104, 46, 28, 216, 0, 18, 36, 102, 12, 38, 26, 26, 50, 18, 54], [8, 104, 56, 8, 46, 28, 0, 216, 102, 12, 18, 36, 26, 50, 38, 26, 54, 18], [36, 12, 28, 28, 10, 64, 12, 36, 206, 8, 10, 64, 18, 102, 46, 46, 102, 18], [18, 102, 46, 46, 64, 10, 102, 18, 8, 206, 64, 10, 36, 12, 28, 28, 12, 36], [28, 28, 36, 12, 10, 64, 36, 12, 10, 64, 206, 8, 46, 46, 18, 102, 18, 102], [46, 46, 18, 102, 64, 10, 18, 102, 64, 10, 8, 206, 28, 28, 36, 12, 36, 12], [18, 54, 26, 38, 36, 18, 50, 26, 12, 102, 28, 46, 216, 0, 8, 56, 104, 8], [54, 18, 50, 26, 12, 102, 26, 38, 36, 18, 28, 46, 0, 216, 104, 8, 8, 56], [26, 38, 18, 54, 36, 18, 26, 50, 28, 46, 12, 102, 8, 56, 216, 0, 8, 104], [50, 26, 54, 18, 12, 102, 38, 26, 28, 46, 36, 18, 104, 8, 0, 216, 56, 8], [38, 26, 26, 50, 28, 46, 18, 54, 36, 18, 12, 102, 56, 8, 8, 104, 216, 0], [26, 50, 38, 26, 28, 46, 54, 18, 12, 102, 36, 18, 8, 104, 56, 8, 0, 216]]⟩
+theorem row103_inv : checkMatrix row103 row103_w = true := by decide +kernel
+
+def row104_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3], 9996, 2295, [[11718, 840, 1134, 2016, 714, 2856, 5922, 1554, 5922, 1554, 1218, 2730, 1218, 2730], [448, 11718, 5740, 1134, 5712, 1190, 728, 2436, 728, 2436, 3080, 1848, 3080, 1848], [1134, 2016, 11718, 840, 714, 2856, 1218, 2730, 1218, 2730, 5922, 1554, 5922, 1554], [5740, 1134, 448, 11718, 5712, 1190, 3080, 1848, 3080, 1848, 728, 2436, 728, 2436], [1190, 2856, 1190, 2856, 12138, 952, 1666, 3570, 1666, 3570, 1666, 3570, 1666, 3570], [5712, 714, 5712, 714, 0, 12138, 2856, 1428, 2856, 1428, 2856, 1428, 2856, 1428], [2436, 1554, 1848, 2730, 1428, 3570, 12348, 840, 924, 3696, 1932, 3444, 1932, 3444], [728, 5922, 3080, 1218, 2856, 1666, 112, 12348, 5824, 924, 1792, 1932, 1792, 1932], [2436, 1554, 1848, 2730, 1428, 3570, 924, 3696, 12348, 840, 1932, 3444, 1932, 3444], [728, 5922, 3080, 1218, 2856, 1666, 5824, 924, 112, 12348, 1792, 1932, 1792, 1932], [1848, 2730, 2436, 1554, 1428, 3570, 1932, 3444, 1932, 3444, 12348, 840, 924, 3696], [3080, 1218, 728, 5922, 2856, 1666, 1792, 1932, 1792, 1932, 112, 12348, 5824, 924], [1848, 2730, 2436, 1554, 1428, 3570, 1932, 3444, 1932, 3444, 924, 3696, 12348, 840], [3080, 1218, 728, 5922, 2856, 1666, 1792, 1932, 1792, 1932, 5824, 924, 112, 12348]]⟩
+theorem row104_inv : checkMatrix row104 row104_w = true := by decide +kernel
+
+def row105_w : Witness := ⟨[0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2], 13860, 3113, [[16203, 1188, 1188, 3498, 1188, 3498, 5808, 2343, 5808, 2343, 5808, 2343], [726, 16203, 7887, 1881, 7887, 1881, 1419, 3498, 1419, 3498, 1419, 3498], [1881, 3498, 16962, 1056, 1122, 5016, 2574, 4653, 2574, 4653, 2574, 4653], [7887, 1188, 0, 16962, 7920, 1122, 3036, 2343, 3036, 2343, 3036, 2343], [1881, 3498, 1122, 5016, 16962, 1056, 2574, 4653, 2574, 4653, 2574, 4653], [7887, 1188, 7920, 1122, 0, 16962, 3036, 2343, 3036, 2343, 3036, 2343], [3498, 2343, 2343, 4653, 2343, 4653, 17043, 978, 1923, 4758, 1923, 4758], [1419, 5808, 3036, 2574, 3036, 2574, 600, 17043, 5640, 1923, 5640, 1923], [3498, 2343, 2343, 4653, 2343, 4653, 1923, 4758, 17043, 978, 1923, 4758], [1419, 5808, 3036, 2574, 3036, 2574, 5640, 1923, 600, 17043, 5640, 1923], [3498, 2343, 2343, 4653, 2343, 4653, 1923, 4758, 1923, 4758, 17043, 978], [1419, 5808, 3036, 2574, 3036, 2574, 5640, 1923, 5640, 1923, 600, 17043]]⟩
+theorem row105_inv : checkMatrix row105 row105_w = true := by decide +kernel
+
+def row106_w : Witness := ⟨[0, 1, 0, 1, 0, 1, 0, 1, 0, 1], 300, 49, [[350, 0, 30, 80, 30, 80, 30, 80, 30, 80], [0, 350, 80, 30, 80, 30, 80, 30, 80, 30], [30, 80, 350, 0, 30, 80, 30, 80, 30, 80], [80, 30, 0, 350, 80, 30, 80, 30, 80, 30], [30, 80, 30, 80, 350, 0, 30, 80, 30, 80], [80, 30, 80, 30, 0, 350, 80, 30, 80, 30], [30, 80, 30, 80, 30, 80, 350, 0, 30, 80], [80, 30, 80, 30, 80, 30, 0, 350, 80, 30], [30, 80, 30, 80, 30, 80, 30, 80, 350, 0], [80, 30, 80, 30, 80, 30, 80, 30, 0, 350]]⟩
+theorem row106_inv : checkMatrix row106 row106_w = true := by decide +kernel
+
+def row107_w : Witness := ⟨[0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2], 144, 25, [[168, 0, 6, 54, 15, 27, 15, 27, 51, 15, 51, 15], [0, 168, 54, 6, 51, 15, 51, 15, 15, 27, 15, 27], [6, 54, 168, 0, 15, 27, 15, 27, 51, 15, 51, 15], [54, 6, 0, 168, 51, 15, 51, 15, 15, 27, 15, 27], [15, 27, 15, 27, 168, 0, 6, 54, 15, 51, 15, 51], [51, 15, 51, 15, 0, 168, 54, 6, 27, 15, 27, 15], [15, 27, 15, 27, 6, 54, 168, 0, 15, 51, 15, 51], [51, 15, 51, 15, 54, 6, 0, 168, 27, 15, 27, 15], [27, 15, 27, 15, 15, 51, 15, 51, 168, 0, 6, 54], [15, 51, 15, 51, 27, 15, 27, 15, 0, 168, 54, 6], [27, 15, 27, 15, 15, 51, 15, 51, 6, 54, 168, 0], [15, 51, 15, 51, 27, 15, 27, 15, 54, 6, 0, 168]]⟩
+theorem row107_inv : checkMatrix row107 row107_w = true := by decide +kernel
+
+def row108_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3], 23520, 4908, [[27748, 308, 1428, 5908, 1428, 5908, 13188, 1988, 13188, 1988, 4788, 4788, 4788, 4788], [308, 27748, 13188, 1988, 13188, 1988, 1428, 5908, 1428, 5908, 4788, 4788, 4788, 4788], [1988, 5908, 27804, 1316, 1932, 6020, 1932, 9940, 4284, 5236, 9408, 3528, 9408, 3528], [13188, 1428, 0, 27804, 12936, 1932, 7056, 1932, 5880, 4284, 2478, 5418, 2478, 5418], [1988, 5908, 1932, 6020, 27804, 1316, 4284, 5236, 1932, 9940, 3528, 9408, 3528, 9408], [13188, 1428, 12936, 1932, 0, 27804, 5880, 4284, 7056, 1932, 5418, 2478, 5418, 2478], [5908, 1988, 1932, 9940, 4284, 5236, 27804, 1316, 1932, 6020, 9408, 3528, 9408, 3528], [1428, 13188, 7056, 1932, 5880, 4284, 0, 27804, 12936, 1932, 2478, 5418, 2478, 5418], [5908, 1988, 4284, 5236, 1932, 9940, 1932, 6020, 27804, 1316, 3528, 9408, 3528, 9408], [1428, 13188, 5880, 4284, 7056, 1932, 12936, 1932, 0, 27804, 5418, 2478, 5418, 2478], [4788, 4788, 5418, 3528, 2478, 9408, 5418, 3528, 2478, 9408, 28623, 693, 2163, 9513], [4788, 4788, 2478, 9408, 5418, 3528, 2478, 9408, 5418, 3528, 693, 28623, 9513, 2163], [4788, 4788, 5418, 3528, 2478, 9408, 5418, 3528, 2478, 9408, 2163, 9513, 28623, 693], [4788, 4788, 2478, 9408, 5418, 3528, 2478, 9408, 5418, 3528, 9513, 2163, 693, 28623]]⟩
+theorem row108_inv : checkMatrix row108 row108_w = true := by decide +kernel
+
+def row109_w : Witness := ⟨[0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4], 1344, 291, [[1588, 40, 116, 296, 84, 360, 776, 116, 768, 132, 136, 436, 192, 324, 372, 264], [40, 1588, 776, 116, 768, 132, 116, 296, 84, 360, 436, 136, 372, 264, 192, 324], [116, 296, 1588, 40, 84, 360, 136, 436, 192, 324, 776, 116, 768, 132, 372, 264], [776, 116, 40, 1588, 768, 132, 436, 136, 372, 264, 116, 296, 84, 360, 192, 324], [132, 360, 132, 360, 1620, 72, 264, 324, 144, 564, 264, 324, 144, 564, 180, 552], [768, 84, 768, 84, 0, 1620, 372, 192, 396, 144, 372, 192, 396, 144, 288, 180], [296, 116, 136, 436, 192, 324, 1588, 40, 84, 360, 116, 776, 372, 264, 768, 132], [116, 776, 436, 136, 372, 264, 40, 1588, 768, 132, 296, 116, 192, 324, 84, 360], [360, 132, 264, 324, 144, 564, 132, 360, 1620, 72, 324, 264, 180, 552, 144, 564], [84, 768, 372, 192, 396, 144, 768, 84, 0, 1620, 192, 372, 288, 180, 396, 144], [136, 436, 296, 116, 192, 324, 116, 776, 372, 264, 1588, 40, 84, 360, 768, 132], [436, 136, 116, 776, 372, 264, 296, 116, 192, 324, 40, 1588, 768, 132, 84, 360], [264, 324, 360, 132, 144, 564, 324, 264, 180, 552, 132, 360, 1620, 72, 144, 564], [372, 192, 84, 768, 396, 144, 192, 372, 288, 180, 768, 84, 0, 1620, 396, 144], [324, 264, 324, 264, 180, 552, 360, 132, 144, 564, 360, 132, 144, 564, 1620, 72], [192, 372, 192, 372, 288, 180, 84, 768, 396, 144, 84, 768, 396, 144, 0, 1620]]⟩
+theorem row109_inv : checkMatrix row109 row109_w = true := by decide +kernel
+
+def row110_w : Witness := ⟨[0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5], 36, 7, [[42, 0, 2, 8, 2, 8, 20, 2, 20, 2, 4, 10, 4, 10, 4, 10, 4, 10], [0, 42, 20, 2, 20, 2, 2, 8, 2, 8, 10, 4, 10, 4, 10, 4, 10, 4], [2, 8, 42, 0, 2, 8, 4, 10, 4, 10, 20, 2, 20, 2, 4, 10, 4, 10], [20, 2, 0, 42, 20, 2, 10, 4, 10, 4, 2, 8, 2, 8, 10, 4, 10, 4], [2, 8, 2, 8, 42, 0, 4, 10, 4, 10, 4, 10, 4, 10, 20, 2, 20, 2], [20, 2, 20, 2, 0, 42, 10, 4, 10, 4, 10, 4, 10, 4, 2, 8, 2, 8], [8, 2, 4, 10, 4, 10, 42, 0, 2, 8, 2, 20, 10, 4, 2, 20, 10, 4], [2, 20, 10, 4, 10, 4, 0, 42, 20, 2, 8, 2, 4, 10, 8, 2, 4, 10], [8, 2, 4, 10, 4, 10, 2, 8, 42, 0, 10, 4, 2, 20, 10, 4, 2, 20], [2, 20, 10, 4, 10, 4, 20, 2, 0, 42, 4, 10, 8, 2, 4, 10, 8, 2], [4, 10, 8, 2, 4, 10, 2, 20, 10, 4, 42, 0, 2, 8, 2, 20, 10, 4], [10, 4, 2, 20, 10, 4, 8, 2, 4, 10, 0, 42, 20, 2, 8, 2, 4, 10], [4, 10, 8, 2, 4, 10, 10, 4, 2, 20, 2, 8, 42, 0, 10, 4, 2, 20], [10, 4, 2, 20, 10, 4, 4, 10, 8, 2, 20, 2, 0, 42, 4, 10, 8, 2], [4, 10, 4, 10, 8, 2, 2, 20, 10, 4, 2, 20, 10, 4, 42, 0, 2, 8], [10, 4, 10, 4, 2, 20, 8, 2, 4, 10, 8, 2, 4, 10, 0, 42, 20, 2], [4, 10, 4, 10, 8, 2, 10, 4, 2, 20, 10, 4, 2, 20, 2, 8, 42, 0], [10, 4, 10, 4, 2, 20, 4, 10, 8, 2, 4, 10, 8, 2, 20, 2, 0, 42]]⟩
+theorem row110_inv : checkMatrix row110 row110_w = true := by decide +kernel
+
+end Kemeny.Bounds
+end InvPart5Source
+
+noncomputable section SmallPart5Source
+namespace Kemeny.Bounds
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row089_small : (shortMax row089 && shortMin row089) = true := by decide +kernel
+
+theorem row090_small : (shortMax row090 && shortMin row090) = true := by decide +kernel
+
+theorem row091_small : (shortMax row091 && shortMin row091) = true := by decide +kernel
+
+theorem row092_small : (shortMax row092 && shortMin row092) = true := by decide +kernel
+
+theorem row093_small : (shortMax row093 && shortMin row093) = true := by decide +kernel
+
+theorem row094_small : (shortMax row094 && shortMin row094) = true := by decide +kernel
+
+theorem row095_small : (shortMax row095 && shortMin row095) = true := by decide +kernel
+
+theorem row096_small : (shortMax row096 && shortMin row096) = true := by decide +kernel
+
+theorem row097_small : (shortMax row097 && shortMin row097) = true := by decide +kernel
+
+theorem row098_small : (shortMax row098 && shortMin row098) = true := by decide +kernel
+
+theorem row099_small : (shortMax row099 && shortMin row099) = true := by decide +kernel
+
+theorem row100_small : (shortMax row100 && shortMin row100) = true := by decide +kernel
+
+theorem row101_small : (shortMax row101 && shortMin row101) = true := by decide +kernel
+
+theorem row102_small : (shortMax row102 && shortMin row102) = true := by decide +kernel
+
+theorem row103_small : (shortMax row103 && shortMin row103) = true := by decide +kernel
+
+theorem row104_small : (shortMax row104 && shortMin row104) = true := by decide +kernel
+
+theorem row105_small : (shortMax row105 && shortMin row105) = true := by decide +kernel
+
+theorem row106_small : (shortMax row106 && shortMin row106) = true := by decide +kernel
+
+theorem row107_small : (shortMax row107 && shortMin row107) = true := by decide +kernel
+
+theorem row108_small : (shortMax row108 && shortMin row108) = true := by decide +kernel
+
+theorem row109_small : (shortMax row109 && shortMin row109) = true := by decide +kernel
+
+theorem row110_small : (shortMax row110 && shortMin row110) = true := by decide +kernel
+
+end Kemeny.Bounds
+end SmallPart5Source
+
+noncomputable section CheckedRowsSource
+namespace Kemeny.Four
+open Bounds
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+def ids : List (ℕ × List ℕ) := [
+  (1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]),
+  (10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4]),
+  (1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]),
+  (100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]),
+  (10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]),
+  (1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5]),
+  (100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]),
+  (1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5]),
+  (10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4]),
+  (100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2]),
+  (100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]),
+  (10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]),
+  (100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4]),
+  (1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]),
+  (10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]),
+  (100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3]),
+  (10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]),
+  (100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3]),
+  (1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]),
+  (10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4]),
+  (100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3]),
+  (10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]),
+  (1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2]),
+  (10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4]),
+  (100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3]),
+  (1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]),
+  (100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3]),
+  (10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]),
+  (100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3]),
+  (1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2]),
+  (100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]),
+  (100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]),
+  (10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]),
+  (10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]),
+  (100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]),
+  (1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]),
+  (10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]),
+  (1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2]),
+  (100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3]),
+  (1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2]),
+  (1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]),
+  (100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1]),
+  (10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]),
+  (100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]),
+  (1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2]),
+  (100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]),
+  (10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]),
+  (10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]),
+  (100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]),
+  (1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2]),
+  (101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3]),
+  (1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2]),
+  (10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]),
+  (1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2]),
+  (102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3]),
+  (1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2]),
+  (10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]),
+  (101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3]),
+  (1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]),
+  (101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3]),
+  (101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3]),
+  (1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2]),
+  (10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]),
+  (101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3]),
+  (102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3]),
+  (10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]),
+  (10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]),
+  (10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1]),
+  (1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2]),
+  (10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]),
+  (1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2]),
+  (101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3]),
+  (1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]),
+  (1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2]),
+  (10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4]),
+  (102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3]),
+  (1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]),
+  (1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2]),
+  (101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3]),
+  (101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1]),
+  (10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]),
+  (101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3]),
+  (1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]),
+  (10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]),
+  (1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2]),
+  (101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3]),
+  (102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3]),
+  (101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3]),
+  (100000000, [0, 0, 0, 0, 0, 0, 0, 0]),
+  (10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]),
+  (10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1]),
+  (1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2]),
+  (10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1]),
+  (1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]),
+  (1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5]),
+  (101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3]),
+  (1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]),
+  (10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]),
+  (1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2]),
+  (101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3]),
+  (10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]),
+  (1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5])
+]
+
+def Verified (d : ℕ × List ℕ) :=
+  ∃ (r : Row) (w : Witness), r.tag = d.1 ∧ w.tails = d.2 ∧ check r = true ∧
+    checkMatrix r w = true ∧ (shortMax r && shortMin r) = true
+
+theorem recordCount : ids.length = 111 ∧ (ids.map Prod.fst).Nodup ∧
+    (ids.map (fun d => d.2.length / 2)).sum = 804 := by decide +kernel
+
+private theorem combine {a : ℕ × List ℕ} {s : List (ℕ × List ℕ)} (h : Verified a)
+    (t : ∀ k ∈ s, Verified k) : ∀ k ∈ a :: s, Verified k := by
+  intro k hk
+  rcases List.mem_cons.mp hk with rfl|e
+  · exact h
+  exact t k e
+
+theorem checked : ∀ d ∈ ids, Verified d := by
+  unfold ids
+  refine combine ⟨row000,row000_w,rfl,rfl,row000_ok,row000_inv,row000_small⟩ ?_
+  refine combine ⟨row001,row001_w,rfl,rfl,row001_ok,row001_inv,row001_small⟩ ?_
+  refine combine ⟨row002,row002_w,rfl,rfl,row002_ok,row002_inv,row002_small⟩ ?_
+  refine combine ⟨row003,row003_w,rfl,rfl,row003_ok,row003_inv,row003_small⟩ ?_
+  refine combine ⟨row004,row004_w,rfl,rfl,row004_ok,row004_inv,row004_small⟩ ?_
+  refine combine ⟨row005,row005_w,rfl,rfl,row005_ok,row005_inv,row005_small⟩ ?_
+  refine combine ⟨row006,row006_w,rfl,rfl,row006_ok,row006_inv,row006_small⟩ ?_
+  refine combine ⟨row007,row007_w,rfl,rfl,row007_ok,row007_inv,row007_small⟩ ?_
+  refine combine ⟨row008,row008_w,rfl,rfl,row008_ok,row008_inv,row008_small⟩ ?_
+  refine combine ⟨row009,row009_w,rfl,rfl,row009_ok,row009_inv,row009_small⟩ ?_
+  refine combine ⟨row010,row010_w,rfl,rfl,row010_ok,row010_inv,row010_small⟩ ?_
+  refine combine ⟨row011,row011_w,rfl,rfl,row011_ok,row011_inv,row011_small⟩ ?_
+  refine combine ⟨row012,row012_w,rfl,rfl,row012_ok,row012_inv,row012_small⟩ ?_
+  refine combine ⟨row013,row013_w,rfl,rfl,row013_ok,row013_inv,row013_small⟩ ?_
+  refine combine ⟨row014,row014_w,rfl,rfl,row014_ok,row014_inv,row014_small⟩ ?_
+  refine combine ⟨row015,row015_w,rfl,rfl,row015_ok,row015_inv,row015_small⟩ ?_
+  refine combine ⟨row016,row016_w,rfl,rfl,row016_ok,row016_inv,row016_small⟩ ?_
+  refine combine ⟨row017,row017_w,rfl,rfl,row017_ok,row017_inv,row017_small⟩ ?_
+  refine combine ⟨row018,row018_w,rfl,rfl,row018_ok,row018_inv,row018_small⟩ ?_
+  refine combine ⟨row019,row019_w,rfl,rfl,row019_ok,row019_inv,row019_small⟩ ?_
+  refine combine ⟨row020,row020_w,rfl,rfl,row020_ok,row020_inv,row020_small⟩ ?_
+  refine combine ⟨row021,row021_w,rfl,rfl,row021_ok,row021_inv,row021_small⟩ ?_
+  refine combine ⟨row022,row022_w,rfl,rfl,row022_ok,row022_inv,row022_small⟩ ?_
+  refine combine ⟨row023,row023_w,rfl,rfl,row023_ok,row023_inv,row023_small⟩ ?_
+  refine combine ⟨row024,row024_w,rfl,rfl,row024_ok,row024_inv,row024_small⟩ ?_
+  refine combine ⟨row025,row025_w,rfl,rfl,row025_ok,row025_inv,row025_small⟩ ?_
+  refine combine ⟨row026,row026_w,rfl,rfl,row026_ok,row026_inv,row026_small⟩ ?_
+  refine combine ⟨row027,row027_w,rfl,rfl,row027_ok,row027_inv,row027_small⟩ ?_
+  refine combine ⟨row028,row028_w,rfl,rfl,row028_ok,row028_inv,row028_small⟩ ?_
+  refine combine ⟨row029,row029_w,rfl,rfl,row029_ok,row029_inv,row029_small⟩ ?_
+  refine combine ⟨row030,row030_w,rfl,rfl,row030_ok,row030_inv,row030_small⟩ ?_
+  refine combine ⟨row031,row031_w,rfl,rfl,row031_ok,row031_inv,row031_small⟩ ?_
+  refine combine ⟨row032,row032_w,rfl,rfl,row032_ok,row032_inv,row032_small⟩ ?_
+  refine combine ⟨row033,row033_w,rfl,rfl,row033_ok,row033_inv,row033_small⟩ ?_
+  refine combine ⟨row034,row034_w,rfl,rfl,row034_ok,row034_inv,row034_small⟩ ?_
+  refine combine ⟨row035,row035_w,rfl,rfl,row035_ok,row035_inv,row035_small⟩ ?_
+  refine combine ⟨row036,row036_w,rfl,rfl,row036_ok,row036_inv,row036_small⟩ ?_
+  refine combine ⟨row037,row037_w,rfl,rfl,row037_ok,row037_inv,row037_small⟩ ?_
+  refine combine ⟨row038,row038_w,rfl,rfl,row038_ok,row038_inv,row038_small⟩ ?_
+  refine combine ⟨row039,row039_w,rfl,rfl,row039_ok,row039_inv,row039_small⟩ ?_
+  refine combine ⟨row040,row040_w,rfl,rfl,row040_ok,row040_inv,row040_small⟩ ?_
+  refine combine ⟨row041,row041_w,rfl,rfl,row041_ok,row041_inv,row041_small⟩ ?_
+  refine combine ⟨row042,row042_w,rfl,rfl,row042_ok,row042_inv,row042_small⟩ ?_
+  refine combine ⟨row043,row043_w,rfl,rfl,row043_ok,row043_inv,row043_small⟩ ?_
+  refine combine ⟨row044,row044_w,rfl,rfl,row044_ok,row044_inv,row044_small⟩ ?_
+  refine combine ⟨row045,row045_w,rfl,rfl,row045_ok,row045_inv,row045_small⟩ ?_
+  refine combine ⟨row046,row046_w,rfl,rfl,row046_ok,row046_inv,row046_small⟩ ?_
+  refine combine ⟨row047,row047_w,rfl,rfl,row047_ok,row047_inv,row047_small⟩ ?_
+  refine combine ⟨row048,row048_w,rfl,rfl,row048_ok,row048_inv,row048_small⟩ ?_
+  refine combine ⟨row049,row049_w,rfl,rfl,row049_ok,row049_inv,row049_small⟩ ?_
+  refine combine ⟨row050,row050_w,rfl,rfl,row050_ok,row050_inv,row050_small⟩ ?_
+  refine combine ⟨row051,row051_w,rfl,rfl,row051_ok,row051_inv,row051_small⟩ ?_
+  refine combine ⟨row052,row052_w,rfl,rfl,row052_ok,row052_inv,row052_small⟩ ?_
+  refine combine ⟨row053,row053_w,rfl,rfl,row053_ok,row053_inv,row053_small⟩ ?_
+  refine combine ⟨row054,row054_w,rfl,rfl,row054_ok,row054_inv,row054_small⟩ ?_
+  refine combine ⟨row055,row055_w,rfl,rfl,row055_ok,row055_inv,row055_small⟩ ?_
+  refine combine ⟨row056,row056_w,rfl,rfl,row056_ok,row056_inv,row056_small⟩ ?_
+  refine combine ⟨row057,row057_w,rfl,rfl,row057_ok,row057_inv,row057_small⟩ ?_
+  refine combine ⟨row058,row058_w,rfl,rfl,row058_ok,row058_inv,row058_small⟩ ?_
+  refine combine ⟨row059,row059_w,rfl,rfl,row059_ok,row059_inv,row059_small⟩ ?_
+  refine combine ⟨row060,row060_w,rfl,rfl,row060_ok,row060_inv,row060_small⟩ ?_
+  refine combine ⟨row061,row061_w,rfl,rfl,row061_ok,row061_inv,row061_small⟩ ?_
+  refine combine ⟨row062,row062_w,rfl,rfl,row062_ok,row062_inv,row062_small⟩ ?_
+  refine combine ⟨row063,row063_w,rfl,rfl,row063_ok,row063_inv,row063_small⟩ ?_
+  refine combine ⟨row064,row064_w,rfl,rfl,row064_ok,row064_inv,row064_small⟩ ?_
+  refine combine ⟨row065,row065_w,rfl,rfl,row065_ok,row065_inv,row065_small⟩ ?_
+  refine combine ⟨row066,row066_w,rfl,rfl,row066_ok,row066_inv,row066_small⟩ ?_
+  refine combine ⟨row067,row067_w,rfl,rfl,row067_ok,row067_inv,row067_small⟩ ?_
+  refine combine ⟨row068,row068_w,rfl,rfl,row068_ok,row068_inv,row068_small⟩ ?_
+  refine combine ⟨row069,row069_w,rfl,rfl,row069_ok,row069_inv,row069_small⟩ ?_
+  refine combine ⟨row070,row070_w,rfl,rfl,row070_ok,row070_inv,row070_small⟩ ?_
+  refine combine ⟨row071,row071_w,rfl,rfl,row071_ok,row071_inv,row071_small⟩ ?_
+  refine combine ⟨row072,row072_w,rfl,rfl,row072_ok,row072_inv,row072_small⟩ ?_
+  refine combine ⟨row073,row073_w,rfl,rfl,row073_ok,row073_inv,row073_small⟩ ?_
+  refine combine ⟨row074,row074_w,rfl,rfl,row074_ok,row074_inv,row074_small⟩ ?_
+  refine combine ⟨row075,row075_w,rfl,rfl,row075_ok,row075_inv,row075_small⟩ ?_
+  refine combine ⟨row076,row076_w,rfl,rfl,row076_ok,row076_inv,row076_small⟩ ?_
+  refine combine ⟨row077,row077_w,rfl,rfl,row077_ok,row077_inv,row077_small⟩ ?_
+  refine combine ⟨row078,row078_w,rfl,rfl,row078_ok,row078_inv,row078_small⟩ ?_
+  refine combine ⟨row079,row079_w,rfl,rfl,row079_ok,row079_inv,row079_small⟩ ?_
+  refine combine ⟨row080,row080_w,rfl,rfl,row080_ok,row080_inv,row080_small⟩ ?_
+  refine combine ⟨row081,row081_w,rfl,rfl,row081_ok,row081_inv,row081_small⟩ ?_
+  refine combine ⟨row082,row082_w,rfl,rfl,row082_ok,row082_inv,row082_small⟩ ?_
+  refine combine ⟨row083,row083_w,rfl,rfl,row083_ok,row083_inv,row083_small⟩ ?_
+  refine combine ⟨row084,row084_w,rfl,rfl,row084_ok,row084_inv,row084_small⟩ ?_
+  refine combine ⟨row085,row085_w,rfl,rfl,row085_ok,row085_inv,row085_small⟩ ?_
+  refine combine ⟨row086,row086_w,rfl,rfl,row086_ok,row086_inv,row086_small⟩ ?_
+  refine combine ⟨row087,row087_w,rfl,rfl,row087_ok,row087_inv,row087_small⟩ ?_
+  refine combine ⟨row088,row088_w,rfl,rfl,row088_ok,row088_inv,row088_small⟩ ?_
+  refine combine ⟨row089,row089_w,rfl,rfl,row089_ok,row089_inv,row089_small⟩ ?_
+  refine combine ⟨row090,row090_w,rfl,rfl,row090_ok,row090_inv,row090_small⟩ ?_
+  refine combine ⟨row091,row091_w,rfl,rfl,row091_ok,row091_inv,row091_small⟩ ?_
+  refine combine ⟨row092,row092_w,rfl,rfl,row092_ok,row092_inv,row092_small⟩ ?_
+  refine combine ⟨row093,row093_w,rfl,rfl,row093_ok,row093_inv,row093_small⟩ ?_
+  refine combine ⟨row094,row094_w,rfl,rfl,row094_ok,row094_inv,row094_small⟩ ?_
+  refine combine ⟨row095,row095_w,rfl,rfl,row095_ok,row095_inv,row095_small⟩ ?_
+  refine combine ⟨row096,row096_w,rfl,rfl,row096_ok,row096_inv,row096_small⟩ ?_
+  refine combine ⟨row097,row097_w,rfl,rfl,row097_ok,row097_inv,row097_small⟩ ?_
+  refine combine ⟨row098,row098_w,rfl,rfl,row098_ok,row098_inv,row098_small⟩ ?_
+  refine combine ⟨row099,row099_w,rfl,rfl,row099_ok,row099_inv,row099_small⟩ ?_
+  refine combine ⟨row100,row100_w,rfl,rfl,row100_ok,row100_inv,row100_small⟩ ?_
+  refine combine ⟨row101,row101_w,rfl,rfl,row101_ok,row101_inv,row101_small⟩ ?_
+  refine combine ⟨row102,row102_w,rfl,rfl,row102_ok,row102_inv,row102_small⟩ ?_
+  refine combine ⟨row103,row103_w,rfl,rfl,row103_ok,row103_inv,row103_small⟩ ?_
+  refine combine ⟨row104,row104_w,rfl,rfl,row104_ok,row104_inv,row104_small⟩ ?_
+  refine combine ⟨row105,row105_w,rfl,rfl,row105_ok,row105_inv,row105_small⟩ ?_
+  refine combine ⟨row106,row106_w,rfl,rfl,row106_ok,row106_inv,row106_small⟩ ?_
+  refine combine ⟨row107,row107_w,rfl,rfl,row107_ok,row107_inv,row107_small⟩ ?_
+  refine combine ⟨row108,row108_w,rfl,rfl,row108_ok,row108_inv,row108_small⟩ ?_
+  refine combine ⟨row109,row109_w,rfl,rfl,row109_ok,row109_inv,row109_small⟩ ?_
+  refine combine ⟨row110,row110_w,rfl,rfl,row110_ok,row110_inv,row110_small⟩ ?_
+  simp
+
+end Kemeny.Four
+end CheckedRowsSource

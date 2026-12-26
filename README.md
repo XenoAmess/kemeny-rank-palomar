@@ -11,23 +11,25 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-- The main theorem. Every fixed rank at least two has one rational
-  leading pair across residue classes. The periodic correction and
-  the deficits in any fixed rational window are constant on each
-  affine family of lengths. The period is the least positive common
-  multiplier clearing the optimal slopes on the leading cores.
-- The proof constructs a rounded trial point, takes the finite maximum
-  of its losses and checks the stated inequalities for an effective
-  cutoff. The box includes all zero-slope, zero-penalty coordinates.
-  Necessity and sufficiency are proved separately. The finite lists
-  remove duplicate length-preserving isomorphism classes. All sizes
-  below the cutoff admit a finite table, even for an empty class.
-- The [finite core catalogue](https://github.com/XenoAmess/kemeny-rank-palomar/tree/ec82e488b12d59c14a815907276bf1a2ab4a9223)
-  and the [graph correspondence](https://github.com/XenoAmess/kemeny-rank-palomar/tree/88963b93d4e3de63bc039cf82df306cfbbff386d)
-  provide the graph-level interpretation. The proof uses mathematical
-  existence and finite bounds. There is no runtime guarantee.
+- Sections 5 to 7. The theorem checked supplies integer witnesses for
+  each of the listed 111 directed endpoint arrays, with 804 edge
+  positions. Each witness satisfies the coefficient, support and finite
+  optimization tests. The comparison names the actual arrays and uses
+  proof terms for the existential witnesses. Arithmetic is evaluated
+  by the Lean kernel.
+- The matrix interpretation proves the claimed inverse and all
+  quadratic entries for a connected input graph. It tracks the shift
+  and scaling used to keep the certificate arithmetic nonnegative.
+- For every successfully checked connected input, the support test
+  gives a continuous optimum and an upper bound. Both branches of
+  the small-size maximum test retain all equality cases. The minimum
+  tests cover all marked positions and the unbounded range from 18.
+- These are row-wise results. This comparison leaves open the proof
+  that the list is exhaustive up to graph isomorphism, the orbit
+  analysis and the remaining rank-four optimization arguments.
+  The [fixed-rank results](https://github.com/XenoAmess/kemeny-rank-palomar/tree/5edceb164eb62bdb1d7d71737b98abd6821b41cb)
+  were checked separately.
 
-The numerical rank-four classification is outside this comparison.
 No registry acceptance is claimed. OpenAI Codex assisted with the
 mathematical work, Lean and packaging. The software is distributed under
 the MIT license.

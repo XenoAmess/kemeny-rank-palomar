@@ -19,212 +19,224 @@
     "K02",
     "Kernel"
   ],
-  "Kemeny.Doubling.H_rational": [
-    "K02",
-    "Rational"
+  "Kemeny.Four.flat_inj": [
+    "K06",
+    "IndexRow"
   ],
-  "Kemeny.Catalog.mindeg": [
-    "K09",
-    "Catalog"
+  "Kemeny.Four.flip": [
+    "K06",
+    "IndexRow"
   ],
-  "Kemeny.Catalog.conn": [
-    "K09",
-    "Catalog"
+  "Kemeny.Four.flat_lt": [
+    "K06",
+    "IndexRow"
   ],
-  "Kemeny.Catalog.edge_image": [
-    "K09",
-    "MarkedIso"
+  "Kemeny.Four.flat_onto": [
+    "K06",
+    "IndexRow"
   ],
-  "Kemeny.Window.curved": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.after_mem": [
+    "K06",
+    "IndexRow"
   ],
-  "Kemeny.Window.optimum": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.length_after": [
+    "K06",
+    "IndexRow"
   ],
-  "Kemeny.Window.simple": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.sum_after": [
+    "K06",
+    "IndexRow"
   ],
-  "Kemeny.Window.nonneg": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.sum_flat": [
+    "K06",
+    "IndexRow"
   ],
-  "Kemeny.Window.zero_product": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.sizes": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.zero_sum": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.numeric": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.expansion": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.column": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.cost_nonneg": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.dimension": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.costs": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.out_card": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.best": [
-    "K05",
-    "Leader"
+  "Kemeny.Four.min_three": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.clears_own": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.sum_over": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.multiple": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.unit_col": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.period": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.kernel_row_sum": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.price_eq": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.inverse_column": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.support_exists": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.fundamental": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.floor_le": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.coefficient": [
+    "K06",
+    "MatrixProof"
   ],
-  "Kemeny.Window.trial_valid": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.read_eq": [
+    "K06",
+    "RowSums"
   ],
-  "Kemeny.Window.translate": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.list_sum": [
+    "K06",
+    "RowSums"
   ],
-  "Kemeny.Window.seed": [
-    "K05",
-    "Seed"
+  "Kemeny.Four.dot_nat": [
+    "K06",
+    "RowSums"
   ],
-  "Kemeny.Window.budget_max": [
-    "K05",
-    "Cutoff"
+  "Kemeny.Four.dot_real": [
+    "K06",
+    "RowSums"
   ],
-  "Kemeny.Window.rising": [
-    "K05",
-    "Cutoff"
+  "Kemeny.Four.shape": [
+    "K06",
+    "RowSums"
   ],
-  "Kemeny.Window.grows": [
-    "K05",
-    "Cutoff"
+  "Kemeny.Four.mul_len": [
+    "K06",
+    "RowSums"
   ],
-  "Kemeny.Window.finite_cut": [
-    "K05",
-    "Cutoff"
+  "Kemeny.Four.action_eq": [
+    "K06",
+    "RowSums"
   ],
-  "Kemeny.Window.test_exists": [
-    "K05",
-    "Cutoff"
+  "Kemeny.Four.quad_eq": [
+    "K06",
+    "RowSums"
   ],
-  "Kemeny.Window.integral": [
-    "K05",
-    "WindowBox"
+  "Kemeny.Four.mass": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.shift": [
-    "K05",
-    "WindowBox"
+  "Kemeny.Four.den_pos": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.select": [
-    "K05",
-    "WindowBox"
+  "Kemeny.Four.simplex": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.fill": [
-    "K05",
-    "WindowBox"
+  "Kemeny.Four.arithmetic": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.alloc_offset": [
-    "K05",
-    "WindowList"
+  "Kemeny.Four.scaled_entry": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.large": [
-    "K05",
-    "WindowList"
+  "Kemeny.Four.row_curvature": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.finite_box": [
-    "K05",
-    "WindowList"
+  "Kemeny.Four.eval_row": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.floor_score": [
-    "K05",
-    "WindowList"
+  "Kemeny.Four.eval_quad": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.box_min": [
-    "K05",
-    "WindowList"
+  "Kemeny.Four.action_vec": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.exact_list": [
-    "K05",
-    "WindowList"
+  "Kemeny.Four.leading_eq": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.fund_iso": [
-    "K05",
-    "WindowIso"
+  "Kemeny.Four.support_ineq": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.real_iso": [
-    "K05",
-    "WindowIso"
+  "Kemeny.Four.linear_eq": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.form_iso": [
-    "K05",
-    "WindowIso"
+  "Kemeny.Four.optimizer": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.fixes": [
-    "K05",
-    "WindowIso"
+  "Kemeny.Four.bounded": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.orbit_equiv": [
-    "K05",
-    "WindowIso"
+  "Kemeny.Four.discrete_bound": [
+    "K06",
+    "RowSupport"
   ],
-  "Kemeny.Window.offset_orbit": [
-    "K05",
-    "WindowIso"
+  "Kemeny.Four.covers_cons": [
+    "K06",
+    "SmallProof"
   ],
-  "Kemeny.Window.representatives": [
-    "K05",
-    "WindowIso"
+  "Kemeny.Four.alloc_mem": [
+    "K06",
+    "SmallProof"
   ],
-  "Kemeny.Window.same_value": [
-    "K05",
-    "MaxGraph"
+  "Kemeny.Four.above": [
+    "K06",
+    "SmallProof"
   ],
-  "Kemeny.Window.quotient": [
-    "K05",
-    "MaxGraph"
+  "Kemeny.Four.cost_comm": [
+    "K06",
+    "SmallProof"
   ],
-  "Kemeny.Window.maximum": [
-    "K05",
-    "MaxGraph"
+  "Kemeny.Four.quad_def": [
+    "K06",
+    "SmallProof"
   ],
-  "Kemeny.Window.periodic": [
-    "K05",
-    "MaxGraph"
+  "Kemeny.Four.short_max": [
+    "K06",
+    "SmallProof"
   ],
-  "Kemeny.Window.time_bound": [
-    "K05",
-    "MaxGraph"
+  "Kemeny.Four.ray_value": [
+    "K10",
+    "MinRow"
   ],
-  "Kemeny.Window.lenEquivalence": [
-    "K05",
-    "MaxGraph"
+  "Kemeny.Four.short_min": [
+    "K10",
+    "MinRow"
   ],
-  "Kemeny.Window.small_table": [
-    "K05",
-    "MaxGraph"
+  "Kemeny.Four.shift18": [
+    "K10",
+    "MinRow"
+  ],
+  "Kemeny.Four.tail_min": [
+    "K10",
+    "MinRow"
+  ],
+  "Kemeny.Four.recordCount": [
+    "K06",
+    "CheckedRows"
+  ],
+  "Kemeny.Four.checked": [
+    "K06",
+    "CheckedRows"
   ]
 }
