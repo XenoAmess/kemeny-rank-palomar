@@ -11,22 +11,24 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-- K18 in Sections 2 and 3. Every maximizing connected simple graph of
-  minimum degree two has depth zero on each bridge of its core. The
-  comparison uses all connected simple graphs with the same numbers of
-  vertices and edges. Depth counts internal vertices. The statement
-  concerns every feasible size, including the smallest sizes.
-- The graph functional is defined by first-hit survival probabilities.
-  Its value agrees with the expanded-chain formula after any permitted
-  orientation and relabelling. An admissible change on a core yields a
-  graph of the correct order and size. The cut excludes loops and parallel
-  copies of the donor. All other lengths may be held above their original
-  values for the comparison.
-- See the [fixed-core proof](https://github.com/XenoAmess/kemeny-rank-palomar/tree/30df8e33a662133bca3c771ba620190d82f19066)
-  and the [graph correspondence](https://github.com/XenoAmess/kemeny-rank-palomar/tree/88963b93d4e3de63bc039cf82df306cfbbff386d).
-  Both sets of dependencies are included in the solution.
+- Section 2. For every fixed rank at least two a finite collection of
+  labelled cores suffices. Labels may repeat a graph. Rank, the class of
+  graphs being compared, and the set of attainable scores agree exactly.
+  Each parallel class has one designated representative. A permutation
+  of such a class lifts to an isomorphism by choosing orientations.
+- The minimum theorem. For any size it suffices to test one vector per
+  marked core edge. For large sizes the exact minimum of the numerator
+  is a single rational quadratic with leading coefficient two. Every
+  minimizing graph belongs to the fixed list of rays on bridge markings.
+  A two-vertex construction supplies a bridge at every rank. When the
+  long edge is unique, comparing these rays reduces to marked isomorphism.
+- The proof works with oriented edges, positive integer lengths, and the
+  first-hit definition. The numerator equals twice the edge count times
+  the sum of Kemeny's constant and one half. See the earlier
+  [graph correspondence](https://github.com/XenoAmess/kemeny-rank-palomar/tree/88963b93d4e3de63bc039cf82df306cfbbff386d)
+  and [first-hit comparison](https://github.com/XenoAmess/kemeny-rank-palomar/tree/87b30d2728a63b14cb7d37f564b8c6b7d4eaa342).
 
-This comparison does not cover the numerical rank-four tables.
+The numerical rank-four classification is outside this comparison.
 No registry acceptance is claimed. OpenAI Codex assisted with the
 mathematical work, Lean and packaging. The software is distributed under
 the MIT license.

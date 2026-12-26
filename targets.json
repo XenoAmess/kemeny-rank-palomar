@@ -127,60 +127,188 @@
     "K01",
     "PairEdges"
   ],
-  "Kemeny.GraphK.survival": [
-    "K18",
-    "GraphK"
+  "Kemeny.Doubling.H_rational": [
+    "K01",
+    "Rational"
   ],
-  "Kemeny.GraphK.value_eq": [
-    "K18",
-    "GraphK"
+  "Kemeny.CoreCode.iso_connected": [
+    "K09",
+    "CoreCode"
   ],
-  "Kemeny.GraphK.kernel_iso": [
-    "K18",
-    "GraphK"
+  "Kemeny.CoreCode.iso_min": [
+    "K09",
+    "CoreCode"
   ],
-  "Kemeny.GraphK.represent": [
-    "K18",
-    "GraphK"
+  "Kemeny.CoreCode.rev": [
+    "K09",
+    "CoreCode"
   ],
-  "Kemeny.GraphK.realizes": [
-    "K18",
-    "GraphK"
+  "Kemeny.CoreCode.encode": [
+    "K09",
+    "CoreCode"
   ],
-  "Kemeny.GraphK.dep_symm": [
-    "K18",
-    "Realize"
+  "Kemeny.CoreCode.covers": [
+    "K09",
+    "CoreCode"
   ],
-  "Kemeny.GraphK.length_pos": [
-    "K18",
-    "Realize"
+  "Kemeny.CoreCode.dumb_degree": [
+    "K09",
+    "BridgeWitness"
   ],
-  "Kemeny.GraphK.dart_length": [
-    "K18",
-    "Realize"
+  "Kemeny.CoreCode.dumb_conn": [
+    "K09",
+    "BridgeWitness"
   ],
-  "Kemeny.GraphK.original_legal": [
-    "K18",
-    "Realize"
+  "Kemeny.CoreCode.dumb_bridge": [
+    "K09",
+    "BridgeWitness"
   ],
-  "Kemeny.GraphK.length_sum": [
-    "K18",
-    "Realize"
+  "Kemeny.CoreCode.bridge_map": [
+    "K09",
+    "BridgeWitness"
   ],
-  "Kemeny.GraphK.compare": [
-    "K18",
-    "Realize"
+  "Kemeny.CoreCode.witness": [
+    "K09",
+    "BridgeWitness"
   ],
-  "Kemeny.GraphK.alone": [
-    "K18",
-    "GraphBridge"
+  "Kemeny.Profile.rep_spec": [
+    "K09",
+    "Profile"
   ],
-  "Kemeny.GraphK.bridge_legal": [
-    "K18",
-    "GraphBridge"
+  "Kemeny.Profile.loop_iff": [
+    "K09",
+    "Profile"
   ],
-  "Kemeny.GraphK.graph_bridge": [
-    "K18",
-    "GraphBridge"
+  "Kemeny.Profile.same_class": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.orient": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.legal": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.permutes": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.between": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.lower_iff": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.legal_of_lower": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.positive": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.normalizedIso": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Profile.complete": [
+    "K09",
+    "Profile"
+  ],
+  "Kemeny.Catalog.mindeg": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.conn": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.mat_rat": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.symm": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.score_eq": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.curvature": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.diagonal": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.compute": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.expand": [
+    "K09",
+    "Catalog"
+  ],
+  "Kemeny.Catalog.coord": [
+    "K09",
+    "MinProof"
+  ],
+  "Kemeny.Catalog.mark_of_min": [
+    "K09",
+    "MinProof"
+  ],
+  "Kemeny.Catalog.attain": [
+    "K09",
+    "MinProof"
+  ],
+  "Kemeny.Catalog.test_marks": [
+    "K09",
+    "MinProof"
+  ],
+  "Kemeny.Catalog.min_tail": [
+    "K09",
+    "MinProof"
+  ],
+  "Kemeny.Catalog.edge_image": [
+    "K09",
+    "MarkedIso"
+  ],
+  "Kemeny.Catalog.align": [
+    "K09",
+    "MarkedIso"
+  ],
+  "Kemeny.Catalog.sum_bound_le": [
+    "K09",
+    "MarkedIso"
+  ],
+  "Kemeny.Catalog.bridge_alone": [
+    "K09",
+    "MarkedIso"
+  ],
+  "Kemeny.Catalog.ray_iso": [
+    "K09",
+    "MarkedIso"
+  ],
+  "Kemeny.Catalog.eq_class": [
+    "K09",
+    "MarkedIso"
+  ],
+  "Kemeny.Catalog.catalogue": [
+    "K09",
+    "MinGraph"
+  ],
+  "Kemeny.Catalog.least": [
+    "K09",
+    "MinGraph"
+  ],
+  "Kemeny.Catalog.minimum": [
+    "K09",
+    "MinGraph"
   ]
 }

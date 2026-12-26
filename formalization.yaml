@@ -23,9 +23,9 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    Exact bridge length at all sizes for maximizers among connected
-    simple graphs. Comparison of graph and length optimization via
-    first-hit probabilities and legal subdivisions.
+    Finite core encoding, legal baseline, attaining every coded score,
+    minimum over marked edges, the rational polynomial for large sizes,
+    and classification by marked bridges.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -177,59 +177,187 @@ alignment:
       lean: Kemeny.PairEdges.complement
       module: Solution
       status: proved
-    - source: "K18 (GraphK)"
-      lean: Kemeny.GraphK.survival
+    - source: "K01 (Rational)"
+      lean: Kemeny.Doubling.H_rational
       module: Solution
       status: proved
-    - source: "K18 (GraphK)"
-      lean: Kemeny.GraphK.value_eq
+    - source: "K09 (CoreCode)"
+      lean: Kemeny.CoreCode.iso_connected
       module: Solution
       status: proved
-    - source: "K18 (GraphK)"
-      lean: Kemeny.GraphK.kernel_iso
+    - source: "K09 (CoreCode)"
+      lean: Kemeny.CoreCode.iso_min
       module: Solution
       status: proved
-    - source: "K18 (GraphK)"
-      lean: Kemeny.GraphK.represent
+    - source: "K09 (CoreCode)"
+      lean: Kemeny.CoreCode.rev
       module: Solution
       status: proved
-    - source: "K18 (GraphK)"
-      lean: Kemeny.GraphK.realizes
+    - source: "K09 (CoreCode)"
+      lean: Kemeny.CoreCode.encode
       module: Solution
       status: proved
-    - source: "K18 (Realize)"
-      lean: Kemeny.GraphK.dep_symm
+    - source: "K09 (CoreCode)"
+      lean: Kemeny.CoreCode.covers
       module: Solution
       status: proved
-    - source: "K18 (Realize)"
-      lean: Kemeny.GraphK.length_pos
+    - source: "K09 (BridgeWitness)"
+      lean: Kemeny.CoreCode.dumb_degree
       module: Solution
       status: proved
-    - source: "K18 (Realize)"
-      lean: Kemeny.GraphK.dart_length
+    - source: "K09 (BridgeWitness)"
+      lean: Kemeny.CoreCode.dumb_conn
       module: Solution
       status: proved
-    - source: "K18 (Realize)"
-      lean: Kemeny.GraphK.original_legal
+    - source: "K09 (BridgeWitness)"
+      lean: Kemeny.CoreCode.dumb_bridge
       module: Solution
       status: proved
-    - source: "K18 (Realize)"
-      lean: Kemeny.GraphK.length_sum
+    - source: "K09 (BridgeWitness)"
+      lean: Kemeny.CoreCode.bridge_map
       module: Solution
       status: proved
-    - source: "K18 (Realize)"
-      lean: Kemeny.GraphK.compare
+    - source: "K09 (BridgeWitness)"
+      lean: Kemeny.CoreCode.witness
       module: Solution
       status: proved
-    - source: "K18 (GraphBridge)"
-      lean: Kemeny.GraphK.alone
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.rep_spec
       module: Solution
       status: proved
-    - source: "K18 (GraphBridge)"
-      lean: Kemeny.GraphK.bridge_legal
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.loop_iff
       module: Solution
       status: proved
-    - source: "K18 (GraphBridge)"
-      lean: Kemeny.GraphK.graph_bridge
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.same_class
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.orient
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.legal
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.permutes
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.between
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.lower_iff
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.legal_of_lower
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.positive
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.normalizedIso
+      module: Solution
+      status: proved
+    - source: "K09 (Profile)"
+      lean: Kemeny.Profile.complete
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.mindeg
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.conn
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.mat_rat
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.symm
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.score_eq
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.curvature
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.diagonal
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.compute
+      module: Solution
+      status: proved
+    - source: "K09 (Catalog)"
+      lean: Kemeny.Catalog.expand
+      module: Solution
+      status: proved
+    - source: "K09 (MinProof)"
+      lean: Kemeny.Catalog.coord
+      module: Solution
+      status: proved
+    - source: "K09 (MinProof)"
+      lean: Kemeny.Catalog.mark_of_min
+      module: Solution
+      status: proved
+    - source: "K09 (MinProof)"
+      lean: Kemeny.Catalog.attain
+      module: Solution
+      status: proved
+    - source: "K09 (MinProof)"
+      lean: Kemeny.Catalog.test_marks
+      module: Solution
+      status: proved
+    - source: "K09 (MinProof)"
+      lean: Kemeny.Catalog.min_tail
+      module: Solution
+      status: proved
+    - source: "K09 (MarkedIso)"
+      lean: Kemeny.Catalog.edge_image
+      module: Solution
+      status: proved
+    - source: "K09 (MarkedIso)"
+      lean: Kemeny.Catalog.align
+      module: Solution
+      status: proved
+    - source: "K09 (MarkedIso)"
+      lean: Kemeny.Catalog.sum_bound_le
+      module: Solution
+      status: proved
+    - source: "K09 (MarkedIso)"
+      lean: Kemeny.Catalog.bridge_alone
+      module: Solution
+      status: proved
+    - source: "K09 (MarkedIso)"
+      lean: Kemeny.Catalog.ray_iso
+      module: Solution
+      status: proved
+    - source: "K09 (MarkedIso)"
+      lean: Kemeny.Catalog.eq_class
+      module: Solution
+      status: proved
+    - source: "K09 (MinGraph)"
+      lean: Kemeny.Catalog.catalogue
+      module: Solution
+      status: proved
+    - source: "K09 (MinGraph)"
+      lean: Kemeny.Catalog.least
+      module: Solution
+      status: proved
+    - source: "K09 (MinGraph)"
+      lean: Kemeny.Catalog.minimum
       module: Solution
       status: proved
