@@ -11,10 +11,10 @@ as evidence of a proof.
 
 ## What the comparison tests
 
-This comparison checks the signed iterates, first stopping times and
-optimal segments for every listed rank-four row. The inverse identity
-also certifies connectivity. The table of rows and the histogram are
-part of the statements. Coverage up to isomorphism is a separate task.
+The proof realizes 111 distinct rank-four core classes. It sums the
+squares of one-step plus four-step ordinary return counts over dart
+tails. This separates the listed rows without an isomorphism search.
+Exhaustion of all core classes is a separate upper-bound problem.
 
 No registry acceptance is claimed. OpenAI Codex assisted with the
 mathematical work, Lean and packaging. The software is distributed under

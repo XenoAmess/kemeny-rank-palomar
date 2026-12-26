@@ -23,9 +23,9 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    Rank-four connectivity from the certified inverse, exact termination
-    counts on 111 rows and optimal affine segments on the entire normalized
-    interval. The census of graph isomorphism classes is separate.
+    At least 111 pairwise nonisomorphic cores of cycle rank four.
+    The proof checks each row by a return-walk invariant, realizes
+    valid codes and verifies the vertex-count distribution.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -69,131 +69,71 @@ alignment:
       lean: Kemeny.DartGraph.fundamental_exists
       module: Solution
       status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.min_three
+    - source: "K06 (ReturnCode)"
+      lean: Kemeny.ReturnCode.preserves
       module: Solution
       status: proved
-    - source: "K22 (TraceAux)"
-      lean: Kemeny.Trace.scale_sum
+    - source: "K06 (ReturnCode)"
+      lean: Kemeny.ReturnCode.invariant
       module: Solution
       status: proved
-    - source: "K22 (TraceAux)"
-      lean: Kemeny.Trace.dot_eq
+    - source: "K06 (ReturnCode)"
+      lean: Kemeny.ReturnCode.count_eq
       module: Solution
       status: proved
-    - source: "K22 (TraceAux)"
-      lean: Kemeny.Trace.ok
-      module: Solution
-      status: proved
-    - source: "K22 (TraceAux)"
-      lean: Kemeny.Trace.normalized
-      module: Solution
-      status: proved
-    - source: "K22 (TraceAux)"
-      lean: Kemeny.Trace.positive
-      module: Solution
-      status: proved
-    - source: "K22 (TraceAux)"
-      lean: Kemeny.Trace.gradient
-      module: Solution
-      status: proved
-    - source: "K22 (TraceAux)"
-      lean: Kemeny.Trace.equal
-      module: Solution
-      status: proved
-    - source: "K22 (TracePath)"
-      lean: Kemeny.Trace.linear_grad
-      module: Solution
-      status: proved
-    - source: "K22 (TracePath)"
-      lean: Kemeny.Trace.slack
-      module: Solution
-      status: proved
-    - source: "K22 (TracePath)"
-      lean: Kemeny.Trace.init_knot
-      module: Solution
-      status: proved
-    - source: "K22 (TracePath)"
-      lean: Kemeny.Trace.limits
-      module: Solution
-      status: proved
-    - source: "K22 (TracePath)"
-      lean: Kemeny.Trace.interpolate
-      module: Solution
-      status: proved
-    - source: "K22 (TracePath)"
-      lean: Kemeny.Trace.covers
-      module: Solution
-      status: proved
-    - source: "K22 (TracePath)"
-      lean: Kemeny.Trace.piece_count
-      module: Solution
-      status: proved
-    - source: "K15 (Resistance)"
-      lean: Kemeny.Resistance.sum_laplacian
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.dirichlet
-      module: Solution
-      status: proved
-    - source: "K19 (Obstacle)"
-      lean: Kemeny.Obstacle.Data.State.proper
-      module: Solution
-      status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.symm
-      module: Solution
-      status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.nonneg
-      module: Solution
-      status: proved
-    - source: "K20 (LineNetwork)"
-      lean: Kemeny.LineNetwork.connected
-      module: Solution
-      status: proved
-    - source: "K22 (TraceRun)"
-      lean: Kemeny.Trace.iterate
-      module: Solution
-      status: proved
-    - source: "K22 (TraceRun)"
-      lean: Kemeny.Trace.additions
-      module: Solution
-      status: proved
-    - source: "K22 (TraceRun)"
-      lean: Kemeny.Trace.count
-      module: Solution
-      status: proved
-    - source: "K22 (TraceRun)"
-      lean: Kemeny.Trace.strict_steps
-      module: Solution
-      status: proved
-    - source: "K06 (RowConnected)"
-      lean: Kemeny.Four.invariant
-      module: Solution
-      status: proved
-    - source: "K06 (RowConnected)"
-      lean: Kemeny.Four.connected
+    - source: "K06 (ReturnCode)"
+      lean: Kemeny.ReturnCode.score_eq
       module: Solution
       status: proved
     - source: "K06 (CheckedRows)"
       lean: Kemeny.Four.recordCount
       module: Solution
       status: proved
-    - source: "K22 (TraceRows)"
-      lean: Kemeny.Trace.alignment
+    - source: "K06 (CheckedRows)"
+      lean: Kemeny.Four.checked
       module: Solution
       status: proved
-    - source: "K22 (TraceRows)"
-      lean: Kemeny.Trace.histogram
+    - source: "K06 (ReturnTable)"
+      lean: Kemeny.ReturnCode.all_keys
       module: Solution
       status: proved
-    - source: "K22 (TraceRows)"
-      lean: Kemeny.Trace.checkedTraces
+    - source: "K06 (DistinctRows)"
+      lean: Kemeny.ReturnCode.distinct
       module: Solution
       status: proved
-    - source: "K22 (TraceStat)"
-      lean: Kemeny.Trace.statistics
+    - source: "K06 (DistinctRows)"
+      lean: Kemeny.ReturnCode.separate
+      module: Solution
+      status: proved
+    - source: "K06 (DistinctRows)"
+      lean: Kemeny.ReturnCode.distribution
+      module: Solution
+      status: proved
+    - source: "K06 (RowCode)"
+      lean: Kemeny.ReturnCode.sizes_of_iso
+      module: Solution
+      status: proved
+    - source: "K06 (RowCode)"
+      lean: Kemeny.ReturnCode.vertex_image
+      module: Solution
+      status: proved
+    - source: "K06 (RowCode)"
+      lean: Kemeny.ReturnCode.profile_sizes
+      module: Solution
+      status: proved
+    - source: "K06 (RowCode)"
+      lean: Kemeny.ReturnCode.vertices_eq
+      module: Solution
+      status: proved
+    - source: "K06 (RowCode)"
+      lean: Kemeny.ReturnCode.toCode
+      module: Solution
+      status: proved
+    - source: "K06 (RowCode)"
+      lean: Kemeny.ReturnCode.represents_unique
+      module: Solution
+      status: proved
+    - source: "K06 (RowCode)"
+      lean: Kemeny.ReturnCode.family
       module: Solution
       status: proved
