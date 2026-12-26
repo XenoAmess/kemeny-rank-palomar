@@ -23,8 +23,9 @@ sources:
     note: The v2 preprint supplies the source arguments and the baseline Lean modules.
 status:
   scope: >-
-    Integer certificate verification and graph interpretation,
-    simplex bounds, finite extremes and the marked-edge tail test.
+    Rank-four connectivity from the certified inverse, exact termination
+    counts on 111 rows and optimal affine segments on the entire normalized
+    interval. The census of graph isomorphism classes is separate.
   sorry_count: 0
   sorry_in_definitions: 0
   axioms: [propext, Classical.choice, Quot.sound]
@@ -68,223 +69,131 @@ alignment:
       lean: Kemeny.DartGraph.fundamental_exists
       module: Solution
       status: proved
-    - source: "K06 (IndexRow)"
-      lean: Kemeny.Four.flat_inj
-      module: Solution
-      status: proved
-    - source: "K06 (IndexRow)"
-      lean: Kemeny.Four.flip
-      module: Solution
-      status: proved
-    - source: "K06 (IndexRow)"
-      lean: Kemeny.Four.flat_lt
-      module: Solution
-      status: proved
-    - source: "K06 (IndexRow)"
-      lean: Kemeny.Four.flat_onto
-      module: Solution
-      status: proved
-    - source: "K06 (IndexRow)"
-      lean: Kemeny.Four.after_mem
-      module: Solution
-      status: proved
-    - source: "K06 (IndexRow)"
-      lean: Kemeny.Four.length_after
-      module: Solution
-      status: proved
-    - source: "K06 (IndexRow)"
-      lean: Kemeny.Four.sum_after
-      module: Solution
-      status: proved
-    - source: "K06 (IndexRow)"
-      lean: Kemeny.Four.sum_flat
-      module: Solution
-      status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.sizes
-      module: Solution
-      status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.numeric
-      module: Solution
-      status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.column
-      module: Solution
-      status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.dimension
-      module: Solution
-      status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.out_card
-      module: Solution
-      status: proved
     - source: "K06 (MatrixProof)"
       lean: Kemeny.Four.min_three
       module: Solution
       status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.sum_over
+    - source: "K22 (TraceAux)"
+      lean: Kemeny.Trace.scale_sum
       module: Solution
       status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.unit_col
+    - source: "K22 (TraceAux)"
+      lean: Kemeny.Trace.dot_eq
       module: Solution
       status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.kernel_row_sum
+    - source: "K22 (TraceAux)"
+      lean: Kemeny.Trace.ok
       module: Solution
       status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.inverse_column
+    - source: "K22 (TraceAux)"
+      lean: Kemeny.Trace.normalized
       module: Solution
       status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.fundamental
+    - source: "K22 (TraceAux)"
+      lean: Kemeny.Trace.positive
       module: Solution
       status: proved
-    - source: "K06 (MatrixProof)"
-      lean: Kemeny.Four.coefficient
+    - source: "K22 (TraceAux)"
+      lean: Kemeny.Trace.gradient
       module: Solution
       status: proved
-    - source: "K06 (RowSums)"
-      lean: Kemeny.Four.read_eq
+    - source: "K22 (TraceAux)"
+      lean: Kemeny.Trace.equal
       module: Solution
       status: proved
-    - source: "K06 (RowSums)"
-      lean: Kemeny.Four.list_sum
+    - source: "K22 (TracePath)"
+      lean: Kemeny.Trace.linear_grad
       module: Solution
       status: proved
-    - source: "K06 (RowSums)"
-      lean: Kemeny.Four.dot_nat
+    - source: "K22 (TracePath)"
+      lean: Kemeny.Trace.slack
       module: Solution
       status: proved
-    - source: "K06 (RowSums)"
-      lean: Kemeny.Four.dot_real
+    - source: "K22 (TracePath)"
+      lean: Kemeny.Trace.init_knot
       module: Solution
       status: proved
-    - source: "K06 (RowSums)"
-      lean: Kemeny.Four.shape
+    - source: "K22 (TracePath)"
+      lean: Kemeny.Trace.limits
       module: Solution
       status: proved
-    - source: "K06 (RowSums)"
-      lean: Kemeny.Four.mul_len
+    - source: "K22 (TracePath)"
+      lean: Kemeny.Trace.interpolate
       module: Solution
       status: proved
-    - source: "K06 (RowSums)"
-      lean: Kemeny.Four.action_eq
+    - source: "K22 (TracePath)"
+      lean: Kemeny.Trace.covers
       module: Solution
       status: proved
-    - source: "K06 (RowSums)"
-      lean: Kemeny.Four.quad_eq
+    - source: "K22 (TracePath)"
+      lean: Kemeny.Trace.piece_count
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.mass
+    - source: "K15 (Resistance)"
+      lean: Kemeny.Resistance.sum_laplacian
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.den_pos
+    - source: "K19 (Obstacle)"
+      lean: Kemeny.Obstacle.Data.dirichlet
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.simplex
+    - source: "K19 (Obstacle)"
+      lean: Kemeny.Obstacle.Data.State.proper
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.arithmetic
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.symm
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.scaled_entry
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.nonneg
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.row_curvature
+    - source: "K20 (LineNetwork)"
+      lean: Kemeny.LineNetwork.connected
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.eval_row
+    - source: "K22 (TraceRun)"
+      lean: Kemeny.Trace.iterate
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.eval_quad
+    - source: "K22 (TraceRun)"
+      lean: Kemeny.Trace.additions
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.action_vec
+    - source: "K22 (TraceRun)"
+      lean: Kemeny.Trace.count
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.leading_eq
+    - source: "K22 (TraceRun)"
+      lean: Kemeny.Trace.strict_steps
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.support_ineq
+    - source: "K06 (RowConnected)"
+      lean: Kemeny.Four.invariant
       module: Solution
       status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.linear_eq
-      module: Solution
-      status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.optimizer
-      module: Solution
-      status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.bounded
-      module: Solution
-      status: proved
-    - source: "K06 (RowSupport)"
-      lean: Kemeny.Four.discrete_bound
-      module: Solution
-      status: proved
-    - source: "K06 (SmallProof)"
-      lean: Kemeny.Four.covers_cons
-      module: Solution
-      status: proved
-    - source: "K06 (SmallProof)"
-      lean: Kemeny.Four.alloc_mem
-      module: Solution
-      status: proved
-    - source: "K06 (SmallProof)"
-      lean: Kemeny.Four.above
-      module: Solution
-      status: proved
-    - source: "K06 (SmallProof)"
-      lean: Kemeny.Four.cost_comm
-      module: Solution
-      status: proved
-    - source: "K06 (SmallProof)"
-      lean: Kemeny.Four.quad_def
-      module: Solution
-      status: proved
-    - source: "K06 (SmallProof)"
-      lean: Kemeny.Four.short_max
-      module: Solution
-      status: proved
-    - source: "K10 (MinRow)"
-      lean: Kemeny.Four.ray_value
-      module: Solution
-      status: proved
-    - source: "K10 (MinRow)"
-      lean: Kemeny.Four.short_min
-      module: Solution
-      status: proved
-    - source: "K10 (MinRow)"
-      lean: Kemeny.Four.shift18
-      module: Solution
-      status: proved
-    - source: "K10 (MinRow)"
-      lean: Kemeny.Four.tail_min
+    - source: "K06 (RowConnected)"
+      lean: Kemeny.Four.connected
       module: Solution
       status: proved
     - source: "K06 (CheckedRows)"
       lean: Kemeny.Four.recordCount
       module: Solution
       status: proved
-    - source: "K06 (CheckedRows)"
-      lean: Kemeny.Four.checked
+    - source: "K22 (TraceRows)"
+      lean: Kemeny.Trace.alignment
+      module: Solution
+      status: proved
+    - source: "K22 (TraceRows)"
+      lean: Kemeny.Trace.histogram
+      module: Solution
+      status: proved
+    - source: "K22 (TraceRows)"
+      lean: Kemeny.Trace.checkedTraces
+      module: Solution
+      status: proved
+    - source: "K22 (TraceStat)"
+      lean: Kemeny.Trace.statistics
       module: Solution
       status: proved

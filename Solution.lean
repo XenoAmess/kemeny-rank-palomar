@@ -17,6 +17,7 @@ public import Mathlib.Algebra.Order.Field.Basic
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Int.Interval
 public import Mathlib.Data.Rat.BigOperators
+public import Mathlib.Algebra.Order.Floor.Ring
 
 @[expose] public section
 
@@ -4692,6 +4693,57 @@ theorem quad_eq (h : check r = true) (hx : x.length = r.b.length) :
 end Kemeny.Four
 end RowSumsSource
 
+noncomputable section TraceSource
+/- Integral witnesses for signed active-set iterates and normalized breakpoints. -/
+namespace Kemeny.Trace
+open Bounds Four
+
+structure Node where
+  x : List ℤ
+  c : ℤ
+
+def get (x : List ℤ) (i : ℕ) := x[i]?.getD 0
+def product (a : List ℕ) (x : List ℤ) := (List.zipWith (fun (i : ℕ) (j : ℤ) => (i : ℤ) * j) a x).sum
+def coeff (r : Row) (u : Node) (i : ℕ) := product (r.h[i]?.getD []) u.x
+def initOK (r : Row) (u : Node) : Bool := u.x.length == r.b.length && u.x.sum > 0
+
+def active (r : Row) (s : List ℕ) (u : Node) : Bool :=
+  initOK r u && (List.range r.b.length).all fun i =>
+    if i ∈ s then get u.x i == 0 else coeff r u i == u.c
+
+def neg (r : Row) (u : Node) := (List.range r.b.length).filter (fun i => get u.x i < 0)
+
+def runOK (r : Row) (s : List ℕ) : List Node → Bool
+  | [] => false
+  | [u] => active r s u && (neg r u).isEmpty
+  | u::v::t => active r s u && !(neg r u).isEmpty && runOK r (s ++ neg r u) (v::t)
+
+structure Knot extends Node where
+  t : ℕ
+
+def enough (r : Row) (a : Knot) (i : ℕ) := get a.x i - (a.t : ℤ) * readAt r.b i
+def knotOK (r : Row) (a : Knot) : Bool :=
+  initOK r a.toNode && (List.range r.b.length).all fun i =>
+    0 ≤ enough r a i && coeff r a.toNode i ≤ a.c
+
+def intervalOK (r : Row) (a b : Knot) : Bool :=
+  knotOK r a && knotOK r b && (a.t : ℤ)*b.x.sum < b.t*a.x.sum &&
+    (List.range r.b.length).all fun i =>
+      (enough r a i == 0 && enough r b i == 0) ||
+      (coeff r a.toNode i == a.c && coeff r b.toNode i == b.c)
+
+def chainOK (r : Row) (a : Knot) : List Knot → Bool
+  | [] => knotOK r a && a.x.sum == (a.t : ℤ)*r.b.sum
+  | b::rest => intervalOK r a b && chainOK r b rest
+
+def verified (r : Row) (steps pieces : ℕ) :=
+  ∃ (xs : List Node) (a : Knot) (ys : List Knot),
+    xs.length = steps+1 ∧ ys.length = pieces ∧ a.t = 0 ∧
+    runOK r [] xs = true ∧ chainOK r a ys = true
+
+end Kemeny.Trace
+end TraceSource
+
 noncomputable section RowSupportSource
 namespace Kemeny.Four
 open Bounds Doubling
@@ -4849,6 +4901,2580 @@ theorem discrete_bound {x : List ℕ} {m : ℕ} (hn : x.length = r.b.length)
 
 end Kemeny.Four
 end RowSupportSource
+
+noncomputable section TraceAuxSource
+namespace Kemeny.Trace
+open Four Bounds
+variable {r : Row} {w : Witness} {u : Node} {k : ℕ}
+
+theorem scale_sum {x : List ℤ} (hi : x.length = k) : x.sum = ∑ i : Fin k, get x i.val := by
+  subst k
+  have h : x = List.ofFn (fun i : Fin x.length => get x i.val) := by
+    conv => lhs; rw [← List.ofFn_get x]
+    exact congrArg List.ofFn (funext fun i => by simp [get])
+  calc
+    _ = (List.ofFn (fun i : Fin x.length => get x i.val)).sum := congrArg List.sum h
+    _ = _ := by rw [List.ofFn_eq_map,← List.sum_toFinset _ (List.nodup_finRange _),List.toFinset_finRange]
+
+theorem dot_eq {a : List ℕ} {x : List ℤ} (ha : a.length = k) (hx : x.length = k) :
+    product a x = ∑ i : Fin k, (readAt a i.val : ℤ) * get x i.val := by
+  let l := List.zipWith (fun (i : ℕ) (j : ℤ) => (i : ℤ) * j) a x
+  have e : l.length = k := by simp [l,ha,hx]
+  rw [product,scale_sum e]
+  apply Finset.sum_congr rfl
+  intro i _
+  have hi : i.val < k := i.isLt
+  unfold get
+  rw [List.getElem?_eq_getElem (e.symm ▸ hi),List.getElem?_eq_getElem (hx.symm ▸ hi),
+    read_eq ha]
+  simp [l]
+
+def xval (r : Row) (u : Node) (i : E r) : ℝ := get u.x i.val / (u.x.sum : ℝ)
+def lambda (r : Row) (u : Node) : ℝ := u.c / ((r.denom : ℝ)*u.x.sum)
+def time (a : Knot) : ℝ := a.t / (a.x.sum : ℝ)
+
+theorem ok (h : initOK r u = true) : u.x.length = r.b.length ∧ 0 < (u.x.sum : ℝ) := by
+  simp only [initOK,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at h
+  exact ⟨h.1,by exact_mod_cast h.2⟩
+
+theorem normalized (h : initOK r u = true) : ∑ i, xval r u i = 1 := by
+  have ht : ∑ i : E r, get u.x i.val = u.x.sum := (scale_sum (ok h).1).symm
+  simp only [xval,← Finset.sum_div,← Int.cast_sum,ht,div_self (ok h).2.ne']
+
+variable (h : check r = true) (hw : checkMatrix r w = true) (hc : (model r w).Connected)
+  (hu : initOK r u = true)
+include h hu in
+theorem positive : 0 < (r.denom : ℝ)*u.x.sum :=
+  mul_pos (by exact_mod_cast (shape h).1) (ok hu).2
+
+include h hw hc hu in
+theorem gradient (i : E r) :
+    ((r.denom : ℝ) * u.x.sum) * Offsets.action (table r w) (xval r u) i = coeff r u i.val := by
+  have hi : i.val < r.h.length := (shape h).2.2.2.2.1.symm ▸ i.isLt
+  have a := (shape h).2.2.2.2.2 _ (List.getElem_mem hi)
+  rw [coeff,List.getElem?_eq_getElem hi,Option.getD_some,dot_eq a (ok hu).1,Int.cast_sum,
+    Offsets.action,Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro j _
+  have eq := scaled_entry hw hc i j
+  change ((readAt (r.h[i.val]?.getD []) j.val : ℕ) : ℝ) = _ at eq
+  rw [List.getElem?_eq_getElem hi,Option.getD_some] at eq
+  rw [Int.cast_mul,Int.cast_natCast,eq,xval]
+  have := (ok hu).2
+  field_simp
+
+include h hw hc hu in
+theorem equal (i : E r) (he : coeff r u i.val = u.c) :
+    Offsets.action (table r w) (xval r u) i = lambda r u := by
+  rw [lambda,eq_div_iff (positive h hu).ne',mul_comm,gradient h hw hc hu,he]
+
+end Kemeny.Trace
+end TraceAuxSource
+
+noncomputable section RadiusSource
+/-! Optimality over a translated simplex and a certified search ball. -/
+
+namespace Kemeny.Radius
+open Offsets
+
+variable {ι : Type*} [Fintype ι] {H : ι → ι → ℝ} {x b : ι → ℝ} {m : ℝ}
+
+def Best (H : ι → ι → ℝ) (b : ι → ℝ) (m : ℝ) (x : ι → ℝ) : Prop :=
+  (∑ i, x i) = m ∧ (∀ i, b i ≤ x i) ∧
+  ∀ y, (∑ i, y i) = m → (∀ i, b i ≤ y i) → form H y ≤ form H x
+
+def Stationary (H : ι → ι → ℝ) (b x : ι → ℝ) (c : ℝ) : Prop :=
+  ∀ i, action H x i ≤ c ∧ (b i < x i → action H x i = c)
+
+theorem exchange (hs : ∀ i j, H i j = H j i) (opt : Best H b m x)
+    (i j : ι) (hi : b i < x i) : action H x j ≤ action H x i := by
+  classical
+  by_contra! hab
+  let y := fun l => (if l = j then (1:ℝ) else 0) - (if l = i then 1 else 0)
+  have hy : ∑ l, y l = 0 := by simp [y, Finset.sum_sub_distrib]
+  have hdot : dot y (action H x) = action H x j - action H x i := by
+    simp [y, dot, sub_mul, Finset.sum_sub_distrib, ite_mul]
+  let a := action H x j - action H x i
+  let d := form H y
+  have ha : 0 < a := sub_pos.mpr hab
+  have hd : 0 < a + |d| := add_pos_of_pos_of_nonneg ha (abs_nonneg _)
+  let t := min (x i - b i) (a / (a + |d|))
+  have ht : 0 < t := lt_min (sub_pos.mpr hi) (div_pos ha hd)
+  have hti : t ≤ x i - b i := min_le_left _ _
+  have hta : t * (a + |d|) ≤ a := (le_div_iff₀ hd).mp (min_le_right _ _)
+  have htd : 0 < 2 * a + t*d := by
+    nlinarith only [hta, ha, mul_pos ht ha, mul_le_mul_of_nonneg_left (neg_le_abs d) ht.le]
+  have bound := opt.2.2 (fun l => x l + t*y l)
+    (by rw [Finset.sum_add_distrib, ← Finset.mul_sum, hy, opt.1, mul_zero, add_zero])
+    (by
+      intro l
+      have hl := opt.2.1 l
+      unfold y
+      by_cases h : l = i
+      · subst l
+        split_ifs <;> linarith
+      · split_ifs <;> linarith)
+  rw [form_expand hs, hdot] at bound
+  change form H x + 2*t*a + t^2*d ≤ form H x at bound
+  nlinarith only [bound, mul_pos ht htd]
+
+theorem stationary [Nonempty ι] (hs : ∀ i j, H i j = H j i) (opt : Best H b m x) :
+    ∃ c, Stationary H b x c := by
+  obtain ⟨j, _, hj⟩ := Finset.univ.exists_max_image (action H x) Finset.univ_nonempty
+  exact ⟨_, fun i => ⟨hj i (Finset.mem_univ _), fun hi =>
+    le_antisymm (hj i (Finset.mem_univ _)) (exchange hs opt i j hi)⟩⟩
+
+theorem expansion (hs : ∀ i j, H i j = H j i) (x y : ι → ℝ) :
+    form H y = form H x + 2 * dot (fun i => y i - x i) (action H x) +
+      form H (fun i => y i - x i) := by
+  have h := form_expand hs x (fun i => y i - x i) 1
+  simpa [show (fun i => x i + (y i - x i)) = y by funext i; ring] using h
+
+theorem tangent {c : ℝ} (st : Stationary H b x c)
+    {y : ι → ℝ} (hy : ∑ i, y i = ∑ i, x i) (hb : ∀ i, b i ≤ y i) :
+    dot (fun i => y i - x i) (action H x) ≤ 0 ∧
+    ((∀ i, x i ≤ b i → y i = x i) → dot (fun i => y i - x i) (action H x) = 0) := by
+  have z : ∑ i, (y i - x i)*c = 0 := by
+    rw [← Finset.sum_mul, Finset.sum_sub_distrib, hy, sub_self, zero_mul]
+  constructor
+  · refine le_trans (Finset.sum_le_sum ?_) z.le
+    intro i _
+    rcases lt_or_ge (b i) (x i) with h|h
+    · rw [(st i).2 h]
+    · exact mul_le_mul_of_nonneg_left (st i).1 (sub_nonneg.mpr (h.trans (hb i)))
+  · intro hfix
+    refine Eq.trans (Finset.sum_congr rfl ?_) z
+    intro i _
+    rcases lt_or_ge (b i) (x i) with h|h
+    · rw [(st i).2 h]
+    · simp [hfix i h]
+
+theorem sufficient (hs : ∀ i j, H i j = H j i) (hc : Support.Curved H)
+    {c : ℝ} (st : Stationary H b x c) (hx : ∑ i, x i = m) (hb : ∀ i, b i ≤ x i) :
+    Best H b m x := by
+  refine ⟨hx,hb,?_⟩
+  intro y hy hby
+  have ht := (tangent st (hy.trans hx.symm) hby).1
+  have hu := hc (fun i => y i - x i) (by rw [Finset.sum_sub_distrib, hy, hx, sub_self])
+  have hn : 0 ≤ ∑ i, (y i - x i)^2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
+  linarith only [ht, hu, hn, expansion hs x y]
+
+variable {B : ι → ℤ} {M : ℕ}
+
+def Rounded (x : ι → ℝ) (z : ι → ℤ) : Prop :=
+  ∀ i, z i = ⌊x i⌋ ∨ (z i = ⌊x i⌋ + 1 ∧ (⌊x i⌋ : ℝ) < x i)
+
+theorem round_exists (hx : ∑ i, x i = (M : ℝ)) (hb : ∀ i, (B i : ℝ) ≤ x i) :
+    ∃ z, admissible B M z ∧ Rounded x z := by
+  classical
+  let f := fun i => ⌊x i⌋
+  let s := Finset.univ.filter fun i => (f i : ℝ) < x i
+  have hl : (∑ i, f i) ≤ (M : ℤ) := by
+    have ht := (Finset.sum_le_sum (s := Finset.univ) fun i _ => Int.floor_le (x i)).trans_eq hx
+    exact_mod_cast ht
+  have hu : (M : ℤ) ≤ ∑ i, (f i + if i ∈ s then (1:ℤ) else 0) := by
+    have ht : (M : ℝ) ≤ ∑ i, ((f i : ℝ) + if i ∈ s then (1:ℝ) else 0) := by
+      rw [← hx]
+      refine Finset.sum_le_sum fun i _ => ?_
+      split
+      · exact (Int.lt_floor_add_one _).le
+      · rename_i hn
+        simp only [s, Finset.mem_filter, Finset.mem_univ, true_and, not_lt] at hn
+        simpa using hn
+    exact_mod_cast ht
+  rw [Finset.sum_add_distrib, Finset.sum_boole] at hu
+  have hf : Finset.univ.filter (fun i => i ∈ s) = s := by ext; simp
+  rw [hf] at hu
+  obtain ⟨t,ts,tc⟩ := Finset.exists_subset_card_eq
+    (show ((M:ℤ) - ∑ i, f i).toNat ≤ s.card by omega)
+  refine ⟨fun i => f i + if i ∈ t then 1 else 0, ⟨?_,?_⟩, ?_⟩
+  · rw [Finset.sum_add_distrib, Finset.sum_boole,
+      show Finset.univ.filter (fun i => i ∈ t) = t by ext; simp]
+    omega
+  · intro i
+    have h : B i ≤ f i := Int.le_floor.mpr (hb i)
+    dsimp only
+    split <;> omega
+  · intro i
+    dsimp only
+    split
+    · rename_i hi
+      exact Or.inr ⟨rfl,(Finset.mem_filter.mp (ts hi)).2⟩
+    · exact Or.inl (add_zero _)
+
+theorem bound [Nonempty ι] (hs : ∀ i j, H i j = H j i) (hc : Support.Curved H)
+    (opt : Best H (liftInt B) M x) {z l : ι → ℤ} (hz : admissible B M z)
+    (hr : Rounded x z) (hl : maximizes H B M l) :
+    (∑ i, ((l i : ℝ) - x i)^2) ≤ 3 * (-form H (fun i => (z i : ℝ) - x i)) := by
+  obtain ⟨c,st⟩ := stationary hs opt
+  have sum {v} (h : admissible B M v) : ∑ i, liftInt (K := ℝ) v i = ∑ i, x i := by
+    simp only [liftInt, ← Int.cast_sum, h.1, Int.cast_natCast, opt.1]
+  have lo {v} (h : admissible B M v) (i : ι) :
+      liftInt (K := ℝ) B i ≤ liftInt v i := Int.cast_le.mpr (h.2 i)
+  have tz := (tangent st (sum hz) (lo hz)).2 (by
+    intro i h
+    have a : x i = (B i : ℝ) := le_antisymm h (opt.2.1 i)
+    rcases hr i with e|⟨_,e⟩
+    · simp [liftInt, e, a]
+    · simp [a] at e)
+  have tl := (tangent st (sum hl.1) (lo hl.1)).1
+  have cu := hc (fun i => liftInt l i - x i)
+    (by rw [Finset.sum_sub_distrib, sum hl.1, sub_self])
+  have maxl := hl.2 _ hz
+  rw [expansion hs x (liftInt z), expansion hs x (liftInt l), tz] at maxl
+  unfold liftInt at *
+  linarith only [cu,tl,maxl]
+
+
+end Kemeny.Radius
+end RadiusSource
+
+noncomputable section TracePathSource
+namespace Kemeny.Trace
+open Bounds Four Offsets
+variable {r : Row} {w : Witness} {a b : Knot}
+def blend (q x y : ℝ) := (1-q)*x+q*y
+
+def piece (r : Row) (a b : Knot) (q : ℝ) (i : E r) :=
+  blend q (xval r a.toNode i) (xval r b.toNode i)
+
+def segments (r : Row) (w : Witness) (a : Knot) : List Knot → Prop
+  | [] => time a * r.b.sum = 1
+  | b :: tail =>
+    time a < time b ∧
+    (∀ q : ℝ, 0 ≤ q → q ≤ 1 → Radius.Best (table r w)
+      (fun i => blend q (time a) (time b) * valAt r r.b i) 1 (piece r a b q)) ∧
+    segments r w b tail
+
+theorem linear_grad (a b : Knot) (q : ℝ) (i : E r) :
+    action (table r w) (piece r a b q) i =
+    blend q (action (table r w) (xval r a.toNode) i) (action (table r w) (xval r b.toNode) i) := by
+  unfold action piece blend
+  rw [Finset.mul_sum,Finset.mul_sum,← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intros
+  ring
+
+theorem slack (a : Knot) (i : E r) :
+    xval r a.toNode i - time a * valAt r r.b i = (enough r a i.val : ℝ) / a.x.sum := by
+  simp only [enough,xval,time,valAt,Int.cast_sub,Int.cast_mul,Int.cast_natCast]
+  rw [sub_div,div_mul_eq_mul_div]
+
+theorem init_knot (ha : knotOK r a = true) : initOK r a.toNode = true :=
+  (Bool.and_eq_true _ _ |>.mp ha).1
+
+variable (h : check r = true) (hw : checkMatrix r w = true)
+  (hc : (model r w).Connected)
+include h hw hc
+
+theorem limits (ha : knotOK r a = true) (i : E r) :
+    time a * valAt r r.b i ≤ xval r a.toNode i ∧
+    action (table r w) (xval r a.toNode) i ≤ lambda r a.toNode := by
+  have hi := init_knot ha
+  simp only [knotOK,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at ha
+  have ht := ha.2 _ (List.mem_range.mpr i.isLt)
+  constructor
+  · rw [← sub_nonneg,slack]
+    exact div_nonneg (by exact_mod_cast ht.1) (ok hi).2.le
+  · rw [lambda,le_div_iff₀ (positive h hi),mul_comm,gradient h hw hc hi]
+    exact_mod_cast ht.2
+
+theorem interpolate (hi : intervalOK r a b = true) (q : ℝ) (hq : 0 ≤ q) (hq' : q ≤ 1) :
+    Radius.Best (table r w) (fun i => blend q (time a) (time b) * valAt r r.b i)
+      1 (piece r a b q) := by
+  simp only [intervalOK,Bool.and_eq_true,List.all_eq_true,Bool.or_eq_true,beq_iff_eq] at hi
+  obtain ⟨⟨⟨ha,hb⟩,_⟩,cases⟩ := hi
+  have la := limits h hw hc ha
+  have lb := limits h hw hc hb
+  have mono {x y X Y : ℝ} (hx : x ≤ X) (hy : y ≤ Y) : blend q x y ≤ blend q X Y :=
+    add_le_add (mul_le_mul_of_nonneg_left hx (sub_nonneg.mpr hq')) (mul_le_mul_of_nonneg_left hy hq)
+  apply Radius.sufficient (H:=table r w) (c:=blend q (lambda r a.toNode) (lambda r b.toNode))
+    (Doubling.symmetric _) (row_curvature hw hc)
+  · intro i
+    rw [linear_grad]
+    refine ⟨mono (la i).2 (lb i).2,fun he => ?_⟩
+    rcases cases _ (List.mem_range.mpr i.isLt) with z|eq
+    · have ea := slack a i
+      have eb := slack b i
+      rw [z.1,Int.cast_zero,zero_div] at ea
+      rw [z.2,Int.cast_zero,zero_div] at eb
+      dsimp only [piece,blend] at he
+      rw [sub_eq_zero.mp ea,sub_eq_zero.mp eb] at he
+      linarith only [he]
+    · rw [equal h hw hc (init_knot ha) i eq.1,equal h hw hc (init_knot hb) i eq.2]
+  · unfold piece blend
+    rw [Finset.sum_add_distrib,← Finset.mul_sum,← Finset.mul_sum,normalized (init_knot ha),
+      normalized (init_knot hb)]
+    ring
+  · intro i
+    convert mono (la i).1 (lb i).1 using 1
+    · unfold blend
+      ring
+    · rfl
+
+theorem covers {xs : List Knot} (hs : chainOK r a xs = true) : segments r w a xs := by
+  induction xs generalizing a with
+  | nil =>
+    simp only [chainOK,Bool.and_eq_true,beq_iff_eq] at hs
+    have hp := (ok (init_knot hs.1)).2
+    rw [segments,time,div_mul_eq_mul_div,div_eq_iff hp.ne',one_mul]
+    rw [hs.2,Int.cast_mul,Int.cast_natCast,Int.cast_natCast]
+  | cons b tail ih =>
+    simp only [chainOK,Bool.and_eq_true] at hs
+    rw [segments]
+    refine ⟨?_,interpolate h hw hc hs.1,ih hs.2⟩
+    simp only [intervalOK,Bool.and_eq_true,decide_eq_true_eq] at hs
+    rw [time,time,div_lt_div_iff₀ (ok (init_knot hs.1.1.1.1)).2 (ok (init_knot hs.1.1.1.2)).2]
+    exact_mod_cast hs.1.1.2
+
+theorem piece_count {steps p : ℕ} (hv : verified r steps p) :
+    ∃ (a : Knot) (xs : List Knot), time a = 0 ∧ xs.length = p ∧ segments r w a xs := by
+  obtain ⟨_,a,xs,_,hl,h0,_,ht⟩ := hv
+  exact ⟨a,xs,by simp [time,h0],hl,covers h hw hc ht⟩
+
+end Kemeny.Trace
+end TracePathSource
+
+noncomputable section BridgeSource
+/-!
+# Diagonal entries and bridges
+
+The signed unit source on the two darts of one edge has zero sum. Its
+Poisson potential yields a nonnegative norm loss exactly twice the excess
+of the corresponding diagonal entry over two. The zero-loss potentials
+are constant on outgoing fibers and produce a cut across the chosen edge.
+-/
+
+
+namespace Kemeny.Doubling
+
+open FirstHit
+
+variable {ι V : Type*} (G : DartGraph (Dart ι) V)
+
+/-- A cut whose only crossing edge is e, oriented from false to true. -/
+def Bridge (e : ι) : Prop :=
+  ∃ S : Set V, G.tail (e, false) ∈ S ∧ G.tail (e, true) ∉ S ∧
+    ∀ d, d.1 ≠ e → (G.tail d ∈ S ↔ G.tail (G.rev d) ∈ S)
+
+/-- A walk between the endpoints after deleting both darts of e.
+For a loop the length-zero walk is allowed. -/
+def Bypass (e : ι) : Prop :=
+  Relation.ReflTransGen
+    (fun v w => ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w)
+    (G.tail (e, false)) (G.tail (e, true))
+
+theorem bridge_iff_no_bypass (hr : ∀ d, (G.rev d).1 = d.1) (e : ι) :
+    Bridge G e ↔ ¬ Bypass G e := by
+  let R : V → V → Prop := fun v w =>
+    ∃ d : Dart ι, d.1 ≠ e ∧ G.tail d = v ∧ G.tail (G.rev d) = w
+  constructor
+  · rintro ⟨S, ha, hb, hs⟩ hp
+    have hstep (v w : V) (h : R v w) : v ∈ S → w ∈ S := by
+      obtain ⟨d, hd, rfl, rfl⟩ := h
+      exact (hs d hd).mp
+    have hw (w : V) (h : Relation.ReflTransGen R (G.tail (e, false)) w) : w ∈ S := by
+      induction h with
+      | refl => exact ha
+      | tail _ h ih => exact hstep _ _ h ih
+    exact hb (hw _ hp)
+  · intro hp
+    refine ⟨{v | Relation.ReflTransGen R (G.tail (e, false)) v}, .refl, hp, ?_⟩
+    intro d hd
+    constructor
+    · intro h
+      exact Relation.ReflTransGen.tail h ⟨d, hd, rfl, rfl⟩
+    · intro h
+      exact Relation.ReflTransGen.tail h ⟨G.rev d, by rw [hr]; exact hd, rfl, by rw [G.invol]⟩
+
+variable [Fintype ι] [DecidableEq ι] [DecidableEq V]
+
+def edgeCharge (e : ι) (d : Dart ι) : ℝ :=
+  (if d = (e, false) then 1 else 0) - (if d = (e, true) then 1 else 0)
+
+omit [DecidableEq V] in
+theorem edgeCharge_sum (e : ι) : ∑ d, edgeCharge e d = 0 := by
+  simp [edgeCharge, Finset.sum_sub_distrib]
+
+omit [DecidableEq V] in
+theorem edgeCharge_sq (e : ι) : ∑ d, edgeCharge e d ^ 2 = 2 := by
+  have he (d : Dart ι) : edgeCharge e d ^ 2 =
+      (if d = (e, false) then 1 else 0) + (if d = (e, true) then 1 else 0) := by
+    by_cases h : d = (e, false)
+    · simp [h, edgeCharge]
+    by_cases h' : d = (e, true)
+    · simp [h', edgeCharge]
+    simp [edgeCharge, h, h']
+  simp [he, Finset.sum_add_distrib, one_add_one_eq_two]
+
+omit [Fintype ι] [DecidableEq V] in
+theorem edgeCharge_zero {e : ι} (d : Dart ι) (hd : d.1 ≠ e) : edgeCharge e d = 0 := by
+  have h (b : Bool) : d ≠ (e, b) := fun he => hd (congrArg Prod.fst he)
+  simp [edgeCharge, h]
+
+omit [DecidableEq V] in
+theorem diag_potential (F : Dart ι → Dart ι → ℝ) (e : ι) :
+    H F e e = 1 + act F (edgeCharge e) (e, false) - act F (edgeCharge e) (e, true) := by
+  simp [H, raw, diagonal, block, act, edgeCharge,
+    mul_sub, Finset.sum_sub_distrib, mul_ite]
+  ring
+
+variable (hd : G.MinThree) (hc : G.Connected)
+
+def potential (e : ι) : Dart ι → ℝ := act (G.fundamental hd hc) (edgeCharge e)
+
+/-- Exact diagonal excess in terms of the local norm losses. -/
+theorem diag_loss (e : ι) :
+    2 * (H (G.fundamental hd hc) e e - 2) =
+      ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 := by
+  let u := potential G hd hc e
+  have hz (d) : edgeCharge e d = u d - G.transition u d :=
+    G.poisson hd hc (edgeCharge_sum e) d
+  have he : (∑ d, u d ^ 2) - (∑ d, G.transition u d ^ 2) =
+      2 * (∑ d, edgeCharge e d * u d) - (∑ d, edgeCharge e d ^ 2) := by
+    rw [Finset.mul_sum, ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun d _ => ?_
+    rw [hz]
+    ring
+  have ha : (∑ d, edgeCharge e d * u d) = u (e, false) - u (e, true) := by
+    simp [edgeCharge, sub_mul, Finset.sum_sub_distrib, ite_mul]
+  rw [← G.norm_loss hd, he, ha, edgeCharge_sq, diag_potential]
+  unfold u potential
+  ring
+
+theorem diag_ge_two (e : ι) : 2 ≤ H (G.fundamental hd hc) e e := by
+  have hn : 0 ≤ ∑ d, G.weight d * G.jump (potential G hd hc e) d ^ 2 :=
+    Finset.sum_nonneg fun d _ => mul_nonneg (by linarith [G.weight_ge hd d]) (sq_nonneg _)
+  linarith only [hn, diag_loss G hd hc e]
+
+theorem bridge_of_diag_eq_two (e : ι) (he : H (G.fundamental hd hc) e e = 2) :
+    Bridge G e := by
+  let u := potential G hd hc e
+  have hw (d : Dart ι) : 0 < G.weight d := by linarith [G.weight_ge hd d]
+  have hzero : ∑ d, G.weight d * G.jump u d ^ 2 = 0 := by
+    rw [← diag_loss G hd hc e, he, sub_self, mul_zero]
+  have hj (d) : G.jump u d = 0 := by
+    have h := (Finset.sum_eq_zero_iff_of_nonneg
+      (fun k _ => mul_nonneg (hw k).le (sq_nonneg _))).mp hzero d (Finset.mem_univ d)
+    exact sq_eq_zero_iff.mp ((mul_eq_zero.mp h).resolve_left (hw d).ne')
+  have hm (d) : G.mean u (G.tail d) = u d := by
+    have hdeg := G.degree_ge hd d
+    have hp : 0 < (G.degree (G.tail d) : ℝ) / ((G.degree (G.tail d) : ℝ) - 1) :=
+      div_pos (by linarith) (by linarith)
+    have h := hj d
+    rw [DartGraph.jump] at h
+    exact (sub_eq_zero.mp ((mul_eq_zero.mp h).resolve_left hp.ne')).symm
+  have hdiff : 1 + u (e, false) - u (e, true) = 2 :=
+    (diag_potential _ e).symm.trans he
+  refine ⟨{v | G.mean u v = u (e, false)}, hm _, ?_, ?_⟩
+  · change G.mean u (G.tail (e, true)) ≠ u (e, false)
+    rw [hm]
+    linarith only [hdiff]
+  · intro d hne
+    have hr : G.transition u d = u (G.rev d) := by
+      have h := G.transition_rev hd u (G.rev d)
+      rw [G.invol, hj, sub_zero] at h
+      exact h
+    have hz : edgeCharge e d = u d - G.transition u d :=
+      G.poisson hd hc (edgeCharge_sum e) d
+    rw [edgeCharge_zero d hne, hr] at hz
+    change G.mean u (G.tail d) = _ ↔ G.mean u (G.tail (G.rev d)) = _
+    rw [hm, hm, sub_eq_zero.mp hz.symm]
+
+include hd in
+private theorem transition_tail (f : V → ℝ) (d : Dart ι) :
+    G.transition (fun k => f (G.tail k)) d = f (G.tail (G.rev d)) := by
+  rw [← G.kernel_act]
+  calc
+    _ = ∑ k, G.kernel d k * f (G.tail (G.rev d)) := by
+      refine Finset.sum_congr rfl fun k _ => ?_
+      unfold DartGraph.kernel
+      split
+      · rename_i hk
+        dsimp only
+        rw [(Finset.mem_filter.mp (Finset.mem_of_mem_erase hk)).2]
+      · rw [zero_mul, zero_mul]
+    _ = _ := by rw [← Finset.sum_mul, G.kernel_row hd, one_mul]
+
+include hd hc in
+/-- On unpaired directed lengths every nonconstant tail potential supplies a
+nontrivial zero-sum perturbation of zero loss. -/
+theorem unpaired_null (f : V → ℝ)
+    (hne : ∃ i j, f (G.tail i) ≠ f (G.tail j)) :
+    let u := fun d => f (G.tail d)
+    let z := fun d => u d - G.transition u d
+    z ≠ 0 ∧ (∑ d, z d) = 0 ∧
+      (∑ d, z d * act (G.fundamental hd hc) z d) - (1 / 2) * (∑ d, z d ^ 2) = 0 := by
+  intro u z
+  have hn : z ≠ 0 := by
+    intro he
+    have h (i) : G.transition u i = u i := by
+      have h0 : u i - G.transition u i = 0 := congrFun he i
+      exact (sub_eq_zero.mp h0).symm
+    obtain ⟨i,j,hij⟩ := hne
+    exact hij (G.harmonic_constant hd hc u h i j)
+  have hv (d) : G.transition u d = u (G.rev d) := transition_tail G hd f d
+  have hz : ∑ d, z d = 0 := by
+    simp only [z, hv, Finset.sum_sub_distrib, Equiv.sum_comp, sub_self]
+  refine ⟨hn,hz,?_⟩
+  let a := act (G.fundamental hd hc) z
+  have ha (i) : G.transition (fun k => a k - u k) i = a i - u i := by
+    have hp : u i - G.transition u i = a i - G.transition a i := G.poisson hd hc hz i
+    have he : G.transition (fun k => a k - u k) i = G.transition a i - G.transition u i := by
+      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
+    rw [he]
+    linarith only [hp]
+  obtain ⟨i,_,_⟩ := hne
+  let c := a i - u i
+  have he (j) : act (G.fundamental hd hc) z j = u j + c := by
+    have h : a j - u j = c := G.harmonic_constant hd hc _ ha j i
+    change a j = _
+    linarith only [h]
+  have hp (j) : z j * act (G.fundamental hd hc) z j - (1 / 2) * z j ^ 2 =
+      (1 / 2) * (u j ^ 2 - u (G.rev j) ^ 2) + z j * c := by
+    rw [he]
+    simp only [z, hv]
+    ring
+  rw [Finset.mul_sum, ← Finset.sum_sub_distrib, Finset.sum_congr rfl (fun j _ => hp j),
+    Finset.sum_add_distrib, ← Finset.sum_mul, hz, ← Finset.mul_sum, Finset.sum_sub_distrib,
+    Equiv.sum_comp G.rev (fun j => u j ^ 2)]
+  ring
+
+
+variable (hr : ∀ d, (G.rev d).1 = d.1)
+include hr
+
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
+private theorem rev_false (e : ι) : G.rev (e, false) = (e, true) := by
+  have h := hr (e, false)
+  have hn := G.fixedFree (e, false)
+  generalize G.rev (e, false) = r at h hn ⊢
+  obtain ⟨i, b⟩ := r
+  cases b <;> simp_all
+
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
+private theorem rev_true (e : ι) : G.rev (e, true) = (e, false) := by
+  rw [← rev_false G hr e, G.invol]
+
+theorem diag_eq_two_of_bridge (e : ι) (hb : Bridge G e) :
+    H (G.fundamental hd hc) e e = 2 := by
+  classical
+  obtain ⟨S, ha, hb, hs⟩ := hb
+  let f : V → ℝ := fun v => if v ∈ S then 1 else 0
+  let g : Dart ι → ℝ := fun d => f (G.tail d)
+  let u := potential G hd hc e
+  have hg (d) : edgeCharge e d = g d - G.transition g d := by
+    unfold g
+    rw [transition_tail G hd]
+    by_cases h : d.1 = e
+    · obtain ⟨i, b⟩ := d
+      change i = e at h
+      subst i
+      cases b <;> simp [edgeCharge, rev_false G hr, rev_true G hr, f, ha, hb]
+    · rw [edgeCharge_zero d h]
+      simp [f, hs d h]
+  have hdiff (d) : G.transition (fun k => u k - g k) d = u d - g d := by
+    have hz : edgeCharge e d = u d - G.transition u d :=
+      G.poisson hd hc (edgeCharge_sum e) d
+    have he : G.transition (fun k => u k - g k) d = G.transition u d - G.transition g d := by
+      simp only [DartGraph.transition, Finset.sum_sub_distrib, sub_div]
+    rw [he]
+    linarith only [hz, hg d]
+  have hu := G.harmonic_constant hd hc _ hdiff (e, false) (e, true)
+  change u (e, false) - g (e, false) = u (e, true) - g (e, true) at hu
+  simp only [g, f, ite_eq_left ha, ite_eq_right hb] at hu
+  rw [diag_potential]
+  change 1 + u (e, false) - u (e, true) = 2
+  linarith only [hu]
+
+/-- The minimum possible diagonal occurs exactly on bridges. -/
+theorem diag_eq_two_iff (e : ι) :
+    H (G.fundamental hd hc) e e = 2 ↔ Bridge G e :=
+  ⟨bridge_of_diag_eq_two G hd hc e, diag_eq_two_of_bridge G hd hc hr e⟩
+
+theorem diag_eq_two_iff_no_bypass (e : ι) :
+    H (G.fundamental hd hc) e e = 2 ↔ ¬ Bypass G e :=
+  (diag_eq_two_iff G hd hc hr e).trans (bridge_iff_no_bypass G hr e)
+
+theorem diag_gt_two_iff (e : ι) :
+    2 < H (G.fundamental hd hc) e e ↔ Bypass G e := by
+  have h := diag_eq_two_iff_no_bypass G hd hc hr e
+  constructor
+  · intro hgt
+    by_contra hn
+    exact hgt.ne' (h.mpr hn)
+  · exact fun hp => lt_of_le_of_ne (diag_ge_two G hd hc e) (fun he => h.mp he.symm hp)
+
+theorem diag_gt_two_loop (e : ι) (hloop : G.tail (e, false) = G.tail (e, true)) :
+    2 < H (G.fundamental hd hc) e e := by
+  apply (diag_gt_two_iff G hd hc hr e).mpr
+  unfold Bypass
+  rw [hloop]
+
+/-- A parallel edge in either orientation is already a bypass. -/
+theorem diag_gt_two_parallel (e : ι) (d : Dart ι) (hne : d.1 ≠ e)
+    (ha : G.tail d = G.tail (e, false)) (hb : G.tail (G.rev d) = G.tail (e, true)) :
+    2 < H (G.fundamental hd hc) e e :=
+  (diag_gt_two_iff G hd hc hr e).mpr (.single ⟨d, hne, ha, hb⟩)
+
+
+end Kemeny.Doubling
+end BridgeSource
+
+noncomputable section DiagonalSource
+/-!
+# Diagonal entries via endpoint effective resistance
+
+The resistance of an edge is the mean of the two weights from the norm
+loss identity. A signed dart source gives a vertex potential whose scaled
+gradient has unit divergence from the false endpoint to the true one.
+-/
+
+
+namespace Kemeny.Doubling
+
+variable {ι V : Type*} (G : DartGraph (Dart ι) V)
+variable [Fintype ι] [DecidableEq ι] [DecidableEq V]
+variable (hd : G.MinThree) (hc : G.Connected) (hr : ∀ d, (G.rev d).1 = d.1)
+
+/-- The edge resistance attached to either of its two darts. -/
+def resistance (d : Dart ι) : ℝ := (G.weight d + G.weight (G.rev d)) / 2
+
+omit [DecidableEq ι] in
+theorem resistance_rev (d : Dart ι) : resistance G (G.rev d) = resistance G d := by
+  rw [resistance, G.invol, add_comm, resistance]
+
+include hd in
+omit [DecidableEq ι] in
+theorem resistance_pos (d : Dart ι) : 0 < resistance G d := by
+  unfold resistance
+  linarith only [G.weight_ge hd d, G.weight_ge hd (G.rev d)]
+
+include hd in
+omit [DecidableEq ι] in
+private theorem recover (u : Dart ι → ℝ) (d : Dart ι) :
+    u d = G.mean u (G.tail d) + (1 + G.weight d) / 2 * G.jump u d := by
+  have hdeg := G.degree_ge hd d
+  have h₀ : (G.degree (G.tail d) : ℝ) ≠ 0 := by linarith
+  have h₁ : (G.degree (G.tail d) : ℝ) - 1 ≠ 0 := by linarith
+  unfold DartGraph.weight DartGraph.jump
+  field_simp
+  ring
+
+include hr
+
+omit [Fintype ι] [DecidableEq ι] [DecidableEq V] in
+theorem rev_endpoint (e : ι) : G.rev (e, false) = (e, true) := by
+  have h := hr (e, false)
+  have hn := G.fixedFree (e, false)
+  generalize G.rev (e, false) = d at h hn ⊢
+  obtain ⟨i, b⟩ := d
+  cases b <;> simp_all
+
+omit [Fintype ι] [DecidableEq V] in
+theorem charge_rev (e : ι) (d : Dart ι) : edgeCharge e (G.rev d) = -edgeCharge e d := by
+  by_cases h : d.1 = e
+  · have ht : G.rev (e, true) = (e, false) := by rw [← rev_endpoint G hr e, G.invol]
+    obtain ⟨i, b⟩ := d
+    change i = e at h
+    subst i
+    cases b <;> simp [edgeCharge, rev_endpoint G hr, ht]
+  · rw [edgeCharge_zero d h, edgeCharge_zero _ (by rw [hr]; exact h), neg_zero]
+
+theorem jump_antisymmetric (e : ι) (d : Dart ι) :
+    G.jump (potential G hd hc e) (G.rev d) = -G.jump (potential G hd hc e) d := by
+  let u := potential G hd hc e
+  have hz (k) : edgeCharge e k = u k - G.transition u k :=
+    G.poisson hd hc (edgeCharge_sum e) k
+  have he := G.transition_rev hd u (G.rev d)
+  rw [G.invol] at he
+  change G.jump u (G.rev d) = -G.jump u d
+  linarith only [he, G.transition_rev hd u d, hz d, hz (G.rev d), charge_rev G hr e d]
+
+theorem charge_drop (e : ι) (d : Dart ι) :
+    let u := potential G hd hc e
+    edgeCharge e d = G.mean u (G.tail d) - G.mean u (G.tail (G.rev d)) +
+      resistance G d * G.jump u d := by
+  intro u
+  have hz : edgeCharge e d = u d - G.transition u d :=
+    G.poisson hd hc (edgeCharge_sum e) d
+  have he := G.transition_rev hd u (G.rev d)
+  have hj : G.jump u (G.rev d) = -G.jump u d := jump_antisymmetric G hd hc hr e d
+  rw [G.invol, hj] at he
+  have hu := recover G hd u (G.rev d)
+  rw [hj] at hu
+  unfold resistance
+  linarith only [hz, he, hu, recover G hd u d]
+
+/-- Current oriented from the tail of d to the tail of its reverse. -/
+def current (U : V → ℝ) (d : Dart ι) : ℝ :=
+  (U (G.tail d) - U (G.tail (G.rev d))) / resistance G d
+
+/-- Kirchhoff's equation. A loop injects and withdraws at the same vertex. -/
+def UnitPotential (e : ι) (U : V → ℝ) : Prop :=
+  ∀ v, ∑ d ∈ G.outgoing v, current G U d = ∑ d ∈ G.outgoing v, edgeCharge e d
+
+def vertexPotential (e : ι) (v : V) : ℝ :=
+  resistance G (e, false) * G.mean (potential G hd hc e) v
+
+omit [DecidableEq ι] in
+theorem resistance_pair (e : ι) : resistance G (e, true) = resistance G (e, false) := by
+  rw [← rev_endpoint G hr e, resistance_rev]
+
+theorem charge_resistance (e : ι) (d : Dart ι) :
+    resistance G (e, false) * edgeCharge e d = resistance G d * edgeCharge e d := by
+  by_cases h : d.1 = e
+  · obtain ⟨i, b⟩ := d
+    change i = e at h
+    subst i
+    cases b
+    · rfl
+    · rw [resistance_pair G hr]
+  · rw [edgeCharge_zero d h, mul_zero, mul_zero]
+
+theorem vertex_current (e : ι) (d : Dart ι) :
+    current G (vertexPotential G hd hc e) d =
+      edgeCharge e d - resistance G (e, false) * G.jump (potential G hd hc e) d := by
+  have he := charge_drop G hd hc hr e d
+  dsimp only at he
+  unfold current vertexPotential
+  apply (div_eq_iff (resistance_pos G hd d).ne').mpr
+  have hm := congrArg (fun x => resistance G (e, false) * x) he
+  rw [charge_resistance G hr e d] at hm
+  linarith only [hm]
+
+theorem vertex_network (e : ι) : UnitPotential G e (vertexPotential G hd hc e) := by
+  intro v
+  simp_rw [vertex_current G hd hc hr, Finset.sum_sub_distrib,
+    ← Finset.mul_sum, G.sum_jump, mul_zero, sub_zero]
+
+theorem diag_jump (e : ι) :
+    H (G.fundamental hd hc) e e = 2 + G.jump (potential G hd hc e) (e, false) := by
+  let u := potential G hd hc e
+  have hz : edgeCharge e (G.rev (e, false)) =
+      u (G.rev (e, false)) - G.transition u (G.rev (e, false)) :=
+    G.poisson hd hc (edgeCharge_sum e) _
+  rw [G.transition_rev hd, rev_endpoint G hr e] at hz
+  have hminus : edgeCharge e (e, true) = -1 := by simp [edgeCharge]
+  rw [hminus] at hz
+  rw [diag_potential]
+  change 1 + u (e, false) - u (e, true) = 2 + G.jump u (e, false)
+  linarith only [hz]
+
+/-- The diagonal entry and unit-current voltage use the same normalized
+potential. Both terminals may coincide. -/
+theorem diag_voltage (e : ι) :
+    let U := vertexPotential G hd hc e
+    let r := resistance G (e, false)
+    UnitPotential G e U ∧
+      H (G.fundamental hd hc) e e =
+        2 + 1 / r - (U (G.tail (e, false)) - U (G.tail (e, true))) / r ^ 2 := by
+  intro U r
+  refine ⟨vertex_network G hd hc hr e, ?_⟩
+  have hp : r ≠ 0 := (resistance_pos G hd (e, false)).ne'
+  have he := vertex_current G hd hc hr e (e, false)
+  have hplus : edgeCharge e (e, false) = 1 := by simp [edgeCharge]
+  rw [current, rev_endpoint G hr, hplus] at he
+  change (U (G.tail (e, false)) - U (G.tail (e, true))) / r =
+      1 - r * G.jump (potential G hd hc e) (e, false) at he
+  rw [div_eq_iff hp] at he
+  rw [diag_jump G hd hc hr, he]
+  field_simp
+  ring
+
+omit hr
+
+/-- Charge at each vertex, including simultaneous injection and
+withdrawal at the vertex of a loop. -/
+theorem charge_at_vertex (e : ι) (v : V) :
+    (∑ d ∈ G.outgoing v, edgeCharge e d) =
+      (if G.tail (e, false) = v then 1 else 0) -
+        (if G.tail (e, true) = v then 1 else 0) := by
+  simp [edgeCharge, Finset.sum_sub_distrib, DartGraph.outgoing]
+
+theorem UnitPotential.work {e : ι} {U : V → ℝ} (hU : UnitPotential G e U) (W : V → ℝ) :
+    (∑ d, W (G.tail d) * current G U d) = W (G.tail (e, false)) - W (G.tail (e, true)) := by
+  have hz (v : V) : ∑ d ∈ G.outgoing v, (current G U d - edgeCharge e d) = 0 := by
+    rw [Finset.sum_sub_distrib, hU v, sub_self]
+  have he := G.sum_tail_mul hz W
+  simp only [mul_sub, Finset.sum_sub_distrib] at he
+  rw [sub_eq_zero.mp he]
+  simp [edgeCharge, mul_sub, Finset.sum_sub_distrib, mul_ite]
+
+omit [DecidableEq ι] in
+/-- Summation by parts on all darts counts each unoriented edge twice. -/
+theorem work_pair (U W : V → ℝ) :
+    2 * (∑ d, W (G.tail d) * current G U d) =
+      ∑ d, (W (G.tail d) - W (G.tail (G.rev d))) *
+        (U (G.tail d) - U (G.tail (G.rev d))) / resistance G d := by
+  have hr : (∑ d, W (G.tail (G.rev d)) * current G U (G.rev d)) =
+      ∑ d, W (G.tail d) * current G U d :=
+    Equiv.sum_comp G.rev (fun d => W (G.tail d) * current G U d)
+  rw [two_mul]
+  calc
+    _ = (∑ d, W (G.tail d) * current G U d) +
+        (∑ d, W (G.tail (G.rev d)) * current G U (G.rev d)) := by rw [hr]
+    _ = _ := by
+      rw [← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun d _ => ?_
+      rw [current, current, G.invol, resistance_rev]
+      ring
+
+/-- The terminal drop is independent of the solution, even when V
+contains vertices incident to no dart. -/
+theorem UnitPotential.drop_unique {e : ι} {U W : V → ℝ}
+    (hU : UnitPotential G e U) (hW : UnitPotential G e W) :
+    U (G.tail (e, false)) - U (G.tail (e, true)) =
+      W (G.tail (e, false)) - W (G.tail (e, true)) := by
+  have he := work_pair G W U
+  have hf := work_pair G U W
+  rw [UnitPotential.work G hW U] at he
+  rw [UnitPotential.work G hU W] at hf
+  have h := he.trans (Eq.trans (Finset.sum_congr rfl
+    (fun d _ => by rw [mul_comm (U (G.tail d) - _) (W (G.tail d) - _)])) hf.symm)
+  linarith only [h]
+
+theorem UnitPotential.power {e : ι} {U : V → ℝ} (hU : UnitPotential G e U) :
+    2 * (U (G.tail (e, false)) - U (G.tail (e, true))) =
+      ∑ d, (U (G.tail d) - U (G.tail (G.rev d))) ^ 2 / resistance G d := by
+  rw [← UnitPotential.work G hU U, work_pair]
+  simp only [sq]
+
+include hd in
+theorem UnitPotential.drop_nonneg {e : ι} {U : V → ℝ} (hU : UnitPotential G e U) :
+    0 ≤ U (G.tail (e, false)) - U (G.tail (e, true)) := by
+  have he := UnitPotential.power G hU
+  have hn : 0 ≤ 2 * (U (G.tail (e, false)) - U (G.tail (e, true))) := by
+    rw [he]
+    exact Finset.sum_nonneg fun d _ => div_nonneg (sq_nonneg _) (resistance_pos G hd d).le
+  linarith only [hn]
+
+include hd in
+theorem UnitPotential.drop_zero_iff {e : ι} {U : V → ℝ} (hU : UnitPotential G e U) :
+    U (G.tail (e, false)) - U (G.tail (e, true)) = 0 ↔
+      G.tail (e, false) = G.tail (e, true) := by
+  constructor
+  · intro hz
+    have he := UnitPotential.power G hU
+    rw [hz, mul_zero] at he
+    have hp (d : Dart ι) : current G U d = 0 := by
+      have he' := (Finset.sum_eq_zero_iff_of_nonneg
+        (fun k _ => div_nonneg (sq_nonneg _) (resistance_pos G hd k).le)).mp he.symm d
+        (Finset.mem_univ d)
+      have hu := (div_eq_zero_iff.mp he').resolve_right (resistance_pos G hd d).ne'
+      rw [current, sq_eq_zero_iff.mp hu, zero_div]
+    by_contra hn
+    have hh := hU (G.tail (e, false))
+    rw [charge_at_vertex] at hh
+    simp [hp, Ne.symm hn] at hh
+  · intro he
+    rw [he, sub_self]
+
+/-- Definition using only the resistive network and its two terminals. -/
+def EffectiveResistance (e : ι) (R : ℝ) : Prop :=
+  ∃ U : V → ℝ, UnitPotential G e U ∧
+    R = U (G.tail (e, false)) - U (G.tail (e, true))
+
+include hd hc hr in
+theorem effective_exists_unique (e : ι) : ∃! R, EffectiveResistance G e R := by
+  let U := vertexPotential G hd hc e
+  have hU : UnitPotential G e U := vertex_network G hd hc hr e
+  refine ⟨_, ⟨U, hU, rfl⟩, ?_⟩
+  rintro R ⟨W, hW, rfl⟩
+  exact UnitPotential.drop_unique G hW hU
+
+include hr
+/-- Intrinsic resistance formula. Any solution of the network equations
+produces the same value, so no grounding convention is needed. -/
+theorem diag_resistance {e : ι} {R : ℝ} (hR : EffectiveResistance G e R) :
+    let r := resistance G (e, false)
+    H (G.fundamental hd hc) e e = 2 + 1 / r - R / r ^ 2 := by
+  obtain ⟨U, hU, rfl⟩ := hR
+  rw [UnitPotential.drop_unique G hU (vertex_network G hd hc hr e)]
+  exact (diag_voltage G hd hc hr e).2
+
+theorem diag_excess {e : ι} {R : ℝ} (hR : EffectiveResistance G e R) :
+    let r := resistance G (e, false)
+    (H (G.fundamental hd hc) e e - 2) * r ^ 2 = r - R := by
+  intro r
+  have hr' : r ≠ 0 := (resistance_pos G hd (e, false)).ne'
+  have h : H (G.fundamental hd hc) e e = 2 + 1 / r - R / r ^ 2 :=
+    diag_resistance G hd hc hr hR
+  rw [h]
+  field_simp
+  ring
+
+include hd hc in
+theorem resistance_bounds {e : ι} {R : ℝ} (hR : EffectiveResistance G e R) :
+    0 ≤ R ∧ R ≤ resistance G (e, false) ∧
+    (R = 0 ↔ G.tail (e, false) = G.tail (e, true)) ∧
+    (R = resistance G (e, false) ↔ Bridge G e) := by
+  have he := diag_excess G hd hc hr hR
+  dsimp only at he
+  obtain ⟨U, hU, rfl⟩ := hR
+  refine ⟨UnitPotential.drop_nonneg G hd hU, ?_, UnitPotential.drop_zero_iff G hd hU, ?_⟩
+  · exact sub_nonneg.mp (he ▸ mul_nonneg (sub_nonneg.mpr (diag_ge_two G hd hc e)) (sq_nonneg _))
+  · rw [← diag_eq_two_iff G hd hc hr]
+    constructor
+    · intro h
+      rw [h, sub_self] at he
+      exact sub_eq_zero.mp ((mul_eq_zero.mp he).resolve_right
+        (pow_ne_zero 2 (resistance_pos G hd _).ne'))
+    · intro h
+      rw [h, sub_self, zero_mul] at he
+      exact (sub_eq_zero.mp he.symm).symm
+
+/-- Sharp upper bound from the local edge resistance, attained precisely
+when the two terminals coincide. -/
+theorem diag_local_bound (e : ι) :
+    let r := resistance G (e, false)
+    H (G.fundamental hd hc) e e ≤ 2 + 1 / r ∧
+      (H (G.fundamental hd hc) e e = 2 + 1 / r ↔
+        G.tail (e, false) = G.tail (e, true)) := by
+  obtain ⟨R, hR, _⟩ := effective_exists_unique G hd hc hr e
+  obtain ⟨hn, _, hz, _⟩ := resistance_bounds G hd hc hr hR
+  intro r
+  have hp : 0 < r := resistance_pos G hd _
+  have he : H (G.fundamental hd hc) e e = 2 + 1 / r - R / r ^ 2 :=
+    diag_resistance G hd hc hr hR
+  rw [he, ← hz]
+  refine ⟨sub_le_self _ (div_nonneg hn (sq_nonneg _)), ?_⟩
+  rw [sub_eq_self, div_eq_zero_iff, or_iff_left (pow_ne_zero 2 hp.ne')]
+
+include hd in
+omit [DecidableEq ι] in
+/-- Explicit edge resistance in terms of the degrees of its endpoints. -/
+theorem resistance_degrees (e : ι) :
+    resistance G (e, false) =
+      1 - 1 / (G.degree (G.tail (e, false)) : ℝ) - 1 / (G.degree (G.tail (e, true)) : ℝ) := by
+  have ha : (G.degree (G.tail (e, false)) : ℝ) ≠ 0 := by
+    linarith [G.degree_ge hd (e, false)]
+  have hb : (G.degree (G.tail (e, true)) : ℝ) ≠ 0 := by
+    linarith [G.degree_ge hd (e, true)]
+  rw [resistance, rev_endpoint G hr]
+  unfold DartGraph.weight
+  field_simp
+  ring
+
+theorem diag_le_five (e : ι) : H (G.fundamental hd hc) e e ≤ 5 := by
+  have h := (diag_local_bound G hd hc hr e).1
+  have hq : 1 / resistance G (e, false) ≤ 3 := by
+    apply (div_le_iff₀ (resistance_pos G hd _)).mpr
+    unfold resistance
+    linarith only [G.weight_ge hd (e, false), G.weight_ge hd (G.rev (e, false))]
+  linarith only [h, hq]
+
+/-- Equality in the universal upper bound means a loop at a cubic vertex. -/
+theorem diag_eq_five_iff (e : ι) :
+    H (G.fundamental hd hc) e e = 5 ↔
+      G.tail (e, false) = G.tail (e, true) ∧ G.degree (G.tail (e, false)) = 3 := by
+  let r := resistance G (e, false)
+  have hdg := G.degree_ge hd (e, false)
+  have hpos : 0 < r := resistance_pos G hd _
+  obtain ⟨hle, heq⟩ := diag_local_bound G hd hc hr e
+  constructor
+  · intro he
+    have hq : 1 / r ≤ 3 := by
+      apply (div_le_iff₀ hpos).mpr
+      unfold r resistance
+      linarith only [G.weight_ge hd (e, false), G.weight_ge hd (G.rev (e, false))]
+    have hq' : 1 / r = 3 := by
+      change H (G.fundamental hd hc) e e ≤ 2 + 1 / r at hle
+      linarith only [hle, he, hq]
+    have hloop := heq.mp (by rw [hq']; linarith)
+    have hr' : r = 1 / 3 := by linarith only [(div_eq_iff hpos.ne').mp hq']
+    have hdeg : (G.degree (G.tail (e, false)) : ℝ) ≠ 0 := by linarith
+    unfold r at hr'
+    rw [resistance_degrees G hd hr, ← hloop] at hr'
+    field_simp at hr'
+    have hh : (G.degree (G.tail (e, false)) : ℝ) = 3 := by linarith only [hr']
+    exact ⟨hloop, by exact_mod_cast hh⟩
+  · rintro ⟨hloop, hdeg⟩
+    rw [heq.mpr hloop, resistance_degrees G hd hr, ← hloop, hdeg]
+    norm_num
+
+theorem diag_loop_formula (e : ι) (he : G.tail (e, false) = G.tail (e, true)) :
+    H (G.fundamental hd hc) e e =
+      3 + 2 / ((G.degree (G.tail (e, false)) : ℝ) - 2) := by
+  have hdeg := G.degree_ge hd (e, false)
+  have h₀ : (G.degree (G.tail (e, false)) : ℝ) ≠ 0 := by linarith
+  have h₂ : (G.degree (G.tail (e, false)) : ℝ) - 2 ≠ 0 := by linarith
+  rw [(diag_local_bound G hd hc hr e).2.mpr he, resistance, rev_endpoint G hr e]
+  unfold DartGraph.weight
+  rw [← he]
+  field_simp
+  ring
+
+/-- A vertex-only statement of the network equations and the diagonal
+formula. The voltage may be shifted by an additive constant. -/
+theorem diag_network (e : ι) :
+    let a := G.tail (e, false)
+    let b := G.tail (e, true)
+    let r := resistance G (e, false)
+    ∃ U : V → ℝ, (∀ v, (∑ d ∈ G.outgoing v,
+      (U v - U (G.tail (G.rev d))) / resistance G d) =
+        (if a = v then 1 else 0) - (if b = v then 1 else 0)) ∧
+      H (G.fundamental hd hc) e e = 2 + 1 / r - (U a - U b) / r ^ 2 := by
+  intro a b r
+  let U := vertexPotential G hd hc e
+  obtain ⟨hnet, he⟩ := diag_voltage G hd hc hr e
+  refine ⟨U, ?_, he⟩
+  intro v
+  calc
+    _ = ∑ d ∈ G.outgoing v, current G U d := by
+      refine Finset.sum_congr rfl fun d hd' => ?_
+      rw [current, (Finset.mem_filter.mp hd').2]
+    _ = _ := (hnet v).trans (charge_at_vertex G e v)
+
+
+end Kemeny.Doubling
+end DiagonalSource
+
+noncomputable section ResistanceSource
+/-!
+# Inverse curvature on the zero-sum edge space
+
+Each vertex contributes a clique on its incident darts. Parallel edges
+and both incidences of a loop are counted with multiplicity. The local
+operator is normalized for the quadratic form on undirected edges.
+-/
+
+
+namespace Kemeny.Resistance
+
+open FirstHit Doubling Offsets
+
+variable {ι V : Type*} [Fintype ι] [DecidableEq V] (G : DartGraph (Dart ι) V)
+
+def flux (w : ι → ℝ) (i : Dart ι) : ℝ :=
+  (duplicate w i - G.mean (duplicate w) (G.tail i)) / G.weight i
+
+def L (w : ι → ℝ) (e : ι) : ℝ := ∑ b : Bool, flux G w (e,b)
+
+def laplacian (w : ι → ℝ) (e : ι) : ℝ := L G w e / 2
+
+/-- One incidence contributes conductance 1/(2(d-2)) to each member
+of its tail fiber. An incidence on the same edge contributes zero. -/
+theorem local_formula (hd : G.MinThree) (w : ι → ℝ) (e : ι) :
+    laplacian G w e = ∑ b : Bool, ∑ j ∈ G.outgoing (G.tail (e,b)),
+      (w e - w j.1) / (2 * ((G.degree (G.tail (e,b)) : ℝ) - 2)) := by
+  rw [laplacian, L, Finset.sum_div]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  have h := G.degree_ge hd (e,b)
+  have h₀ : (G.degree (G.tail (e,b)) : ℝ) ≠ 0 := by linarith
+  have h₂ : (G.degree (G.tail (e,b)) : ℝ) - 2 ≠ 0 := by linarith
+  rw [← Finset.sum_div, Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul]
+  rw [flux, DartGraph.mean, DartGraph.weight]
+  rw [← DartGraph.degree]
+  simp only [duplicate]
+  field_simp
+
+theorem sum_flux (w : ι → ℝ) (v : V) : ∑ i ∈ G.outgoing v, flux G w i = 0 := by
+  by_cases he : G.outgoing v = ∅
+  · simp [he]
+  have h₀ : (G.degree v : ℝ) ≠ 0 := by
+    exact_mod_cast Finset.card_ne_zero.mpr (Finset.ne_empty_iff_nonempty.mp he)
+  calc
+    _ = ∑ i ∈ G.outgoing v, (duplicate w i - G.mean (duplicate w) v) /
+        (((G.degree v : ℝ) - 2) / G.degree v) := by
+      refine Finset.sum_congr rfl fun i hi => ?_
+      rw [flux, DartGraph.weight, (Finset.mem_filter.mp hi).2]
+    _ = 0 := by
+      rw [← Finset.sum_div, Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul,
+        ← DartGraph.degree, DartGraph.mean, mul_div_cancel₀ _ h₀, sub_self, zero_div]
+
+theorem sum_laplacian (w : ι → ℝ) : ∑ e, laplacian G w e = 0 := by
+  unfold laplacian L
+  rw [← Finset.sum_div, ← Fintype.sum_prod_type (flux G w)]
+  have h : ∑ i, flux G w i = 0 := by
+    simpa using G.sum_tail_mul (sum_flux G w) (fun _ => 1)
+  rw [h, zero_div]
+
+private theorem pairing (x w : ι → ℝ) :
+    dot x (laplacian G w) =
+      (∑ i, (duplicate x i - G.mean (duplicate x) (G.tail i)) * flux G w i) / 2 := by
+  simp only [sub_mul, Finset.sum_sub_distrib, G.sum_tail_mul (sum_flux G w)
+    (G.mean (duplicate x)), sub_zero]
+  rw [Fintype.sum_prod_type, Finset.sum_div]
+  simp only [dot, laplacian, L, duplicate, ← Finset.mul_sum, mul_div_assoc]
+
+theorem laplacian_symmetric (x w : ι → ℝ) :
+    dot x (laplacian G w) = dot w (laplacian G x) := by
+  rw [pairing, pairing]
+  congr 1
+  refine Finset.sum_congr rfl fun i _ => ?_
+  unfold flux
+  ring
+
+omit [DecidableEq V] in
+private theorem dot_comm (x y : ι → ℝ) : dot x y = dot y x :=
+  Finset.sum_congr rfl fun _ _ => mul_comm _ _
+
+variable [DecidableEq ι]
+variable (hd : G.MinThree) (hc : G.Connected)
+
+def response (y : ι → ℝ) := act (G.fundamental hd hc) (duplicate y)
+
+def potential (y : ι → ℝ) (e : ι) : ℝ :=
+  ((∑ b : Bool, response G hd hc y (e,b)) - y e) / 2
+
+variable (hr : ∀ i, (G.rev i).1 = i.1) {y : ι → ℝ}
+
+include hr
+
+omit [DecidableEq ι] [DecidableEq V] [Fintype ι] in
+private theorem pair_sum (u : Dart ι → ℝ) (i : Dart ι) :
+    ∑ b : Bool, u (i.1,b) = u i + u (G.rev i) := by
+  have h := hr i
+  have hn := G.fixedFree i
+  obtain ⟨e,b⟩ := i
+  generalize G.rev (e,b) = r at *
+  obtain ⟨f,c⟩ := r
+  change f = e at h
+  subst f
+  cases b <;> cases c <;> simp_all [add_comm]
+
+theorem potential_eq (hy : ∑ e, y e = 0) (i : Dart ι) :
+    duplicate (potential G hd hc y) i =
+      response G hd hc y i - G.jump (response G hd hc y) i / 2 := by
+  have h := G.poisson hd hc (z := duplicate y) (by rw [sum_duplicate, hy, mul_zero]) (G.rev i)
+  change duplicate y (G.rev i) = response G hd hc y (G.rev i) -
+      G.transition (response G hd hc y) (G.rev i) at h
+  rw [duplicate, hr, G.transition_rev hd] at h
+  rw [duplicate, potential, pair_sum G hr _ i]
+  linarith only [h]
+
+theorem potential_mean (hy : ∑ e, y e = 0) (v : V) :
+    G.mean (duplicate (potential G hd hc y)) v = G.mean (response G hd hc y) v := by
+  unfold DartGraph.mean
+  simp_rw [potential_eq G hd hc hr hy, Finset.sum_sub_distrib, ← Finset.sum_div,
+    G.sum_jump, zero_div, sub_zero]
+
+theorem potential_drop (hy : ∑ e, y e = 0) (i : Dart ι) :
+    duplicate (potential G hd hc y) i =
+      G.mean (response G hd hc y) (G.tail i) + G.weight i * G.jump (response G hd hc y) i / 2 := by
+  have h := G.degree_ge hd i
+  have h₀ : (G.degree (G.tail i) : ℝ) ≠ 0 := by linarith
+  have h₁ : (G.degree (G.tail i) : ℝ) - 1 ≠ 0 := by linarith
+  rw [potential_eq G hd hc hr hy, DartGraph.jump, DartGraph.weight]
+  field_simp
+  ring
+
+theorem L_potential (hy : ∑ e, y e = 0) : L G (potential G hd hc y) = y := by
+  have hf (i) : flux G (potential G hd hc y) i = G.jump (response G hd hc y) i / 2 := by
+    have h₀ : G.weight i ≠ 0 := by linarith [G.weight_ge hd i]
+    rw [flux, potential_mean G hd hc hr hy, potential_drop G hd hc hr hy, div_eq_iff h₀]
+    ring
+  have hz := G.poisson hd hc (z := duplicate y) (by rw [sum_duplicate, hy, mul_zero])
+  have hs (i) : duplicate y (G.rev i) = duplicate y i := by simp [duplicate, hr]
+  funext e
+  have h := G.two_mul_residual hd hz hs (e,false)
+  simp only [L, hf, ← Finset.sum_div]
+  rw [pair_sum G hr _ (e,false)]
+  exact (div_eq_iff (by norm_num : (2 : ℝ) ≠ 0)).mpr (h.symm.trans (mul_comm _ _))
+
+omit hr in
+private theorem raw_action (hy : ∑ e, y e = 0) (e : ι) :
+    action (raw (G.fundamental hd hc)) y e = -2 * potential G hd hc y e := by
+  let F := G.fundamental hd hc
+  have hblock : (∑ b : Bool, response G hd hc y (e,b)) = ∑ j, block F e j * y j := by
+    simp only [response, act, Fintype.sum_prod_type, duplicate, block, Finset.sum_mul, F]
+    rw [Finset.sum_comm]
+  have ha : action (raw F) y e =
+      2 * diagonal F e * (∑ j, y j) - (∑ j, block F e j * y j) + y e := by
+    simp [action, raw, add_mul, sub_mul, Finset.sum_add_distrib, Finset.sum_sub_distrib,
+      ite_mul, Finset.mul_sum]
+  change action (raw F) y e = _
+  rw [ha, hy, potential, hblock]
+  ring
+
+omit hr [DecidableEq V] in
+private theorem symmetric_pair (F : Dart ι → Dart ι → ℝ) (x y : ι → ℝ) :
+    2 * dot x (action (H F) y) =
+      dot x (action (raw F) y) + dot y (action (raw F) x) := by
+  have ht : dot y (action (raw F) x) = ∑ i, ∑ j, y j * (raw F j i * x i) := by
+    simp only [dot, action, Finset.mul_sum]
+    rw [Finset.sum_comm]
+  rw [ht]
+  simp only [dot, action, Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => Finset.sum_congr rfl fun j _ => ?_
+  unfold H
+  ring
+
+theorem pairing_potential (x : ι → ℝ) (hy : ∑ e, y e = 0) :
+    2 * dot (laplacian G x) (potential G hd hc y) = dot x y := by
+  rw [dot_comm, ← laplacian_symmetric G x (potential G hd hc y)]
+  simp only [dot, laplacian, L_potential G hd hc hr hy, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun e _ => ?_
+  ring
+
+theorem reciprocal {x : ι → ℝ} (hx : ∑ e, x e = 0) (hy : ∑ e, y e = 0) :
+    dot x (potential G hd hc y) = dot y (potential G hd hc x) := by
+  have h := laplacian_symmetric G (potential G hd hc y) (potential G hd hc x)
+  simp only [dot, laplacian, L_potential G hd hc hr hx, L_potential G hd hc hr hy] at h
+  calc
+    _ = 2 * ∑ e, potential G hd hc y e * (x e / 2) := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun e _ => by ring
+    _ = _ := by
+      rw [h, Finset.mul_sum]
+      exact Finset.sum_congr rfl fun e _ => by ring
+
+/-- The bilinear form of negative H on zero-sum directions is represented
+by twice the edge potential, independently of the additive constant. -/
+theorem bilinear {x : ι → ℝ} (hx : ∑ e, x e = 0) (hy : ∑ e, y e = 0) :
+    -dot x (action (H (G.fundamental hd hc)) y) = 2 * dot x (potential G hd hc y) := by
+  have hraw (a b : ι → ℝ) (hb : ∑ e, b e = 0) :
+      dot a (action (raw (G.fundamental hd hc)) b) = -2 * dot a (potential G hd hc b) := by
+    simp only [dot, raw_action G hd hc hb, Finset.mul_sum]
+    exact Finset.sum_congr rfl fun e _ => by ring
+  have h := symmetric_pair (G.fundamental hd hc) x y
+  rw [hraw x y hy, hraw y x hx, reciprocal G hd hc hr hx hy] at h
+  rw [reciprocal G hd hc hr hx hy]
+  linarith only [h]
+
+theorem resistance_form (hy : ∑ e, y e = 0) :
+    -form (H (G.fundamental hd hc)) y = 2 * dot y (potential G hd hc y) :=
+  bilinear G hd hc hr hy hy
+
+/-- Orthogonal compression of negative H to the hyperplane of fixed total length. -/
+def curvature (y : ι → ℝ) (e : ι) : ℝ :=
+  (∑ j, action (H (G.fundamental hd hc)) y j) / (Fintype.card ι : ℝ) -
+    action (H (G.fundamental hd hc)) y e
+
+omit hr in
+theorem sum_curvature (y : ι → ℝ) : ∑ e, curvature G hd hc y e = 0 := by
+  by_cases hn : Nonempty ι
+  · have hn' : (Fintype.card ι : ℝ) ≠ 0 :=
+      (Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr hn) : (0 : ℝ) < _).ne'
+    unfold curvature
+    rw [Finset.sum_sub_distrib, Finset.sum_const, nsmul_eq_mul, Finset.card_univ,
+      mul_div_cancel₀ _ hn', sub_self]
+  · exact Finset.sum_eq_zero fun i _ => (hn ⟨i⟩).elim
+
+omit hr in
+theorem dot_curvature {x : ι → ℝ} (hx : ∑ e, x e = 0) (y : ι → ℝ) :
+    dot x (curvature G hd hc y) = -dot x (action (H (G.fundamental hd hc)) y) := by
+  simp only [dot, curvature, mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, hx,
+    zero_mul, zero_sub]
+
+omit hr [DecidableEq V] [DecidableEq ι] in
+private theorem separate {x y : ι → ℝ}
+    (h : dot (fun e => x e - y e) x = dot (fun e => x e - y e) y) : x = y := by
+  have hs : (∑ e, (x e - y e)^2) = 0 := by
+    unfold dot at h
+    simp only [pow_two, mul_sub, Finset.sum_sub_distrib, h, sub_self]
+  funext e
+  exact sub_eq_zero.mp (sq_eq_zero_iff.mp
+    ((Finset.sum_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)).mp hs e (Finset.mem_univ e)))
+
+/-- The local weighted line-graph Laplacian inverts the compressed curvature. -/
+theorem laplacian_curvature (hy : ∑ e, y e = 0) :
+    laplacian G (curvature G hd hc y) = y := by
+  apply separate
+  rw [laplacian_symmetric, dot_comm, dot_curvature G hd hc (sum_laplacian G _),
+    bilinear G hd hc hr (sum_laplacian G _) hy, pairing_potential G hd hc hr _ hy]
+
+theorem curvature_laplacian (hy : ∑ e, y e = 0) :
+    curvature G hd hc (laplacian G y) = y := by
+  let x := fun e => curvature G hd hc (laplacian G y) e - y e
+  have hx : ∑ e, x e = 0 := by
+    simp only [x, Finset.sum_sub_distrib, sum_curvature, hy, sub_self]
+  apply separate
+  change dot x (curvature G hd hc (laplacian G y)) = dot x y
+  rw [dot_curvature G hd hc hx, dot_symmetry (symmetric _) x,
+    ← dot_curvature G hd hc (sum_laplacian G y), dot_comm, ← laplacian_symmetric G y,
+    laplacian_curvature G hd hc hr hx, dot_comm]
+
+omit hr in
+theorem sum_potential (hy : ∑ e, y e = 0) :
+    ∑ e, potential G hd hc y e = 0 := by
+  have hz : ∑ i, duplicate y i = 0 := by rw [sum_duplicate, hy, mul_zero]
+  have hu : ∑ i, response G hd hc y i = 0 := by
+    by_cases hn : Nonempty (Dart ι)
+    · obtain ⟨i⟩ := hn
+      have hq : (Fintype.card (Dart ι) : ℝ) ≠ 0 :=
+        (Nat.cast_pos.mpr (Fintype.card_pos_iff.mpr ⟨i⟩) : (0 : ℝ) < _).ne'
+      have hf := G.isFundamental hd hc (fun _ => 1) (fun _ => Nat.one_pos) (duplicate y) i
+      change response G hd hc y i - act G.kernel (response G hd hc y) i +
+        (∑ j, response G hd hc y j) / (Fintype.card (Dart ι) : ℝ) = duplicate y i at hf
+      rw [G.kernel_act] at hf
+      have hp := G.poisson hd hc hz i
+      change duplicate y i = response G hd hc y i - G.transition (response G hd hc y) i at hp
+      rw [← hp, add_eq_left] at hf
+      exact (div_eq_zero_iff.mp hf).resolve_right hq
+    · exact Finset.sum_eq_zero fun i _ => (hn ⟨i⟩).elim
+  unfold potential
+  rw [← Finset.sum_div, Finset.sum_sub_distrib, ← Fintype.sum_prod_type (response G hd hc y),
+    hu, hy, sub_self, zero_div]
+
+/-- The fundamental matrix chooses the zero-mean potential itself. -/
+theorem curvature_potential (hy : ∑ e, y e = 0) :
+    curvature G hd hc y = fun e => 2 * potential G hd hc y e := by
+  let x := fun e => curvature G hd hc y e - 2 * potential G hd hc y e
+  have hx : ∑ e, x e = 0 := by
+    simp only [x, Finset.sum_sub_distrib, ← Finset.mul_sum, sum_curvature,
+      sum_potential G hd hc hy, mul_zero, sub_self]
+  apply separate
+  change dot x (curvature G hd hc y) = dot x (fun e => 2 * potential G hd hc y e)
+  rw [dot_curvature G hd hc hx, bilinear G hd hc hr hx hy]
+  unfold dot
+  rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun e _ => by ring
+
+/-- The zero-mean solution of the local Poisson problem is unique. -/
+theorem unique_solution (hy : ∑ e, y e = 0) {w : ι → ℝ} (hw : ∑ e, w e = 0) :
+    laplacian G w = y ↔ w = curvature G hd hc y := by
+  constructor
+  · rintro rfl
+    exact (curvature_laplacian G hd hc hr hw).symm
+  · rintro rfl
+    exact laplacian_curvature G hd hc hr hy
+
+
+end Kemeny.Resistance
+end ResistanceSource
+
+noncomputable section TransferSource
+/-!
+# Unit transfer away from a bridge
+
+The algebraic hypotheses separate a light side S from the other indices.
+The distance gap is exact outside S. Inside S the triangle inequality
+supplies the lower bound. Only the two specified rows enter the gain,
+and h may be signed.
+-/
+
+namespace Kemeny.Transfer
+
+open Offsets
+
+variable {ι K : Type*} [Fintype ι] [DecidableEq ι]
+
+def direction [One K] [Zero K] [Sub K] (e f i : ι) : K :=
+  (if i = f then 1 else 0) - (if i = e then 1 else 0)
+
+def move [AddCommGroup K] [One K] (x : ι → K) (e f i : ι) : K :=
+  x i + direction e f i
+
+theorem sum_move [AddCommGroup K] [One K] (x : ι → K) (e f : ι) :
+    (∑ i, move x e f i) = ∑ i, x i := by
+  simp [move, direction, Finset.sum_add_distrib, Finset.sum_sub_distrib]
+
+omit [Fintype ι] in
+theorem move_of_ne [AddCommGroup K] [One K] (x : ι → K) {e f i : ι}
+    (he : i ≠ e) (hf : i ≠ f) : move x e f i = x i := by
+  simp [move, direction, he, hf]
+
+variable [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+
+/-- The total mass in the linear term is always taken from the argument. -/
+def Q (h : ι → K) (R : ι → ι → K) (x : ι → K) : K :=
+  (∑ i, x i) * dot h x + form R x / 2
+
+variable {R : ι → ι → K} {h x : ι → K} {e f : ι}
+variable (hsym : ∀ i j, R i j = R j i) (hdiag : ∀ i, R i i = 0)
+
+omit [LinearOrder K] [IsStrictOrderedRing K] in
+theorem dot_direction (y : ι → K) (e f : ι) :
+    dot (direction e f) y = y f - y e := by
+  simp [dot, direction, sub_mul, Finset.sum_sub_distrib, ite_mul]
+
+omit [LinearOrder K] [IsStrictOrderedRing K] in
+theorem dot_move (h x : ι → K) (e f : ι) :
+    dot h (move x e f) = dot h x + (h f - h e) := by
+  simp [dot, move, direction, mul_add, mul_sub, Finset.sum_add_distrib,
+    Finset.sum_sub_distrib, mul_ite]
+
+include hsym hdiag
+
+omit [LinearOrder K] [IsStrictOrderedRing K] in
+theorem form_direction (e f : ι) :
+    form R (direction e f) = -2 * R f e := by
+  rw [form, dot_direction]
+  simp [action, direction, mul_sub, Finset.sum_sub_distrib, mul_ite, hdiag, hsym e f]
+  ring
+
+/-- The quadratic cost of moving a unit is exactly R f e. -/
+theorem gain (h x : ι → K) (e f : ι) :
+    Q h R (move x e f) - Q h R x =
+      (∑ j, x j) * (h f - h e) + (∑ j, (R f j - R e j) * x j) - R f e := by
+  have he : form R (move x e f) =
+      form R x + 2 * dot (direction e f) (action R x) - 2 * R f e := by
+    have hf := form_expand hsym x (direction e f) 1
+    simp only [one_mul, mul_one, one_pow, form_direction hsym hdiag] at hf
+    unfold move
+    rw [hf]
+    ring
+  rw [Q, Q, sum_move, dot_move, he, dot_direction]
+  simp only [action, sub_mul, Finset.sum_sub_distrib]
+  ring
+
+variable {S : Finset ι}
+variable (hout : ∀ j, j ∉ S → R f j - R e j = R f e)
+variable (hin : ∀ j ∈ S, -R f e ≤ R f j - R e j)
+
+include hout in
+/-- The exact remainder is supported entirely on S. -/
+theorem gain_remainder (h x : ι → K) :
+    Q h R (move x e f) - Q h R x =
+      (∑ j, x j) * (h f - h e) + ((∑ j, x j) - 2 * (∑ j ∈ S, x j) - 1) * R f e +
+        ∑ j ∈ S, ((R f j - R e j) + R f e) * x j := by
+  let t := fun j => ((R f j - R e j) - R f e) * x j
+  have he : ∑ j ∈ S, t j = ∑ j, t j := by
+    refine Finset.sum_subset (Finset.subset_univ _) fun j _ hj => ?_
+    simp [t, hout j hj]
+  unfold t at he
+  simp only [sub_mul, Finset.sum_sub_distrib, ← Finset.mul_sum] at he
+  rw [gain hsym hdiag]
+  simp only [add_mul, sub_mul, Finset.sum_add_distrib, Finset.sum_sub_distrib,
+    ← Finset.mul_sum]
+  linarith only [he]
+
+include hout hin in
+theorem gain_bound (h : ι → K) (hx : ∀ i, 0 ≤ x i) :
+    (∑ j, x j) * (h f - h e) + ((∑ j, x j) - 2 * (∑ j ∈ S, x j) - 1) * R f e ≤
+      Q h R (move x e f) - Q h R x := by
+  rw [gain_remainder hsym hdiag hout]
+  apply le_add_of_nonneg_right
+  refine Finset.sum_nonneg fun j hj => mul_nonneg ?_ (hx j)
+  linarith only [hin j hj]
+
+omit hsym hdiag [DecidableEq ι] in
+theorem bound_pos (hx : ∀ i, 0 ≤ x i) (he : 2 ≤ x e)
+    (hside : (∑ j ∈ S, x j) ≤ ((∑ j, x j) - x e) / 2)
+    (hh : h e ≤ h f) (hpos : 0 < R f e) :
+    0 < (∑ j, x j) * (h f - h e) + ((∑ j, x j) - 2 * (∑ j ∈ S, x j) - 1) * R f e := by
+  have hm := Finset.sum_nonneg (s := Finset.univ) fun j _ => hx j
+  refine add_pos_of_nonneg_of_pos (mul_nonneg hm (sub_nonneg.mpr hh)) (mul_pos ?_ hpos)
+  linarith only [he, hside]
+
+include hout hin in
+/-- A strict gain for a unit transfer over a linearly ordered field. -/
+theorem transfer_gain (hx : ∀ i, 0 ≤ x i) (he : 2 ≤ x e)
+    (hside : (∑ j ∈ S, x j) ≤ ((∑ j, x j) - x e) / 2)
+    (hh : h e ≤ h f) (hpos : 0 < R f e) :
+    let m := ∑ j, x j
+    let s := ∑ j ∈ S, x j
+    0 < m * (h f - h e) + (m - 2 * s - 1) * R f e ∧
+      m * (h f - h e) + (m - 2 * s - 1) * R f e ≤ Q h R (move x e f) - Q h R x :=
+  ⟨bound_pos hx he hside hh hpos, gain_bound hsym hdiag hout hin h hx⟩
+
+include hout hin in
+/-- The integer transfer is feasible for nonnegative lengths, preserves
+mass, and keeps every previously positive length positive. -/
+theorem transfer_nat (x : ι → ℕ) (heS : e ∉ S) (hfS : f ∈ S) (he : 2 ≤ x e)
+    (hside : 2 * (∑ j ∈ S, x j) + x e ≤ ∑ j, x j) (hh : h e ≤ h f) (hpos : 0 < R f e) :
+    let m : K := ↑(∑ j, x j)
+    let s : K := ↑(∑ j ∈ S, x j)
+    ∃ y : ι → ℕ,
+      (∑ j, y j) = (∑ j, x j) ∧ y e = x e - 1 ∧ y f = x f + 1 ∧
+      (∀ i, i ≠ e → i ≠ f → y i = x i) ∧ (∀ i, 0 < x i → 0 < y i) ∧
+      0 < m * (h f - h e) + (m - 2 * s - 1) * R f e ∧
+      m * (h f - h e) + (m - 2 * s - 1) * R f e ≤
+        Q h R (fun i => (y i : K)) - Q h R (fun i => (x i : K)) := by
+  have hef : e ≠ f := fun h => heS (h.symm ▸ hfS)
+  let y : ι → ℕ := fun i => if i = e then x i - 1 else if i = f then x i + 1 else x i
+  let a : ι → K := fun i => x i
+  have hy : (fun i => (y i : K)) = move a e f := by
+    funext i
+    by_cases hi : i = e
+    · subst i
+      simp [move, direction, a, y, hef, Nat.cast_sub (show 1 ≤ x e by omega), sub_eq_add_neg]
+    · by_cases hj : i = f
+      · simp [move, direction, a, y, hj, hef.symm]
+      · simp [move, direction, a, y, hi, hj]
+  have hm : ∑ i, y i = ∑ i, x i := by
+    have hsum : (∑ i, (y i : K)) = ∑ i, (x i : K) :=
+      (congrArg (fun u : ι → K => ∑ i, u i) hy).trans (sum_move a e f)
+    rw [← Nat.cast_sum, ← Nat.cast_sum] at hsum
+    exact Nat.cast_injective (R := K) hsum
+  have hside' : (∑ i ∈ S, a i) ≤ ((∑ i, a i) - a e) / 2 := by
+    have h₁ : 2 * (∑ i ∈ S, a i) + a e ≤ ∑ i, a i := by
+      unfold a
+      exact_mod_cast hside
+    linarith only [h₁]
+  have he' : 2 ≤ a e := by unfold a; exact_mod_cast he
+  have hgain := transfer_gain hsym hdiag hout hin (x := a)
+    (fun i => Nat.cast_nonneg _) he' hside' hh hpos
+  intro m s
+  refine ⟨y, hm, by simp [y], by simp [y, hef.symm], ?_, ?_, ?_⟩
+  · intro i hi hj
+    simp [y, hi, hj]
+  · intro i hxi
+    by_cases hi : i = e
+    · subst i
+      simp only [y, ite_true]
+      omega
+    · unfold y
+      split_ifs <;> omega
+  · rw [hy]
+    simpa only [m, s, Nat.cast_sum, a] using hgain
+
+omit hsym hdiag
+
+omit [DecidableEq ι] in
+/-- Quadratic representation compatible with the edge matrix of the
+fixed-core optimization theorems. -/
+theorem Q_eq_form {H : ι → ι → K}
+    (hrep : ∀ i j, 2 * H i j = h i + h j + R i j) (x : ι → K) :
+    Q h R x = form H x := by
+  have hrow (i : ι) : 2 * action H x i =
+      h i * (∑ j, x j) + dot h x + action R x i := by
+    unfold action dot
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [← mul_assoc, hrep]
+    ring
+  have hsum : 2 * form H x =
+      dot h x * (∑ j, x j) + (∑ j, x j) * dot h x + form R x := by
+    unfold form dot
+    rw [Finset.mul_sum, Finset.sum_mul, Finset.sum_mul, ← Finset.sum_add_distrib,
+      ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    have he := congrArg (fun t => x i * t) (hrow i)
+    unfold dot at he
+    linarith only [he]
+  unfold Q
+  linarith only [hsum]
+
+include hsym hdiag hout hin in
+theorem form_gain {H : ι → ι → K}
+    (hrep : ∀ i j, 2 * H i j = h i + h j + R i j)
+    (hx : ∀ i, 0 ≤ x i) (he : 2 ≤ x e)
+    (hside : (∑ j ∈ S, x j) ≤ ((∑ j, x j) - x e) / 2)
+    (hh : h e ≤ h f) (hpos : 0 < R f e) :
+    form H x < form H (move x e f) := by
+  obtain ⟨hp, hl⟩ := transfer_gain hsym hdiag hout hin hx he hside hh hpos
+  rw [← Q_eq_form hrep, ← Q_eq_form hrep]
+  exact sub_pos.mp (hp.trans_le hl)
+
+include hsym hdiag hout hin in
+/-- If the lower bound at the donor index is one, an optimal length
+cannot exceed one whenever the light-side assumptions hold at that point. -/
+theorem maximizing_donor {H : ι → ι → K}
+    (hrep : ∀ i j, 2 * H i j = h i + h j + R i j)
+    {b l : ι → ℤ} {m : ℕ} (hmax : maximizes H b m l) (hb : ∀ i, 0 ≤ b i)
+    (hbe : b e = 1) (heS : e ∉ S) (hfS : f ∈ S)
+    (hside : 2 * (∑ i ∈ S, l i) + l e ≤ (m : ℤ)) (hh : h e ≤ h f) (hpos : 0 < R f e) :
+    l e = 1 := by
+  have hef : e ≠ f := fun h => heS (h.symm ▸ hfS)
+  have hel := hmax.1.2 e
+  by_contra hne
+  have he : 2 ≤ l e := by omega
+  have hadm : admissible b m (move l e f) := by
+    refine ⟨(sum_move l e f).trans hmax.1.1, ?_⟩
+    intro i
+    by_cases hi : i = e
+    · subst i
+      simp only [move, direction, ite_true, ite_eq_right hef, hbe]
+      omega
+    · have hlo := hmax.1.2 i
+      simp only [move, direction, ite_eq_right hi]
+      split <;> omega
+  have heq : (liftInt (move l e f) : ι → K) = move (liftInt l) e f := by
+    funext i
+    unfold liftInt move direction
+    split_ifs <;> push_cast <;> ring
+  have hx (i) : (0 : K) ≤ liftInt l i := by
+    unfold liftInt
+    exact_mod_cast ((hb i).trans (hmax.1.2 i))
+  have he' : (2 : K) ≤ liftInt l e := by unfold liftInt; exact_mod_cast he
+  have hside' : (∑ i ∈ S, (liftInt l i : K)) ≤ ((∑ i, liftInt l i) - liftInt l e) / 2 := by
+    have haux : 2 * (∑ i ∈ S, (liftInt l i : K)) + liftInt l e ≤ ∑ i, liftInt l i := by
+      unfold liftInt
+      rw [← Int.cast_sum, ← Int.cast_sum, hmax.1.1]
+      exact_mod_cast hside
+    linarith only [haux]
+  have hle := hmax.2 _ hadm
+  rw [heq] at hle
+  exact (not_lt_of_ge hle) (form_gain hsym hdiag hout hin hrep hx he' hside' hh hpos)
+
+
+end Kemeny.Transfer
+end TransferSource
+
+noncomputable section ReductionSource
+/- Join the two physical networks to the full, uncentered objective. -/
+
+namespace Kemeny.Reduction
+open Doubling Offsets Resistance
+
+variable {ι V : Type*} [Fintype ι] [DecidableEq ι] [DecidableEq V]
+variable (G : DartGraph (Dart ι) V) (hd : G.MinThree) (hc : G.Connected)
+  (hr : ∀ i, (G.rev i).1 = i.1)
+
+def inject (e f i : ι) : ℝ := (if i=e then 1 else 0) - (if i=f then 1 else 0)
+
+def EdgeOhms (e f : ι) (r : ℝ) : Prop :=
+  ∃ w, (∑ i, w i) = 0 ∧ laplacian G w = inject e f ∧ r = w e - w f
+
+omit [DecidableEq V] in
+theorem balanced (e f : ι) : ∑ i, inject e f i = 0 := by
+  simp [inject, Finset.sum_sub_distrib]
+
+include hd hc hr in
+theorem edge_exists (e f : ι) : ∃ r, EdgeOhms G e f r :=
+  ⟨_, _, sum_curvature G hd hc (inject e f),
+    laplacian_curvature G hd hc hr (balanced e f), rfl⟩
+
+include hd hc hr in
+theorem edge_value {e f : ι} {r : ℝ} (he : EdgeOhms G e f r) :
+    let M := H (G.fundamental hd hc)
+    r = 2*M e f - M e e - M f f := by
+  obtain ⟨w, hw, hl, rfl⟩ := he
+  have h := dot_curvature G hd hc (balanced e f) (inject e f)
+  rw [← (unique_solution G hd hc hr (balanced e f) hw).mp hl] at h
+  simp only [dot, action, inject, mul_sub, sub_mul, mul_ite, ite_mul, zero_mul,
+    mul_zero, mul_one, one_mul, Finset.sum_sub_distrib, Finset.sum_ite_eq',
+    Finset.mem_univ, ite_true] at h
+  dsimp
+  linarith only [h, symmetric (G.fundamental hd hc) e f]
+
+omit [DecidableEq ι] [DecidableEq V] in
+theorem sum_identity (M R : ι → ι → ℝ) (h x : ι → ℝ)
+    (he : ∀ i j, 2*M i j = h i + h j + R i j) :
+    form M x = Transfer.Q h R x := by
+  have hrow (i) : 2 * action M x i =
+      h i * ∑ j, x j + dot h x + action R x i := by
+    unfold action dot
+    rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro j _
+    rw [← mul_assoc, he]
+    ring
+  have hh : 2 * form M x = dot h x * (∑ j,x j) + (∑ j,x j) * dot h x + form R x := by
+    change 2 * ∑ i, x i * action M x i =
+      (∑ i, h i*x i) * _ + _ + ∑ i, x i * action R x i
+    rw [Finset.mul_sum, Finset.sum_mul, Finset.sum_mul,
+      ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i _
+    rw [mul_left_comm, hrow]
+    ring
+  unfold Transfer.Q
+  linarith only [hh]
+
+include hr in
+theorem full_form :
+    ∃ (rv : ι → ℝ) (R : ι → ι → ℝ),
+      (∀ e, EffectiveResistance G e (rv e)) ∧
+      (∀ e f, EdgeOhms G e f (R e f)) ∧
+      let h := fun e => 2 + 1 / resistance G (e,false) - rv e / resistance G (e,false)^2
+      let M := H (G.fundamental hd hc)
+      (∀ e f, M e f = (h e + h f + R e f)/2) ∧
+      (∀ x, form M x = Transfer.Q h R x) := by
+  choose rv hv using fun e => (effective_exists_unique G hd hc hr e).exists
+  choose R hR using edge_exists G hd hc hr
+  refine ⟨rv,R,hv,hR,?_⟩
+  intro h M
+  have hdiag (e) : M e e = h e := diag_resistance G hd hc hr (hv e)
+  have hentry (e f) : 2*M e f = h e + h f + R e f := by
+    rw [← hdiag, ← hdiag, edge_value G hd hc hr (hR e f)]
+    unfold M
+    ring
+  refine ⟨fun e f => ?_, fun x => sum_identity M R h x hentry⟩
+  linarith only [hentry e f]
+
+end Kemeny.Reduction
+end ReductionSource
+
+noncomputable section ObstacleSource
+/-!
+# Finite weighted Laplacian obstacle problem
+
+The conductances are symmetric and nonnegative. Connectivity is stated by
+positive edges crossing all nontrivial cuts. The algorithm removes the full
+negative set at each step and solves a principal Dirichlet system.
+-/
+
+namespace Kemeny.Obstacle
+
+variable {ι K : Type*} [Fintype ι] [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+
+structure Data (ι K : Type*) [Fintype ι] [Field K] [LinearOrder K] where
+  w : ι → ι → K
+  symm : ∀ i j, w i j = w j i
+  nonneg : ∀ i j, 0 ≤ w i j
+  connected : ∀ s : Finset ι, s.Nonempty → s ≠ Finset.univ →
+    ∃ i ∈ s, ∃ j ∉ s, 0 < w i j
+  a : ι → K
+  mass : ∑ i, a i = 1
+
+namespace Data
+
+variable (D : Data ι K)
+
+def L (u : ι → K) (i : ι) : K := ∑ j, D.w i j * (u i - u j)
+
+def p (u : ι → K) (i : ι) : K := D.a i + D.L u i
+
+omit [IsStrictOrderedRing K] in
+theorem L_add (u v : ι → K) (t : K) (i : ι) :
+    D.L (fun j => u j + t * v j) i = D.L u i + t * D.L v i := by
+  unfold L
+  rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun j _ => by ring
+
+omit [IsStrictOrderedRing K] in
+theorem L_sub (u v : ι → K) (i : ι) :
+    D.L (fun j => u j - v j) i = D.L u i - D.L v i := by
+  unfold L
+  rw [← Finset.sum_sub_distrib]
+  exact Finset.sum_congr rfl fun j _ => by ring
+
+theorem sum_p (u : ι → K) : ∑ i, D.p u i = 1 := by
+  have he : ∑ i, D.L u i = -(∑ i, D.L u i) := by
+    unfold L
+    conv_lhs => rw [Finset.sum_comm]
+    rw [← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [D.symm j i]
+    ring
+  unfold p
+  rw [Finset.sum_add_distrib, D.mass]
+  linarith only [he]
+
+/-- A negative minimum on a proper Dirichlet domain would force a strictly
+negative Laplacian at a vertex of the minimum plateau. -/
+theorem maximum_principle {s : Finset ι} (hs : s ≠ Finset.univ) {u : ι → K}
+    (hout : ∀ i, i ∉ s → 0 ≤ u i) (hin : ∀ i ∈ s, 0 ≤ D.L u i) :
+    ∀ i, 0 ≤ u i := by
+  classical
+  intro i
+  by_contra! hneg
+  obtain ⟨r, hr, hmin⟩ := Finset.univ.exists_min_image u ⟨i, Finset.mem_univ _⟩
+  have hrneg := (hmin i (Finset.mem_univ _)).trans_lt hneg
+  let t := Finset.univ.filter fun j => u j = u r
+  have hsub : t ⊆ s := by
+    intro j hj
+    by_contra h
+    exact (not_lt_of_ge (hout j h)) ((Finset.mem_filter.mp hj).2.trans_lt hrneg)
+  have ht : t ≠ Finset.univ := by
+    intro he
+    rw [he] at hsub
+    exact hs (Finset.Subset.antisymm (Finset.subset_univ _) hsub)
+  obtain ⟨j, hj, k, hk, hpos⟩ := D.connected t ⟨r, Finset.mem_filter.mpr ⟨hr, rfl⟩⟩ ht
+  have hjr := (Finset.mem_filter.mp hj).2
+  have hlt : u j < u k := hjr.trans_lt (lt_of_le_of_ne (hmin k (Finset.mem_univ _))
+    (fun h => hk (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h.symm⟩)))
+  have hbad : D.L u j < 0 := by
+    apply Finset.sum_neg'
+    · intro l hl
+      exact mul_nonpos_of_nonneg_of_nonpos (D.nonneg _ _)
+        (sub_nonpos.mpr (hjr.trans_le (hmin l hl)))
+    · exact ⟨k, Finset.mem_univ _, mul_neg_of_pos_of_neg hpos (sub_neg.mpr hlt)⟩
+  exact (not_lt_of_ge (hin j (hsub hj))) hbad
+
+/-- Solve every proper principal Dirichlet problem by extending an existing
+solution with a harmonic column. The maximum principle certifies each pivot. -/
+theorem dirichlet (s : Finset ι) (hs : s ≠ Finset.univ) (f : ι → K) :
+    ∃ u : ι → K, (∀ i, i ∉ s → u i = 0) ∧ ∀ i ∈ s, D.L u i = f i := by
+  classical
+  induction s using Finset.induction_on generalizing f with
+  | empty => exact ⟨0, by simp⟩
+  | @insert a s ha ih =>
+    have hs' : s ≠ Finset.univ := fun h => ha (h.symm ▸ Finset.mem_univ a)
+    obtain ⟨u, hu, hLu⟩ := ih hs' f
+    let e : ι → K := fun i => if i = a then 1 else 0
+    obtain ⟨v, hv, hLv⟩ := ih hs' (D.L e)
+    let z := fun i => e i - v i
+    have hza : z a = 1 := by simp [z, e, hv a ha]
+    have hLz (i) (hi : i ∈ s) : D.L z i = 0 := by
+      rw [show z = (fun j => e j - v j) from rfl, L_sub, hLv i hi, sub_self]
+    have hout (i) (hi : i ∉ insert a s) : z i = 0 := by
+      have h := not_or.mp (mt Finset.mem_insert.mpr hi)
+      simp [z, e, h.1, hv i h.2]
+    have hpivot : 0 < D.L z a := by
+      by_contra! hn
+      have hmp := D.maximum_principle (u := fun i => 0 - z i) hs
+        (fun i hi => by rw [hout i hi, sub_zero]) (by
+          intro i hi
+          rw [L_sub, show D.L (fun _ => 0) i = 0 by simp [L]]
+          rcases Finset.mem_insert.mp hi with rfl | hi
+          · exact sub_nonneg.mpr hn
+          · rw [hLz i hi, sub_zero])
+      have h := hmp a
+      rw [hza] at h
+      linarith
+    let c := (f a - D.L u a) / D.L z a
+    refine ⟨fun i => u i + c * z i, ?_, ?_⟩
+    · intro i hi
+      dsimp only
+      rw [hu i (fun h => hi (Finset.mem_insert_of_mem h)), hout i hi, mul_zero, add_zero]
+    · intro i hi
+      rw [L_add]
+      rcases Finset.mem_insert.mp hi with rfl | hi
+      · unfold c
+        rw [div_mul_cancel₀ _ hpivot.ne', add_sub_cancel]
+      · rw [hLu i hi, hLz i hi, mul_zero, add_zero]
+
+/-- Each iterate satisfies the principal equations on its deleted set
+and zero boundary conditions on the complement. -/
+structure State where
+  removed : Finset ι
+  u : ι → K
+  outside : ∀ i, i ∉ removed → u i = 0
+  inside : ∀ i ∈ removed, D.p u i = 0
+
+def initial : D.State where
+  removed := ∅
+  u := 0
+  outside _ _ := rfl
+  inside := by simp
+
+variable {D} (S : D.State)
+
+theorem has_positive (D : Data ι K) (u : ι → K) : ∃ i, 0 < D.p u i := by
+  by_contra! hn
+  have h := Finset.sum_nonpos (s := Finset.univ) (fun i _ => hn i)
+  rw [D.sum_p] at h
+  exact not_le_of_gt zero_lt_one h
+
+namespace State
+
+noncomputable def enlarged : Finset ι := by
+  classical
+  exact Finset.univ.filter fun i => i ∈ S.removed ∨ D.p S.u i < 0
+
+omit [IsStrictOrderedRing K] in
+theorem mem_enlarged (i : ι) : i ∈ S.enlarged ↔ i ∈ S.removed ∨ D.p S.u i < 0 := by
+  classical
+  simp [enlarged]
+
+omit [IsStrictOrderedRing K] in
+theorem subset : S.removed ⊆ S.enlarged :=
+  fun i hi => (S.mem_enlarged i).mpr (Or.inl hi)
+
+theorem proper : S.enlarged ≠ Finset.univ := by
+  obtain ⟨i, hi⟩ := D.has_positive S.u
+  intro he
+  have he' := (S.mem_enlarged i).mp (he.symm ▸ Finset.mem_univ i)
+  exact he'.elim (fun h => hi.ne' (S.inside i h)) (not_lt_of_ge hi.le)
+
+/-- All negative coordinates are included simultaneously. -/
+noncomputable def step : D.State where
+  removed := S.enlarged
+  u := (D.dirichlet S.enlarged S.proper (fun i => -D.a i)).choose
+  outside := (D.dirichlet S.enlarged S.proper (fun i => -D.a i)).choose_spec.1
+  inside i hi := by
+    rw [p, (D.dirichlet S.enlarged S.proper (fun i => -D.a i)).choose_spec.2 i hi, add_neg_cancel]
+
+theorem step_mem (i : ι) :
+    i ∈ S.step.removed ↔ i ∈ S.removed ∨ D.p S.u i < 0 := S.mem_enlarged i
+
+theorem step_inside (i : ι) (hi : i ∈ S.step.removed) :
+    D.L (fun j => S.step.u j - S.u j) i = -D.p S.u i := by
+  rw [L_sub]
+  have h := S.step.inside i hi
+  unfold p at h ⊢
+  linarith only [h]
+
+theorem step_mono (i : ι) : S.u i ≤ S.step.u i := by
+  apply sub_nonneg.mp
+  refine D.maximum_principle (u := fun j => S.step.u j - S.u j) S.proper ?_ ?_ i
+  · intro j hj
+    exact sub_nonneg.mpr ((S.outside j (fun h => hj (S.subset h))).trans (S.step.outside j hj).symm).le
+  · intro j hj
+    rw [S.step_inside j hj]
+    rcases (S.mem_enlarged j).mp hj with h | h
+    · rw [S.inside j h, neg_zero]
+    · exact neg_nonneg.mpr h.le
+
+theorem step_outside (i : ι) (hi : i ∉ S.step.removed) :
+    D.p S.step.u i ≤ D.p S.u i := by
+  have ho := S.outside i (fun h => hi (S.subset h))
+  unfold p L
+  apply add_le_add_right
+  apply Finset.sum_le_sum
+  intro j _
+  rw [S.step.outside i hi, ho]
+  exact mul_le_mul_of_nonneg_left (sub_le_sub_left (S.step_mono j) _) (D.nonneg i j)
+
+theorem step_strict (i : ι) (hi : D.p S.u i < 0) : S.u i < S.step.u i := by
+  apply lt_of_le_of_ne (S.step_mono i)
+  intro he
+  have hzero := S.step.inside i ((S.step_mem i).mpr (Or.inr hi))
+  have hle : D.p S.step.u i ≤ D.p S.u i := by
+    unfold p L
+    apply add_le_add_right
+    apply Finset.sum_le_sum
+    intro j _
+    rw [he]
+    exact mul_le_mul_of_nonneg_left (sub_le_sub_left (S.step_mono j) _) (D.nonneg i j)
+  exact (not_lt_of_ge (hzero.ge.trans hle)) hi
+
+theorem card_lt : S.removed.card < Fintype.card ι := by
+  have h := Finset.card_lt_card (Finset.ssubset_univ_iff.mpr S.proper)
+  rw [Finset.card_univ] at h
+  exact (Finset.card_le_card S.subset).trans_lt h
+
+theorem grows (h : ¬ ∀ i, 0 ≤ D.p S.u i) : S.removed.card < S.step.removed.card := by
+  have ht : S.removed ⊂ S.enlarged := by
+    apply (Finset.ssubset_iff_of_subset S.subset).mpr
+    by_contra hn
+    apply h
+    intro i
+    apply le_of_not_gt
+    intro hi
+    exact hn ⟨i, (S.mem_enlarged i).mpr (Or.inr hi),
+      fun hmem => hi.ne (S.inside i hmem)⟩
+  exact Finset.card_lt_card ht
+
+end State
+
+variable (D)
+
+noncomputable def run : ℕ → D.State
+  | 0 => D.initial
+  | n + 1 => (run n).step
+
+theorem monotone (n : ℕ) (i : ι) : (D.run n).u i ≤ (D.run (n + 1)).u i :=
+  (D.run n).step_mono i
+
+theorem persistent {n m : ℕ} (hnm : n ≤ m) : (D.run n).removed ⊆ (D.run m).removed := by
+  induction m, hnm using Nat.le_induction with
+  | base => exact Finset.Subset.refl _
+  | succ m _ ih => exact ih.trans (D.run m).subset
+
+theorem permanently_zero {i : ι} {n m : ℕ} (hi : D.p (D.run n).u i < 0) (hnm : n < m) :
+    D.p (D.run m).u i = 0 :=
+  (D.run m).inside i (D.persistent (n := n + 1) hnm (((D.run n).step_mem i).mpr (Or.inr hi)))
+
+theorem nonnegative (n : ℕ) (i : ι) : 0 ≤ (D.run n).u i := by
+  induction n with
+  | zero => exact le_rfl
+  | succ n ih => exact ih.trans (D.monotone n i)
+
+theorem support (n : ℕ) (i : ι) : i ∈ (D.run n).removed ↔ 0 < (D.run n).u i := by
+  constructor
+  · induction n with
+    | zero => simp [run, initial]
+    | succ n ih =>
+      intro hi
+      rcases ((D.run n).step_mem i).mp hi with h | h
+      · exact (ih h).trans_le (D.monotone n i)
+      · exact (D.nonnegative n i).trans_lt ((D.run n).step_strict i h)
+  · intro hi
+    by_contra hn
+    exact hi.ne' ((D.run n).outside i hn)
+
+def Solves (u : ι → K) : Prop :=
+  (∀ i, 0 ≤ u i) ∧ (∀ i, 0 ≤ D.p u i) ∧ ∀ i, u i * D.p u i = 0
+
+theorem solves_iff (n : ℕ) : D.Solves (D.run n).u ↔ ∀ i, 0 ≤ D.p (D.run n).u i := by
+  refine ⟨fun h => h.2.1, fun h => ⟨D.nonnegative n, h, ?_⟩⟩
+  intro i
+  by_cases hi : i ∈ (D.run n).removed
+  · rw [(D.run n).inside i hi, mul_zero]
+  · rw [(D.run n).outside i hi, zero_mul]
+
+/-- Starting from zero, the first successful test occurs after at most
+cardinality minus one principal solves. A positive residual survives every step. -/
+theorem termination :
+    ∃ n ≤ Fintype.card ι - 1, D.Solves (D.run n).u ∧
+      ∀ j < n, ∃ i, D.p (D.run j).u i < 0 := by
+  classical
+  have hex : ∃ n, n < Fintype.card ι ∧ D.Solves (D.run n).u := by
+    by_contra hn
+    have hcard (n : ℕ) (hn' : n ≤ Fintype.card ι) : n ≤ (D.run n).removed.card := by
+      induction n with
+      | zero => exact Nat.zero_le _
+      | succ n ih =>
+        have hbad : ¬ ∀ i, 0 ≤ D.p (D.run n).u i :=
+          fun h => hn ⟨n, hn', (D.solves_iff n).mpr h⟩
+        exact Nat.succ_le_of_lt ((ih (Nat.le_of_succ_le hn')).trans_lt ((D.run n).grows hbad))
+    exact (not_lt_of_ge (hcard _ le_rfl)) (D.run _).card_lt
+  have hn := Nat.find_spec hex
+  refine ⟨Nat.find hex, Nat.le_sub_one_of_lt hn.1, hn.2, ?_⟩
+  intro j hj
+  by_contra! h
+  exact Nat.find_min hex hj ⟨hj.trans hn.1, (D.solves_iff j).mpr h⟩
+
+/-- A strict increase in the removed set occurs at every unsuccessful test.
+Thus the first termination time is bounded by the size of its final support. -/
+theorem support_bound {n : ℕ} (h : ∀ j < n, ∃ i, D.p (D.run j).u i < 0) :
+    n ≤ (D.run n).removed.card := by
+  induction n with
+  | zero => exact Nat.zero_le _
+  | succ n ih =>
+    obtain ⟨i, hi⟩ := h n (Nat.lt_succ_self n)
+    have hbad : ¬∀ j, 0 ≤ D.p (D.run n).u j := fun h' => (not_lt_of_ge (h' i)) hi
+    have hprev := ih fun j hj => h j (Nat.lt_succ_of_lt hj)
+    exact Nat.succ_le_of_lt (hprev.trans_lt ((D.run n).grows hbad))
+
+/-- Positive final mass can occur only at vertices of positive initial mass. -/
+theorem surviving_mass {u : ι → K} (hu : D.Solves u) (i : ι) (hi : 0 < D.p u i) :
+    D.p u i ≤ D.a i := by
+  have hz := (mul_eq_zero.mp (hu.2.2 i)).resolve_right hi.ne'
+  apply add_le_of_nonpos_right
+  apply Finset.sum_nonpos
+  intro j _
+  rw [hz]
+  exact mul_nonpos_of_nonneg_of_nonpos (D.nonneg i j) (sub_nonpos.mpr (hu.1 j))
+
+/-- Every proper Dirichlet block is order preserving under inversion. -/
+theorem dirichlet_compare {s : Finset ι} (hs : s ≠ Finset.univ) {u v : ι → K}
+    (hb : ∀ i, i ∉ s → u i ≤ v i) (hf : ∀ i ∈ s, D.L u i ≤ D.L v i) :
+    ∀ i, u i ≤ v i := by
+  intro i
+  apply sub_nonneg.mp
+  refine D.maximum_principle (u := fun j => v j - u j) hs
+    (fun j hj => sub_nonneg.mpr (hb j hj)) ?_ i
+  intro j hj
+  rw [L_sub]
+  exact sub_nonneg.mpr (hf j hj)
+
+theorem dirichlet_unique {s : Finset ι} (hs : s ≠ Finset.univ) {u v : ι → K}
+    (hb : ∀ i, i ∉ s → u i = v i) (hf : ∀ i ∈ s, D.L u i = D.L v i) : u = v := by
+  funext i
+  exact le_antisymm
+    (D.dirichlet_compare hs (fun j hj => (hb j hj).le) (fun j hj => (hf j hj).le) i)
+    (D.dirichlet_compare hs (fun j hj => (hb j hj).ge) (fun j hj => (hf j hj).ge) i)
+
+/-- Each potential is below every nonnegative supersolution. -/
+theorem dominated (S : D.State) {v : ι → K} (hv : ∀ i, 0 ≤ v i)
+    (hp : ∀ i, 0 ≤ D.p v i) : ∀ i, S.u i ≤ v i := by
+  have hproper : S.removed ≠ Finset.univ := by
+    intro h
+    have hlt := S.card_lt
+    rw [h, Finset.card_univ] at hlt
+    exact (lt_irrefl _) hlt
+  apply D.dirichlet_compare hproper
+  · intro i hi
+    exact (S.outside i hi).trans_le (hv i)
+  · intro i hi
+    have h := S.inside i hi
+    have h' := hp i
+    unfold p at h h'
+    linarith only [h, h']
+
+/-- The obstacle solution is the least nonnegative supersolution. -/
+theorem least {u v : ι → K} (hu : D.Solves u) (hv : ∀ i, 0 ≤ v i)
+    (hp : ∀ i, 0 ≤ D.p v i) : ∀ i, u i ≤ v i := by
+  classical
+  let S : D.State := {
+    removed := Finset.univ.filter fun i => 0 < u i
+    u := u
+    outside := fun i hi => le_antisymm
+      (le_of_not_gt fun h => hi (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)) (hu.1 i)
+    inside := fun i hi =>
+      (mul_eq_zero.mp (hu.2.2 i)).resolve_left (Finset.mem_filter.mp hi).2.ne' }
+  exact D.dominated S hv hp
+
+theorem unique {u v : ι → K} (hu : D.Solves u) (hv : D.Solves v) : u = v :=
+  funext fun i => le_antisymm (D.least hu hv.1 hv.2.1 i) (D.least hv hu.1 hu.2.1 i)
+
+theorem stationary {n m : ℕ} (hn : D.Solves (D.run n).u) (hnm : n ≤ m) :
+    (D.run m).u = (D.run n).u := by
+  induction m, hnm using Nat.le_induction with
+  | base => rfl
+  | succ m _ ih =>
+    funext i
+    exact le_antisymm (D.dominated _ hn.1 hn.2.1 i)
+      ((congrFun ih i).ge.trans (D.monotone m i))
+
+/-- A fixed iteration budget suffices, independently of all weights. -/
+theorem terminal :
+    D.Solves (D.run (Fintype.card ι - 1)).u ∧
+    ∀ v, D.Solves v → v = (D.run (Fintype.card ι - 1)).u := by
+  obtain ⟨n, hn, h, _⟩ := D.termination
+  rw [D.stationary h hn]
+  exact ⟨h, fun _ hv => D.unique hv h⟩
+
+/-! ## Comparison for unnormalized loads
+
+The Laplacian uses only D.w. The two loads f and g below are independent
+of the reference load D.a and need not have the same total mass.
+-/
+
+structure Pair (f u p : ι → K) : Prop where
+  potential : ∀ i, 0 ≤ u i
+  residual : ∀ i, 0 ≤ p i
+  equation : ∀ i, p i = f i + D.L u i
+  complementary : ∀ i, u i * p i = 0
+
+omit [IsStrictOrderedRing K] in
+theorem pair_iff {u : ι → K} : D.Pair D.a u (D.p u) ↔ D.Solves u :=
+  ⟨fun h => ⟨h.potential, h.residual, h.complementary⟩, fun h =>
+    ⟨h.1, h.2.1, fun _ => rfl, h.2.2⟩⟩
+
+variable {D} {f g u v p q : ι → K}
+
+theorem Pair.sum (h : D.Pair f u p) : ∑ i, p i = ∑ i, f i := by
+  have hz : ∑ i, D.L u i = 0 := by
+    have he := D.sum_p u
+    unfold Data.p at he
+    rw [Finset.sum_add_distrib, D.mass] at he
+    exact add_left_cancel (he.trans (add_zero _).symm)
+  simp_rw [h.equation, Finset.sum_add_distrib, hz, add_zero]
+
+/-- The potential is antitone in the load. Positivity of the larger
+total alone suffices, since it leaves a nonempty boundary for comparison. -/
+theorem Pair.potential_le (h : D.Pair f u p) (h' : D.Pair g v q)
+    (hfg : ∀ i, f i ≤ g i) (hg : 0 < ∑ i, g i) : ∀ i, v i ≤ u i := by
+  classical
+  let s := Finset.univ.filter fun i => 0 < v i
+  have hzero (i) (hi : i ∈ s) : q i = 0 :=
+    (mul_eq_zero.mp (h'.complementary i)).resolve_left (Finset.mem_filter.mp hi).2.ne'
+  have hs : s ≠ Finset.univ := by
+    intro he
+    have hz : ∑ i, q i = 0 := Finset.sum_eq_zero fun i hi => hzero i (he.symm ▸ hi)
+    exact hg.ne ((h'.sum).symm.trans hz).symm
+  apply D.dirichlet_compare hs
+  · intro i hi
+    have hv : v i ≤ 0 := le_of_not_gt fun hvi => hi
+      (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hvi⟩)
+    exact hv.trans (h.potential i)
+  · intro i hi
+    linarith only [hzero i hi, h'.equation i, h.equation i, h.residual i, hfg i]
+
+/-- At a positive residual the increment dominates the local load increment. -/
+theorem Pair.increment (h : D.Pair f u p) (h' : D.Pair g v q)
+    (hfg : ∀ i, f i ≤ g i) (hg : 0 < ∑ i, g i) (i : ι) (hi : 0 < p i) :
+    g i - f i ≤ q i - p i := by
+  have hle := h.potential_le h' hfg hg
+  have hu := (mul_eq_zero.mp (h.complementary i)).resolve_right hi.ne'
+  have hv : v i = 0 := le_antisymm ((hle i).trans_eq hu) (h'.potential i)
+  have hl : D.L u i ≤ D.L v i := by
+    apply Finset.sum_le_sum
+    intro j _
+    rw [hu, hv]
+    exact mul_le_mul_of_nonneg_left (sub_le_sub_left (hle j) _) (D.nonneg i j)
+  linarith only [hl, h.equation i, h'.equation i]
+
+theorem Pair.compare (h : D.Pair f u p) (h' : D.Pair g v q)
+    (hfg : ∀ i, f i ≤ g i) (hg : 0 < ∑ i, g i) :
+    (∀ i, v i ≤ u i) ∧ (∀ i, p i ≤ q i) ∧ ∀ i, 0 < p i → g i - f i ≤ q i - p i := by
+  refine ⟨h.potential_le h' hfg hg, ?_, h.increment h' hfg hg⟩
+  intro i
+  rcases (h.residual i).eq_or_lt with hz | hp
+  · exact hz.ge.trans (h'.residual i)
+  · exact sub_nonneg.mp ((sub_nonneg.mpr (hfg i)).trans (h.increment h' hfg hg i hp))
+
+theorem Pair.unique (h : D.Pair f u p) (h' : D.Pair f v q) (hf : 0 < ∑ i, f i) :
+    u = v ∧ p = q := by
+  obtain ⟨hvu, hpq, _⟩ := h.compare h' (fun _ => le_rfl) hf
+  obtain ⟨huv, hqp, _⟩ := h'.compare h (fun _ => le_rfl) hf
+  exact ⟨funext fun i => le_antisymm (huv i) (hvu i),
+    funext fun i => le_antisymm (hpq i) (hqp i)⟩
+
+def load (ρ b : ι → K) (t : K) (i : ι) : K := ρ i - t * b i
+
+/-- Increasing the parameter shrinks the positive residual support and
+enlarges the positive potential support. At any surviving coordinate the
+residual decreases by at least the change in the local load. -/
+theorem Pair.nested {ρ b : ι → K} {s t : K}
+    (hs : D.Pair (load ρ b s) u p) (ht : D.Pair (load ρ b t) v q)
+    (hb : ∀ i, 0 < b i) (hst : s < t) (hm : 0 < ∑ i, load ρ b s i) :
+    (∀ i, u i ≤ v i) ∧ (∀ i, q i ≤ p i) ∧
+    (∀ i, 0 < q i → 0 < p i ∧ q i < p i ∧ (t - s) * b i ≤ p i - q i) ∧
+    (∀ i, p i = 0 → q i = 0) ∧ ∀ i, 0 < u i → 0 < v i := by
+  have hle (i) : load ρ b t i ≤ load ρ b s i :=
+    sub_le_sub_left (mul_le_mul_of_nonneg_right hst.le (hb i).le) _
+  obtain ⟨huv, hqp, hδ⟩ := ht.compare hs hle hm
+  refine ⟨huv, hqp, ?_, ?_, fun i h => h.trans_le (huv i)⟩
+  · intro i hi
+    have hd := hδ i hi
+    unfold load at hd
+    have hgap : (t - s) * b i ≤ p i - q i := by linarith only [hd]
+    exact ⟨hi.trans_le (hqp i), sub_pos.mp ((mul_pos (sub_pos.mpr hst) (hb i)).trans_le hgap), hgap⟩
+  · intro i hi
+    exact le_antisymm ((hqp i).trans_eq hi) (ht.residual i)
+
+def blend (r : K) (x y : ι → K) (i : ι) : K := (1 - r) * x i + r * y i
+
+omit [IsStrictOrderedRing K] in
+theorem L_blend (D : Data ι K) (r : K) (x y : ι → K) (i : ι) :
+    D.L (blend r x y) i = blend r (D.L x) (D.L y) i := by
+  unfold blend L
+  rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl fun j _ => by ring
+
+/-- A common choice of which side vanishes at each coordinate suffices.
+This includes degenerate endpoints where both sides vanish. -/
+theorem Pair.interpolate (h : D.Pair f u p) (h' : D.Pair g v q)
+    (hface : ∀ i, (u i = 0 ∧ v i = 0) ∨ (p i = 0 ∧ q i = 0))
+    {r : K} (hr : 0 ≤ r) (hr' : r ≤ 1) :
+    D.Pair (blend r f g) (blend r u v) (blend r p q) := by
+  constructor
+  · intro i
+    exact add_nonneg (mul_nonneg (sub_nonneg.mpr hr') (h.potential i))
+      (mul_nonneg hr (h'.potential i))
+  · intro i
+    exact add_nonneg (mul_nonneg (sub_nonneg.mpr hr') (h.residual i))
+      (mul_nonneg hr (h'.residual i))
+  · intro i
+    rw [L_blend]
+    unfold blend
+    rw [h.equation i, h'.equation i]
+    ring
+  · intro i
+    rcases hface i with ⟨hi, hi'⟩ | ⟨hi, hi'⟩ <;> simp [blend, hi, hi']
+
+/-- If the pinned sets agree then the entire interval is a single affine
+solution segment. -/
+theorem Pair.interpolate_load {ρ b : ι → K} {s t : K}
+    (hs : D.Pair (load ρ b s) u p) (ht : D.Pair (load ρ b t) v q)
+    (hpin : ∀ i, p i = 0 ↔ q i = 0) {r : K} (hr : 0 ≤ r) (hr' : r ≤ 1) :
+    D.Pair (load ρ b ((1 - r) * s + r * t)) (blend r u v) (blend r p q) := by
+  have hload : load ρ b ((1 - r) * s + r * t) = blend r (load ρ b s) (load ρ b t) := by
+    funext i
+    unfold load blend
+    ring
+  rw [hload]
+  refine hs.interpolate ht (fun i => ?_) hr hr'
+  by_cases hi : p i = 0
+  · exact Or.inr ⟨hi, (hpin i).mp hi⟩
+  · exact Or.inl ⟨(mul_eq_zero.mp (hs.complementary i)).resolve_right hi,
+      (mul_eq_zero.mp (ht.complementary i)).resolve_right (mt (hpin i).mpr hi)⟩
+
+/-- Normalizing the input and rescaling the terminal solution gives a
+solution for every positive total, with no sign condition on the entries. -/
+theorem exists_pair (D : Data ι K) (f : ι → K) (hf : 0 < ∑ i, f i) :
+    ∃ u p, D.Pair f u p := by
+  let m := ∑ i, f i
+  have hm : 0 < m := hf
+  let B : Data ι K := {
+    D with
+    a := fun i => f i / m
+    mass := by
+      simp_rw [div_eq_mul_inv, ← Finset.sum_mul]
+      exact mul_inv_cancel₀ hm.ne' }
+  let u := (B.run (Fintype.card ι - 1)).u
+  have hu : B.Solves u := B.terminal.1
+  refine ⟨fun i => m * u i, fun i => m * B.p u i, ?_⟩
+  constructor
+  · exact fun i => mul_nonneg hm.le (hu.1 i)
+  · exact fun i => mul_nonneg hm.le (hu.2.1 i)
+  · intro i
+    have hL : D.L (fun j => m * u j) i = m * B.L u i := by
+      unfold L
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun j _ => ?_
+      change D.w i j * (m * u i - m * u j) = m * (D.w i j * (u i - u j))
+      ring
+    change m * (f i / m + B.L u i) = _
+    rw [mul_add, mul_div_cancel₀ _ hm.ne', hL]
+  · intro i
+    rw [mul_mul_mul_comm, hu.2.2 i, mul_zero]
+
+/-- Any solution at an intermediate parameter coincides with the affine
+interpolant if the endpoints have the same pinned set. -/
+theorem Pair.affine_interval {ρ b : ι → K} {s t z : K} {w r : ι → K}
+    (hs : D.Pair (load ρ b s) u p) (ht : D.Pair (load ρ b t) v q)
+    (hz : D.Pair (load ρ b z) w r)
+    (hpin : ∀ i, p i = 0 ↔ q i = 0)
+    (hst : s < t) (hsz : s ≤ z) (hzt : z ≤ t) (hm : 0 < ∑ i, load ρ b z i) :
+    w = blend ((z - s) / (t - s)) u v ∧ r = blend ((z - s) / (t - s)) p q := by
+  have hd := sub_pos.mpr hst
+  let ratio := (z - s) / (t - s)
+  have h0 : 0 ≤ ratio := div_nonneg (sub_nonneg.mpr hsz) hd.le
+  have h1 : ratio ≤ 1 := (div_le_one hd).mpr (by linarith only [hzt])
+  have hmid := hs.interpolate_load ht hpin h0 h1
+  have he : (1 - ratio) * s + ratio * t = z := by
+    have hh : ratio * (t - s) = z - s := div_mul_cancel₀ _ hd.ne'
+    linarith only [hh]
+  rw [he] at hmid
+  exact hz.unique hmid hm
+
+
+end Data
+end Kemeny.Obstacle
+end ObstacleSource
+
+noncomputable section LineNetworkSource
+/-! The line network as a connected conductance system. -/
+
+namespace Kemeny.LineNetwork
+
+open Doubling Resistance Reduction Offsets Obstacle
+variable {ι V : Type*} [Fintype ι] [DecidableEq ι] [DecidableEq V]
+variable (G : DartGraph (Dart ι) V) (hd : G.MinThree) (hc : G.Connected)
+  (hr : ∀ i, (G.rev i).1 = i.1)
+
+def basis (j i : ι) : ℝ := if i=j then 1 else 0
+def conductance (i j : ι) : ℝ := if i=j then 0 else -laplacian G (basis i) j
+
+theorem coefficient (u : ι → ℝ) (i : ι) :
+    laplacian G u i = dot u (laplacian G (basis i)) := by
+  rw [← laplacian_symmetric]
+  simp [dot,basis,ite_mul]
+
+theorem symm (i j : ι) : conductance G i j = conductance G j i := by
+  have h := coefficient G (basis i) j
+  simp [dot,basis,ite_mul] at h
+  unfold conductance
+  rw [h]
+  split_ifs <;> first | rfl | simp_all
+
+include hd in
+theorem nonneg (i j : ι) : 0 ≤ conductance G i j := by
+  unfold conductance
+  split
+  · exact le_rfl
+  · rename_i h
+    rw [neg_nonneg, local_formula G hd]
+    apply Finset.sum_nonpos
+    intro b _
+    apply Finset.sum_nonpos
+    intro d _
+    have deg := G.degree_ge hd (j,b)
+    refine div_nonpos_of_nonpos_of_nonneg ?_ (by linarith)
+    simp only [basis, ite_eq_right (Ne.symm h)]
+    split <;> norm_num
+
+theorem formula (u : ι → ℝ) (i : ι) :
+    laplacian G u i = ∑ j, conductance G i j * (u i - u j) := by
+  rw [coefficient]
+  calc
+    _ = ∑ j, (u j * laplacian G (basis i) j - u i * laplacian G (basis i) j) := by
+      rw [Finset.sum_sub_distrib, ← Finset.mul_sum, sum_laplacian, mul_zero, sub_zero]
+      rfl
+    _ = _ := by
+      refine Finset.sum_congr rfl fun j _ => ?_
+      unfold conductance
+      split
+      · subst j; ring
+      · ring
+
+include hd hc hr in
+theorem connected (s : Finset ι) (hs : s.Nonempty) (hp : s ≠ Finset.univ) :
+    ∃ i ∈ s, ∃ j ∉ s, 0 < conductance G i j := by
+  obtain ⟨e,he⟩ := hs
+  obtain ⟨f,hf⟩ : ∃ f, f ∉ s := by
+    by_contra! h
+    exact hp (Finset.eq_univ_of_forall h)
+  by_contra! h
+  let u : ι → ℝ := fun j => if j ∈ s then 1 else 0
+  have hu : laplacian G u = 0 := by
+    funext i
+    rw [formula]
+    apply Finset.sum_eq_zero
+    intro j _
+    by_cases hi : i ∈ s <;> by_cases hj : j ∈ s
+    · simp [u,hi,hj]
+    · rw [le_antisymm (h i hi j hj) (nonneg G hd i j), zero_mul]
+    · rw [symm G, le_antisymm (h j hj i hi) (nonneg G hd j i), zero_mul]
+    · simp [u,hi,hj]
+  have z := laplacian_symmetric G u (curvature G hd hc (inject e f))
+  rw [laplacian_curvature G hd hc hr (balanced e f),hu] at z
+  simp [dot,inject,mul_sub,Finset.sum_sub_distrib,mul_ite,u,he,hf] at z
+
+/-- Choose the load by applying the column identity to one reference edge. -/
+def loadAt (H : ι → ι → ℝ) (e i : ι) : ℝ :=
+  basis e i + laplacian G (action H (basis e)) i
+
+def data (hd : G.MinThree) (hc : G.Connected) (hr : ∀ i, (G.rev i).1 = i.1)
+    (e : ι) : Data ι ℝ where
+  w := conductance G
+  nonneg := nonneg G hd
+  symm := symm G
+  connected := connected G hd hc hr
+  a := loadAt G (H (G.fundamental hd hc)) e
+  mass := by simp [loadAt,Finset.sum_add_distrib,sum_laplacian,basis]
+
+theorem constant_sub (c : ℝ) (u : ι → ℝ) :
+    laplacian G (fun j => c - u j) = fun i => -laplacian G u i := by
+  funext i
+  rw [formula,formula, ← Finset.sum_neg_distrib]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  ring
+
+include hd hc hr in
+theorem column (e : ι) (x : ι → ℝ) (hx : ∑ i, x i = 1) (i : ι) :
+    let M := H (G.fundamental hd hc)
+    laplacian G (action M x) i = loadAt G M e i - x i := by
+  let M := H (G.fundamental hd hc)
+  let y := fun j => x j - basis e j
+  have hy : ∑ j, y j = 0 := by simp [y,Finset.sum_sub_distrib,basis,hx]
+  have h := laplacian_curvature G hd hc hr hy
+  unfold curvature at h
+  rw [constant_sub] at h
+  have he : action M y = fun j => action M x j - action M (basis e) j := by
+    funext j
+    simp [action,y,mul_sub,Finset.sum_sub_distrib]
+  have h' : -laplacian G (action M y) i = y i := congrFun h i
+  rw [he,coefficient] at h'
+  simp only [dot,sub_mul,Finset.sum_sub_distrib] at h'
+  change laplacian G (action M x) i = basis e i + laplacian G (action M (basis e)) i - x i
+  rw [coefficient, coefficient G (action M (basis e))]
+  unfold dot
+  unfold y at h'
+  linarith only [h']
+
+end Kemeny.LineNetwork
+end LineNetworkSource
+
+noncomputable section TraceRunSource
+namespace Kemeny.Trace
+open Bounds Four Obstacle
+variable {r : Row} {w : Witness}
+
+def network (hw : checkMatrix r w = true) (hc : (model r w).Connected) (e : E r) :=
+  LineNetwork.data (model r w) (min_three hw) hc (fun _ => rfl) e
+
+variable (h : check r = true) (hw : checkMatrix r w = true)
+  (hc : (model r w).Connected) (e : E r)
+include h
+
+theorem iterate {u : Node} {s : List ℕ} (ha : active r s u = true) (n : ℕ)
+    (hs : ∀ i : E r, i.val ∈ s ↔ i ∈ ((network hw hc e).run n).removed) :
+    let D := network hw hc e
+    D.p (D.run n).u = xval r u := by
+  intro D
+  simp only [active,Bool.and_eq_true,List.all_eq_true] at ha
+  let v := fun i => lambda r u - Offsets.action (table r w) (xval r u) i
+  have pv : D.p v = xval r u := by
+    funext i
+    have hc' : D.L v = Resistance.laplacian (model r w) v :=
+      funext fun j => (LineNetwork.formula _ _ j).symm
+    have col := LineNetwork.column (model r w) (min_three hw) hc (fun _ => rfl) e
+      (xval r u) (normalized ha.1) i
+    dsimp only at col
+    rw [Obstacle.Data.p,hc']
+    unfold v
+    rw [LineNetwork.constant_sub]
+    dsimp only
+    rw [table,← Four.fundamental hw hc,col]
+    exact show D.a i + -(D.a i - xval r u i) = _ from by ring
+  have prop : (D.run n).removed ≠ Finset.univ := by
+    obtain ⟨i,hi⟩ := D.has_positive (D.run n).u
+    exact fun he => hi.ne' ((D.run n).inside i (by rw [he];exact Finset.mem_univ _))
+  suffices (D.run n).u = v by rw [this,pv]
+  apply D.dirichlet_unique prop
+  · intro i hi
+    have hx := ha.2 _ (List.mem_range.mpr i.isLt)
+    rw [ite_eq_right (mt (hs i).mp hi),beq_iff_eq] at hx
+    rw [(D.run n).outside i hi]
+    exact (sub_eq_zero.mpr (equal h hw hc ha.1 i hx).symm).symm
+  · intro i hi
+    have hx := ha.2 _ (List.mem_range.mpr i.isLt)
+    rw [ite_eq_left ((hs i).mpr hi),beq_iff_eq] at hx
+    have hp : D.p (D.run n).u i = D.p v i := by
+      rw [(D.run n).inside i hi,pv,xval,hx,Int.cast_zero,zero_div]
+    exact add_left_cancel hp
+
+theorem additions {u : Node} {s : List ℕ} (ha : active r s u = true) (n : ℕ)
+    (hs : ∀ i : E r, i.val ∈ s ↔ i ∈ ((network hw hc e).run n).removed) (i : E r) :
+    let D := network hw hc e
+    i.val ∈ neg r u ↔ D.p (D.run n).u i < 0 := by
+  intro D
+  have hu : initOK r u = true := (Bool.and_eq_true _ _ |>.mp ha).1
+  rw [iterate h hw hc e ha n hs,neg,List.mem_filter,and_iff_right (List.mem_range.mpr i.isLt),
+    decide_eq_true_eq,xval,div_lt_iff₀ (ok hu).2,zero_mul]
+  exact_mod_cast Iff.rfl
+
+theorem count (xs : List Node) {n d : ℕ} {s : List ℕ}
+    (hs : ∀ i : E r, i.val ∈ s ↔ i ∈ ((network hw hc e).run n).removed)
+    (hl : xs.length = d+1) (hr : runOK r s xs = true) :
+    let D := network hw hc e
+    D.Solves (D.run (n+d)).u ∧ ∀ j, n ≤ j → j < n+d → ¬ D.Solves (D.run j).u := by
+  intro D
+  induction xs generalizing s n d with
+  | nil => simp [runOK] at hr
+  | cons u xs ih =>
+    cases xs with
+    | nil =>
+      simp only [runOK,Bool.and_eq_true,List.isEmpty_iff] at hr
+      simp at hl
+      subst d
+      refine ⟨(D.solves_iff n).mpr (fun i => le_of_not_gt fun hi => ?_),by omega⟩
+      have hi' := (additions h hw hc e hr.1 n hs i).mpr hi
+      simp [hr.2] at hi'
+    | cons v t =>
+      simp only [runOK,Bool.and_eq_true,Bool.not_eq_true'] at hr
+      have hm := additions h hw hc e hr.1.1 n hs
+      have hn : ¬ D.Solves (D.run n).u := by
+        intro sol
+        obtain ⟨j,hj⟩ := (neg r u).exists_mem_of_ne_nil (by
+          intro hz;simpa [hz] using hr.1.2)
+        let i : E r := ⟨j,List.mem_range.mp (List.mem_filter.mp hj).1⟩
+        exact (not_lt.mpr ((D.solves_iff n).mp sol i)) ((hm i).mp hj)
+      have step : ∀ i : E r, i.val ∈ s ++ neg r u ↔ i ∈ (D.run (n+1)).removed := by
+        intro i
+        rw [List.mem_append,hs,Data.run,Data.State.step_mem]
+        exact or_congr Iff.rfl (hm i)
+      simp only [List.length_cons] at hl
+      have hh := ih (d:=d-1) step (by simp; omega) hr.2
+      rw [show n+1+(d-1) = n+d by omega] at hh
+      refine ⟨hh.1,fun j hj hj' => ?_⟩
+      by_cases he : j = n
+      · exact he.symm ▸ hn
+      exact hh.2 j (by omega) hj'
+
+theorem strict_steps {steps pieces : ℕ} (hv : verified r steps pieces) :
+    let D := network hw hc e
+    D.Solves (D.run steps).u ∧ ∀ j < steps, ¬ D.Solves (D.run j).u := by
+  obtain ⟨xs,_,_,hl,_,_,hr,_⟩ := hv
+  have res := count h hw hc e xs (n:=0) (fun i => by
+    change i.val ∈ ([] : List ℕ) ↔ i ∈ (∅ : Finset (E r))
+    simp) hl hr
+  simpa using res
+
+end Kemeny.Trace
+end TraceRunSource
+
+noncomputable section RowConnectedSource
+namespace Kemeny.Four
+open Bounds Doubling FirstHit DartGraph
+variable {r : Row} {w : Witness}
+
+theorem invariant (hw : checkMatrix r w = true) (f : Dart (E r) → ℝ)
+    (hi : ∀ i j, (model r w).kernel i j ≠ 0 → f i = f j) (b : Dart (E r)) :
+    f b = ∑ a, f a * (1 / Fintype.card (Dart (E r)) : ℝ) := by
+  let G := model r w
+  have pe : ∑ a, f a * act G.kernel (fun i => inverse r w i b) a =
+      ∑ a, f a * inverse r w a b := by
+    simp only [act,Finset.mul_sum]
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro j _
+    calc
+      _ = ∑ i, G.kernel i j * (f j * inverse r w j b) := by
+        apply Finset.sum_congr rfl
+        intro i _
+        by_cases h : G.kernel i j = 0
+        · simp [h]
+        rw [hi _ _ h]
+        ring
+      _ = _ := by rw [← Finset.sum_mul,G.kernel_col (min_three hw),one_mul]
+  have t (a : Dart (E r)) := congrArg (f a * ·) (inverse_column hw a b)
+  have e := Finset.sum_congr (s₁:=Finset.univ) rfl (fun i _ => t i)
+  simp only [mul_add,mul_sub,mul_ite,mul_one,mul_zero,unit_col hw,Finset.sum_add_distrib,
+    Finset.sum_sub_distrib,Finset.sum_ite_eq',Finset.mem_univ,↓reduceIte] at e
+  unfold G at pe
+  rw [pe,sub_self,zero_add] at e
+  exact e.symm
+
+theorem connected (hw : checkMatrix r w = true) : (model r w).Connected := by
+  classical
+  let G := model r w
+  intro a b
+  let R := fun v u => ∃ k, G.tail k = v ∧ G.tail (G.rev k) = u
+  let reach := fun i => Relation.ReflTransGen R (G.tail a) (G.tail i)
+  let f := fun i => if reach i then (1:ℝ) else 0
+  have hi (i j) (h : G.kernel i j ≠ 0) : f i = f j := by
+    have e : G.tail j = G.tail (G.rev i) := by
+      unfold kernel at h
+      split at h
+      · rename_i hh
+        exact (Finset.mem_filter.mp (Finset.mem_erase.mp hh).2).2
+      exact (h rfl).elim
+    have x : reach i ↔ reach j :=
+      ⟨fun ht => ht.tail ⟨i,rfl,e.symm⟩,
+       fun ht => ht.tail ⟨G.rev i,e.symm,congrArg G.tail (G.invol i)⟩⟩
+    simp only [f,x]
+  have same := (invariant hw f hi a).trans (invariant hw f hi b).symm
+  have h0 : reach a := .refl
+  by_contra hn
+  have h1 : ¬reach b := hn
+  simp [f,h0,h1] at same
+
+end Kemeny.Four
+end RowConnectedSource
 
 noncomputable section SmallProofSource
 namespace Kemeny.Four
@@ -6333,3 +8959,669 @@ theorem checked : ∀ d ∈ ids, Verified d := by
 
 end Kemeny.Four
 end CheckedRowsSource
+
+noncomputable section TracePart0Source
+namespace Kemeny.Trace
+open Bounds Four
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row000_trace : verified row000 1 1 := by
+  refine ⟨[⟨[6, -5, -5, -1, 6, -5, -5, 6, 6], 170⟩, ⟨[1, 0, 0, 0, 1, 0, 0, 1, 1], 79⟩], ⟨⟨[1, 0, 0, 0, 1, 0, 0, 1, 1], 79⟩, 0⟩, [⟨⟨[3, 1, 1, 1, 3, 1, 1, 3, 3], 309⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+end Kemeny.Trace
+end TracePart0Source
+
+noncomputable section TracePart1Source
+namespace Kemeny.Trace
+open Bounds Four
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row001_trace : verified row001 2 2 := by
+  refine ⟨[⟨[48, -40, -40, -19, 48, 48, -51, 30], 4754⟩, ⟨[62, 0, 0, 0, 62, 97, 0, -47], 13985⟩, ⟨[8, 0, 0, 0, 8, 11, 0, 0], 2132⟩], ⟨⟨[8, 0, 0, 0, 8, 11, 0, 0], 2132⟩, 0⟩, [⟨⟨[24, 8, 8, 8, 24, 31, 8, 24], 9884⟩, 8⟩, ⟨⟨[3, 1, 1, 1, 3, 3, 1, 3], 1183⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row002_trace : verified row002 2 2 := by
+  refine ⟨[⟨[12, -14, 5, 5, -6, -10, -10, 12, 12], 588⟩, ⟨[50, 0, -23, -23, 0, 0, 0, 28, 28], 2604⟩, ⟨[11, 0, 0, 0, 0, 0, 0, 8, 8], 1066⟩], ⟨⟨[11, 0, 0, 0, 0, 0, 0, 8, 8], 1066⟩, 0⟩, [⟨⟨[31, 8, 8, 16, 8, 8, 8, 24, 24], 4882⟩, 8⟩, ⟨⟨[3, 1, 1, 2, 1, 1, 1, 3, 3], 584⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row003_trace : verified row003 2 1 := by
+  refine ⟨[⟨[16, -17, 16, -17, 10, -10, 10], 452⟩, ⟨[6, 0, 6, 0, -1, 0, -1], 262⟩, ⟨[1, 0, 1, 0, 0, 0, 0], 52⟩], ⟨⟨[1, 0, 1, 0, 0, 0, 0], 52⟩, 0⟩, [⟨⟨[3, 1, 3, 1, 3, 1, 3], 366⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row004_trace : verified row004 1 1 := by
+  refine ⟨[⟨[8, -7, 8, -7, 8, -7, 8, -7], 75⟩, ⟨[1, 0, 1, 0, 1, 0, 1, 0], 26⟩], ⟨⟨[1, 0, 1, 0, 1, 0, 1, 0], 26⟩, 0⟩, [⟨⟨[3, 1, 3, 1, 3, 1, 3, 1], 97⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row005_trace : verified row005 3 1 := by
+  refine ⟨[⟨[48, -56, 20, 20, -35, 48, -51, 30], 4018⟩, ⟨[60, 0, -19, -19, 0, 46, 0, 4], 5908⟩, ⟨[12, 0, 0, 0, 0, 13, 0, -3], 1725⟩, ⟨[1, 0, 0, 0, 0, 1, 0, 0], 156⟩], ⟨⟨[1, 0, 0, 0, 0, 1, 0, 0], 156⟩, 0⟩, [⟨⟨[3, 1, 1, 2, 1, 3, 1, 3], 1083⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row006_trace : verified row006 2 1 := by
+  refine ⟨[⟨[12, -14, 5, 5, -10, 5, 5, -14, 12], 496⟩, ⟨[5, 0, -1, -1, 0, -1, -1, 0, 5], 250⟩, ⟨[1, 0, 0, 0, 0, 0, 0, 0, 1], 78⟩], ⟨⟨[1, 0, 0, 0, 0, 0, 0, 0, 1], 78⟩, 0⟩, [⟨⟨[3, 1, 1, 2, 1, 1, 2, 1, 3], 534⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row007_trace : verified row007 2 1 := by
+  refine ⟨[⟨[90, -89, 90, -89, 90, -89, 42], 10578⟩, ⟨[31, 0, 31, 0, 31, 0, -33], 6183⟩, ⟨[1, 0, 1, 0, 1, 0, 0], 291⟩], ⟨⟨[1, 0, 1, 0, 1, 0, 0], 291⟩, 0⟩, [⟨⟨[3, 1, 3, 1, 3, 1, 3], 1347⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row008_trace : verified row008 2 2 := by
+  refine ⟨[⟨[80, -88, 23, 23, 80, -79, 80, -79], 12354⟩, ⟨[54, 0, -38, -38, 41, 0, 41, 0], 9386⟩, ⟨[10, 0, 0, 0, 9, 0, 9, 0], 3610⟩], ⟨⟨[10, 0, 0, 0, 9, 0, 9, 0], 3610⟩, 0⟩, [⟨⟨[28, 9, 9, 18, 27, 9, 27, 9], 16048⟩, 9⟩, ⟨⟨[3, 1, 1, 2, 3, 1, 3, 1], 1772⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row009_trace : verified row009 2 1 := by
+  refine ⟨[⟨[18, -19, 4, 4, 4, -19, -19, 18, 18], 1242⟩, ⟨[17, 0, -11, -11, -11, 0, 0, 17, 17], 1401⟩, ⟨[1, 0, 0, 0, 0, 0, 0, 1, 1], 173⟩], ⟨⟨[1, 0, 0, 0, 0, 0, 0, 1, 1], 173⟩, 0⟩, [⟨⟨[3, 1, 1, 1, 1, 1, 1, 3, 3], 787⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row010_trace : verified row010 2 1 := by
+  refine ⟨[⟨[40, -44, 7, 7, 40, -44, 7, 7], 2346⟩, ⟨[9, 0, -2, -2, 9, 0, -2, -2], 689⟩, ⟨[1, 0, 0, 0, 1, 0, 0, 0], 125⟩], ⟨⟨[1, 0, 0, 0, 1, 0, 0, 0], 125⟩, 0⟩, [⟨⟨[3, 1, 1, 2, 3, 1, 1, 2], 797⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row011_trace : verified row011 3 2 := by
+  refine ⟨[⟨[1260, -1350, 167, 167, 1260, -1318, 444], 1566372⟩, ⟨[5850, 0, -3023, -3023, 4692, 0, 1804], 9151972⟩, ⟨[383, 0, 0, 0, 394, 0, -132], 849954⟩, ⟨[1, 0, 0, 0, 1, 0, 0], 2604⟩], ⟨⟨[1, 0, 0, 0, 1, 0, 0], 2604⟩, 0⟩, [⟨⟨[12, 4, 4, 8, 13, 4, 12], 68610⟩, 4⟩, ⟨⟨[3, 1, 1, 2, 3, 1, 3], 16890⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row012_trace : verified row012 2 1 := by
+  refine ⟨[⟨[48, -49, 48, -49, 13, 13], 3410⟩, ⟨[23, 0, 23, 0, -5, -5], 2714⟩, ⟨[1, 0, 1, 0, 0, 0], 148⟩], ⟨⟨[1, 0, 1, 0, 0, 0], 148⟩, 0⟩, [⟨⟨[3, 1, 3, 1, 3, 3], 970⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row013_trace : verified row013 2 1 := by
+  refine ⟨[⟨[48, -51, 48, -51, 10, 10, 10], 1686⟩, ⟨[33, 0, 33, 0, -8, -8, -8], 1650⟩, ⟨[1, 0, 1, 0, 0, 0, 0], 74⟩], ⟨⟨[1, 0, 1, 0, 0, 0, 0], 74⟩, 0⟩, [⟨⟨[3, 1, 3, 1, 1, 2, 2], 443⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row014_trace : verified row014 3 1 := by
+  refine ⟨[⟨[48, -52, 5, 5, 12, 5, 5, -52, 48], 6728⟩, ⟨[11, 0, -4, -4, 6, -4, -4, 0, 11], 2012⟩, ⟨[25, 0, 0, 0, -14, 0, 0, 0, 25], 5524⟩, ⟨[1, 0, 0, 0, 0, 0, 0, 0, 1], 296⟩], ⟨⟨[1, 0, 0, 0, 0, 0, 0, 0, 1], 296⟩, 0⟩, [⟨⟨[3, 1, 1, 1, 1, 1, 1, 1, 3], 1758⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row015_trace : verified row015 3 2 := by
+  refine ⟨[⟨[230, -245, 7, 31, 53, 53, 230, -244], 155018⟩, ⟨[3010, 0, -1519, -1823, 508, 508, 2536, 0], 2547578⟩, ⟨[23254, 0, 0, 0, -6837, -6837, 23770, 0], 24477098⟩, ⟨[1, 0, 0, 0, 0, 0, 1, 0], 1415⟩], ⟨⟨[1, 0, 0, 0, 0, 0, 1, 0], 1415⟩, 0⟩, [⟨⟨[159, 53, 53, 53, 53, 106, 167, 53], 453987⟩, 53⟩, ⟨⟨[3, 1, 1, 1, 1, 2, 3, 1], 8479⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row016_trace : verified row016 2 1 := by
+  refine ⟨[⟨[210, -213, 210, -213, 37, 37, 37], 43062⟩, ⟨[204, 0, 204, 0, -31, -31, -31], 68694⟩, ⟨[1, 0, 1, 0, 0, 0, 0], 427⟩], ⟨⟨[1, 0, 1, 0, 0, 0, 0], 427⟩, 0⟩, [⟨⟨[3, 1, 3, 1, 1, 2, 2], 2593⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row017_trace : verified row017 2 2 := by
+  refine ⟨[⟨[168, -172, 28, -7, -172, -7, 168, 78], 42562⟩, ⟨[401, 0, -569, 0, 0, 0, 401, 229], 142735⟩, ⟨[89, 0, 0, 0, 0, 0, 89, 4], 46418⟩], ⟨⟨[89, 0, 0, 0, 0, 0, 89, 4], 46418⟩, 0⟩, [⟨⟨[108, 1, 1, 1, 1, 1, 108, 3], 56883⟩, 1⟩, ⟨⟨[3, 1, 1, 1, 1, 1, 3, 3], 3333⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row018_trace : verified row018 3 1 := by
+  refine ⟨[⟨[42, -43, -5, 7, 13, 13, -5, -43, 42], 5278⟩, ⟨[92, 0, 0, -125, 23, 23, 0, 0, 92], 15822⟩, ⟨[81, 0, 0, 0, -11, -11, 0, 0, 81], 17971⟩, ⟨[1, 0, 0, 0, 0, 0, 0, 0, 1], 255⟩], ⟨⟨[1, 0, 0, 0, 0, 0, 0, 0, 1], 255⟩, 0⟩, [⟨⟨[3, 1, 1, 1, 1, 2, 1, 1, 3], 1647⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row019_trace : verified row019 2 2 := by
+  refine ⟨[⟨[30, -25, -25, -13, 30, 3, 3, 12], 2818⟩, ⟨[74, 0, 0, 0, 74, -59, -59, 120], 14566⟩, ⟨[8, 0, 0, 0, 8, 0, 0, 5], 1900⟩], ⟨⟨[8, 0, 0, 0, 8, 0, 0, 5], 1900⟩, 0⟩, [⟨⟨[39, 5, 5, 5, 39, 5, 10, 15], 10645⟩, 5⟩, ⟨⟨[3, 1, 1, 1, 3, 1, 2, 3], 1289⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row020_trace : verified row020 2 2 := by
+  refine ⟨[⟨[32, -31, 32, -31, 0, 0, 14], 1540⟩, ⟨[34, 0, 34, 0, -31, -31, 42], 2698⟩, ⟨[9, 0, 9, 0, 0, 0, 2], 964⟩], ⟨⟨[9, 0, 9, 0, 0, 0, 2], 964⟩, 0⟩, [⟨⟨[22, 1, 22, 1, 1, 2, 3], 2463⟩, 1⟩, ⟨⟨[3, 1, 3, 1, 1, 2, 3], 639⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row021_trace : verified row021 2 1 := by
+  refine ⟨[⟨[96, -93, 96, -93, 28, 28, -7, -7], 13762⟩, ⟨[49, 0, 49, 0, -1, -1, 0, 0], 13826⟩, ⟨[1, 0, 1, 0, 0, 0, 0, 0], 288⟩], ⟨⟨[1, 0, 1, 0, 0, 0, 0, 0], 288⟩, 0⟩, [⟨⟨[3, 1, 3, 1, 1, 2, 1, 1], 1767⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row022_trace : verified row022 1 2 := by
+  refine ⟨[⟨[90, -75, -75, -37, 90, 26, 26], 8402⟩, ⟨[73, 0, 0, 0, 73, 17, 17], 16039⟩], ⟨⟨[73, 0, 0, 0, 73, 17, 17], 16039⟩, 0⟩, [⟨⟨[231, 17, 17, 17, 231, 51, 51], 53617⟩, 17⟩, ⟨⟨[3, 1, 1, 1, 3, 3, 3], 1301⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+end Kemeny.Trace
+end TracePart1Source
+
+noncomputable section TracePart2Source
+namespace Kemeny.Trace
+open Bounds Four
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row023_trace : verified row023 2 3 := by
+  refine ⟨[⟨[30, -25, -25, -13, 30, 1, 1, 8, 8], 2802⟩, ⟨[74, 0, 0, 0, 74, -79, -79, 80, 80], 14406⟩, ⟨[73, 0, 0, 0, 73, 0, 0, 17, 17], 16039⟩], ⟨⟨[73, 0, 0, 0, 73, 0, 0, 17, 17], 16039⟩, 0⟩, [⟨⟨[216, 17, 17, 17, 216, 17, 17, 34, 34], 50720⟩, 17⟩, ⟨⟨[177, 17, 17, 17, 177, 17, 17, 17, 34], 42263⟩, 17⟩, ⟨⟨[3, 1, 1, 1, 3, 1, 1, 1, 2], 1189⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row024_trace : verified row024 1 3 := by
+  refine ⟨[⟨[30, -25, -25, -13, 30, 6, 6, 6], 2782⟩, ⟨[108, 0, 0, 0, 108, 13, 13, 13], 22566⟩], ⟨⟨[108, 0, 0, 0, 108, 13, 13, 13], 22566⟩, 0⟩, [⟨⟨[18, 1, 1, 1, 18, 2, 2, 2], 3914⟩, 1⟩, ⟨⟨[194, 13, 13, 13, 194, 13, 26, 26], 42660⟩, 13⟩, ⟨⟨[3, 1, 1, 1, 3, 1, 2, 2], 1195⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row025_trace : verified row025 3 2 := by
+  refine ⟨[⟨[80, -85, -53, 8, 8, 50, 32], 8114⟩, ⟨[26, 0, 0, -11, -11, 4, 32], 4812⟩, ⟨[21, 0, 0, 0, 0, -1, 14], 3945⟩, ⟨[3, 0, 0, 0, 0, 0, 2], 580⟩], ⟨⟨[3, 0, 0, 0, 0, 0, 2], 580⟩, 0⟩, [⟨⟨[15, 2, 2, 2, 4, 6, 6], 4134⟩, 2⟩, ⟨⟨[3, 1, 1, 1, 2, 3, 3], 1617⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row026_trace : verified row026 2 2 := by
+  refine ⟨[⟨[60, -70, 25, 25, -46, 6, 6, 24], 8972⟩, ⟨[50, 0, -8, -8, 0, -11, -11, 48], 10928⟩, ⟨[3, 0, 0, 0, 0, 0, 0, 2], 870⟩], ⟨⟨[3, 0, 0, 0, 0, 0, 0, 2], 870⟩, 0⟩, [⟨⟨[15, 2, 2, 4, 2, 2, 4, 6], 6126⟩, 2⟩, ⟨⟨[3, 1, 1, 2, 1, 1, 2, 3], 2388⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row027_trace : verified row027 2 2 := by
+  refine ⟨[⟨[720, -765, 450, -461, 208, 208], 217414⟩, ⟨[541, 0, -11, 0, 170, 170], 295865⟩, ⟨[83, 0, 0, 0, 26, 26], 45908⟩], ⟨⟨[83, 0, 0, 0, 26, 26], 45908⟩, 0⟩, [⟨⟨[269, 26, 78, 26, 78, 78], 184674⟩, 26⟩, ⟨⟨[3, 1, 3, 1, 3, 3], 4899⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row028_trace : verified row028 3 3 := by
+  refine ⟨[⟨[240, -255, 64, 64, 8, 8, -159, 150], 72514⟩, ⟨[78, 0, 64, 64, -49, -49, 0, 12], 42796⟩, ⟨[541, 0, 170, 170, 0, 0, 0, -11], 295865⟩, ⟨[83, 0, 26, 26, 0, 0, 0, 0], 45908⟩], ⟨⟨[83, 0, 26, 26, 0, 0, 0, 0], 45908⟩, 0⟩, [⟨⟨[127, 13, 26, 26, 13, 13, 13, 39], 89255⟩, 13⟩, ⟨⟨[105, 13, 13, 26, 13, 13, 13, 39], 77403⟩, 13⟩, ⟨⟨[3, 1, 1, 2, 1, 1, 1, 3], 4431⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row029_trace : verified row029 2 2 := by
+  refine ⟨[⟨[180, -210, 75, 75, -134, 52, 52], 26708⟩, ⟨[250, 0, -59, -59, 0, 84, 84], 52556⟩, ⟨[83, 0, 0, 0, 0, 26, 26], 22954⟩], ⟨⟨[83, 0, 0, 0, 0, 26, 26], 22954⟩, 0⟩, [⟨⟨[269, 26, 26, 52, 26, 78, 78], 91362⟩, 26⟩, ⟨⟨[3, 1, 1, 2, 1, 3, 3], 2412⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row030_trace : verified row030 2 3 := by
+  refine ⟨[⟨[60, -70, 25, 25, -46, 2, 2, 16, 16], 8908⟩, ⟨[50, 0, -8, -8, 0, -19, -19, 32, 32], 10800⟩, ⟨[83, 0, 0, 0, 0, 0, 0, 26, 26], 22954⟩], ⟨⟨[83, 0, 0, 0, 0, 0, 0, 26, 26], 22954⟩, 0⟩, [⟨⟨[127, 13, 13, 26, 13, 13, 13, 26, 26], 44140⟩, 13⟩, ⟨⟨[105, 13, 13, 26, 13, 13, 13, 13, 26], 38214⟩, 13⟩, ⟨⟨[3, 1, 1, 2, 1, 1, 1, 1, 2], 2178⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row031_trace : verified row031 1 4 := by
+  refine ⟨[⟨[80, -85, 16, 16, 16, 50, -53], 7986⟩, ⟨[257, 0, 50, 50, 50, 3, 0], 45845⟩], ⟨⟨[257, 0, 50, 50, 50, 3, 0], 45845⟩, 0⟩, [⟨⟨[319, 1, 62, 62, 62, 3, 1], 56977⟩, 1⟩, ⟨⟨[23, 2, 4, 4, 4, 6, 2], 4934⟩, 2⟩, ⟨⟨[77, 8, 8, 16, 16, 24, 8], 17180⟩, 8⟩, ⟨⟨[3, 1, 1, 2, 2, 3, 1], 1485⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row032_trace : verified row032 2 3 := by
+  refine ⟨[⟨[60, -70, 25, 25, -46, 12, 12, 12], 8828⟩, ⟨[350, 0, -79, -79, 0, 76, 76, 76], 72364⟩, ⟨[41, 0, 0, 0, 0, 8, 8, 8], 10902⟩], ⟨⟨[41, 0, 0, 0, 0, 8, 8, 8], 10902⟩, 0⟩, [⟨⟨[23, 2, 2, 4, 2, 4, 4, 4], 7326⟩, 2⟩, ⟨⟨[77, 8, 8, 16, 8, 8, 16, 16], 25470⟩, 8⟩, ⟨⟨[3, 1, 1, 2, 1, 1, 2, 2], 2190⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row033_trace : verified row033 2 2 := by
+  refine ⟨[⟨[160, -176, 31, 31, -18, -18, 70], 26836⟩, ⟨[36, 0, -11, -11, 0, 0, 26], 9384⟩, ⟨[5, 0, 0, 0, 0, 0, 3], 1780⟩], ⟨⟨[5, 0, 0, 0, 0, 0, 3], 1780⟩, 0⟩, [⟨⟨[26, 3, 3, 6, 3, 6, 9], 11917⟩, 3⟩, ⟨⟨[3, 1, 1, 2, 1, 2, 3], 2839⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row034_trace : verified row034 2 2 := by
+  refine ⟨[⟨[990, -1027, 450, -142, -142, 366], 703062⟩, ⟨[284, 0, 173, 0, 0, -22], 396176⟩, ⟨[12, 0, 7, 0, 0, 0], 17292⟩], ⟨⟨[12, 0, 7, 0, 0, 0], 17292⟩, 0⟩, [⟨⟨[67, 7, 21, 7, 14, 21], 120963⟩, 7⟩, ⟨⟨[3, 1, 3, 1, 2, 3], 11859⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row035_trace : verified row035 1 2 := by
+  refine ⟨[⟨[128, -128, -11, -11, 62, -38, 62], 18468⟩, ⟨[102, 0, 0, 0, 37, 0, 37], 30898⟩], ⟨⟨[102, 0, 0, 0, 37, 0, 37], 30898⟩, 0⟩, [⟨⟨[398, 37, 37, 37, 111, 37, 111], 130354⟩, 37⟩, ⟨⟨[3, 1, 1, 1, 3, 1, 3], 2282⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row036_trace : verified row036 3 2 := by
+  refine ⟨[⟨[228, -246, 28, 28, 56, -41, -41, 102], 54454⟩, ⟨[630, 0, -283, -283, 172, 0, 0, 448], 229226⟩, ⟨[541, 0, 0, 0, -191, 0, 0, 391], 234980⟩, ⟨[7, 0, 0, 0, 0, 0, 0, 4], 3439⟩], ⟨⟨[7, 0, 0, 0, 0, 0, 0, 4], 3439⟩, 0⟩, [⟨⟨[35, 4, 4, 4, 4, 4, 4, 12], 21315⟩, 4⟩, ⟨⟨[3, 1, 1, 1, 1, 1, 1, 3], 3690⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row037_trace : verified row037 2 2 := by
+  refine ⟨[⟨[720, -756, 172, 172, -177, -101, 330], 550434⟩, ⟨[463, 0, -79, -79, 0, 0, 325], 628207⟩, ⟨[83, 0, 0, 0, 0, 0, 47], 128045⟩], ⟨⟨[83, 0, 0, 0, 0, 0, 47], 128045⟩, 0⟩, [⟨⟨[431, 47, 47, 94, 47, 47, 141], 813391⟩, 47⟩, ⟨⟨[3, 1, 1, 2, 1, 1, 3], 11753⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row038_trace : verified row038 2 3 := by
+  refine ⟨[⟨[480, -528, 93, 93, 140, 140, -89, -89], 239074⟩, ⟨[324, 0, -103, -103, 121, 121, 0, 0], 246146⟩, ⟨[110, 0, 0, 0, 29, 29, 0, 0], 109210⟩], ⟨⟨[110, 0, 0, 0, 29, 29, 0, 0], 109210⟩, 0⟩, [⟨⟨[358, 29, 29, 58, 58, 58, 29, 29], 408578⟩, 29⟩, ⟨⟨[299, 29, 29, 58, 29, 58, 29, 29], 351573⟩, 29⟩, ⟨⟨[3, 1, 1, 2, 1, 2, 1, 1], 7737⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row039_trace : verified row039 1 4 := by
+  refine ⟨[⟨[384, -384, -64, -33, 124, 124, -145, 186], 164290⟩, ⟨[1764, 0, 0, 0, 71, 71, 0, 878], 1445138⟩], ⟨⟨[1764, 0, 0, 0, 71, 71, 0, 878], 1445138⟩, 0⟩, [⟨⟨[5092, 71, 71, 71, 142, 142, 71, 2500], 4212760⟩, 71⟩, ⟨⟨[20498, 355, 355, 355, 355, 710, 355, 10009], 17011059⟩, 355⟩, ⟨⟨[398, 37, 37, 37, 37, 74, 37, 111], 387621⟩, 37⟩, ⟨⟨[3, 1, 1, 1, 1, 2, 1, 3], 6753⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row040_trace : verified row040 1 4 := by
+  refine ⟨[⟨[990, -1027, 300, 300, -217, -217, 366], 695562⟩, ⟨[4843, 0, 1203, 1203, 0, 0, 11], 6426317⟩], ⟨⟨[4843, 0, 1203, 1203, 0, 0, 11], 6426317⟩, 0⟩, [⟨⟨[18153, 11, 4503, 4503, 11, 11, 33], 24094671⟩, 11⟩, ⟨⟨[2546, 181, 362, 362, 181, 181, 543], 3789904⟩, 181⟩, ⟨⟨[2155, 181, 181, 362, 181, 181, 543], 3285243⟩, 181⟩, ⟨⟨[3, 1, 1, 2, 1, 1, 3], 10803⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row041_trace : verified row041 3 3 := by
+  refine ⟨[⟨[114, -123, 14, 14, 28, -29, -29, 34, 34], 26938⟩, ⟨[35, 0, -16, -16, 9, 0, 0, 13, 13], 12355⟩, ⟨[251, 0, 0, 0, -79, 0, 0, 85, 85], 105051⟩, ⟨[243, 0, 0, 0, 0, 0, 0, 59, 59], 109847⟩], ⟨⟨[243, 0, 0, 0, 0, 0, 0, 59, 59], 109847⟩, 0⟩, [⟨⟨[854, 59, 59, 59, 59, 59, 59, 118, 118], 427942⟩, 59⟩, ⟨⟨[723, 59, 59, 59, 59, 59, 59, 59, 118], 370311⟩, 59⟩, ⟨⟨[3, 1, 1, 1, 1, 1, 1, 1, 2], 3639⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row042_trace : verified row042 2 3 := by
+  refine ⟨[⟨[180, -189, 55, 55, -58, -39, 43, 43], 68048⟩, ⟨[266, 0, 85, 85, 0, 0, -38, -38], 173652⟩, ⟨[38, 0, 9, 9, 0, 0, 0, 0], 26820⟩], ⟨⟨[38, 0, 9, 9, 0, 0, 0, 0], 26820⟩, 0⟩, [⟨⟨[46, 3, 6, 6, 3, 3, 3, 6], 35652⟩, 3⟩, ⟨⟨[235, 18, 18, 36, 18, 18, 18, 36], 185742⟩, 18⟩, ⟨⟨[3, 1, 1, 2, 1, 1, 1, 2], 5794⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row043_trace : verified row043 2 2 := by
+  refine ⟨[⟨[22, -23, 2, 2, 2, 6], 2862⟩, ⟨[62, 0, -9, -9, -9, 42], 13686⟩, ⟨[7, 0, 0, 0, 0, 3], 1749⟩], ⟨⟨[7, 0, 0, 0, 0, 3], 1749⟩, 0⟩, [⟨⟨[41, 3, 3, 6, 6, 9], 11643⟩, 3⟩, ⟨⟨[3, 1, 1, 2, 2, 3], 2121⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row044_trace : verified row044 3 2 := by
+  refine ⟨[⟨[3906, -4095, 99, 173, 398, 398, 1074], 10032186⟩, ⟨[7434, 0, -3699, -3403, 1592, 1592, 4296], 28949394⟩, ⟨[28909, 0, 0, 0, -2767, -2767, 15685], 134989987⟩, ⟨[215, 0, 0, 0, 0, 0, 91], 1053997⟩], ⟨⟨[215, 0, 0, 0, 0, 0, 91], 1053997⟩, 0⟩, [⟨⟨[177, 13, 13, 13, 13, 26, 39], 990081⟩, 13⟩, ⟨⟨[3, 1, 1, 1, 1, 2, 3], 41607⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+end Kemeny.Trace
+end TracePart2Source
+
+noncomputable section TracePart3Source
+namespace Kemeny.Trace
+open Bounds Four
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row045_trace : verified row045 2 2 := by
+  refine ⟨[⟨[144, -152, 11, 11, 29, 29], 20434⟩, ⟨[68, 0, -27, -27, 29, 29], 14658⟩, ⟨[50, 0, 0, 0, 11, 11], 13686⟩], ⟨⟨[50, 0, 0, 0, 11, 11], 13686⟩, 0⟩, [⟨⟨[190, 11, 11, 22, 33, 33], 55914⟩, 11⟩, ⟨⟨[3, 1, 1, 2, 3, 3], 2514⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row046_trace : verified row046 1 3 := by
+  refine ⟨[⟨[96, -96, -16, -16, 31, 31, 31, 31, -44], 20296⟩, ⟨[8, 0, 0, 0, 1, 1, 1, 1, 0], 3040⟩], ⟨⟨[8, 0, 0, 0, 1, 1, 1, 1, 0], 3040⟩, 0⟩, [⟨⟨[21, 1, 1, 1, 2, 2, 2, 2, 1], 8210⟩, 1⟩, ⟨⟨[84, 5, 5, 5, 5, 10, 5, 10, 5], 33210⟩, 5⟩, ⟨⟨[3, 1, 1, 1, 1, 2, 1, 2, 1], 3330⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row047_trace : verified row047 2 3 := by
+  refine ⟨[⟨[84, -90, 9, 9, 10, 10, 10], 4596⟩, ⟨[78, 0, -27, -27, 20, 20, 20], 6492⟩, ⟨[15, 0, 0, 0, 2, 2, 2], 1542⟩], ⟨⟨[15, 0, 0, 0, 2, 2, 2], 1542⟩, 0⟩, [⟨⟨[115, 6, 6, 12, 12, 12, 12], 12634⟩, 6⟩, ⟨⟨[49, 3, 3, 6, 3, 6, 6], 5476⟩, 3⟩, ⟨⟨[3, 1, 1, 2, 1, 2, 2], 892⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row048_trace : verified row048 1 2 := by
+  refine ⟨[⟨[350, -361, 62, 62, 62], 48282⟩, ⟨[199, 0, 27, 27, 27], 51187⟩], ⟨⟨[199, 0, 27, 27, 27], 51187⟩, 0⟩, [⟨⟨[605, 27, 81, 81, 81], 158741⟩, 27⟩, ⟨⟨[3, 1, 3, 3, 3], 2483⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row049_trace : verified row049 3 3 := by
+  refine ⟨[⟨[680, -720, 35, 36, -8, 91, 113, 113], 902888⟩, ⟨[320, 0, -147, -144, 0, 89, 111, 111], 643656⟩, ⟨[19738, 0, 0, 0, 0, -2342, 4647, 4647], 47395392⟩, ⟨[707, 0, 0, 0, 0, 0, 134, 134], 1729324⟩], ⟨⟨[707, 0, 0, 0, 0, 0, 134, 134], 1729324⟩, 0⟩, [⟨⟨[4863, 268, 268, 268, 268, 268, 536, 536], 12689636⟩, 268⟩, ⟨⟨[1022, 67, 67, 67, 67, 67, 67, 134], 2711178⟩, 67⟩, ⟨⟨[3, 1, 1, 1, 1, 1, 1, 2], 19634⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row050_trace : verified row050 2 3 := by
+  refine ⟨[⟨[1120, -1175, -7, 177, 177, 134, 134], 1224804⟩, ⟨[62, 0, 0, 18, 18, -9, -9], 117346⟩, ⟨[146, 0, 0, 27, 27, 0, 0], 291664⟩], ⟨⟨[146, 0, 0, 27, 27, 0, 0], 291664⟩, 0⟩, [⟨⟨[517, 27, 27, 54, 54, 27, 54], 1093943⟩, 27⟩, ⟨⟨[437, 27, 27, 27, 54, 27, 54], 938311⟩, 27⟩, ⟨⟨[3, 1, 1, 1, 2, 1, 2], 16293⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row051_trace : verified row051 1 4 := by
+  refine ⟨[⟨[288, -299, 29, 29, 29, 68], 122172⟩, ⟨[52, 0, 3, 3, 3, 11], 40455⟩], ⟨⟨[52, 0, 3, 3, 3, 11], 40455⟩, 0⟩, [⟨⟨[460, 13, 26, 26, 26, 97], 362301⟩, 13⟩, ⟨⟨[3248, 117, 117, 234, 234, 658], 2573442⟩, 117⟩, ⟨⟨[179, 9, 9, 18, 18, 27], 145035⟩, 9⟩, ⟨⟨[3, 1, 1, 2, 2, 3], 6995⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row052_trace : verified row052 2 3 := by
+  refine ⟨[⟨[144, -152, 7, 7, 22, 22, 22], 10102⟩, ⟨[68, 0, -31, -31, 22, 22, 22], 7214⟩, ⟨[105, 0, 0, 0, 13, 13, 13], 13467⟩], ⟨⟨[105, 0, 0, 0, 13, 13, 13], 13467⟩, 0⟩, [⟨⟨[261, 13, 13, 13, 26, 26, 26], 34852⟩, 13⟩, ⟨⟨[220, 13, 13, 13, 13, 26, 26], 29823⟩, 13⟩, ⟨⟨[3, 1, 1, 1, 1, 2, 2], 1041⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row053_trace : verified row053 3 2 := by
+  refine ⟨[⟨[144, -152, 4, 4, 13, 13, 13, 13, 20], 40296⟩, ⟨[68, 0, -34, -34, 13, 13, 13, 13, 20], 28744⟩, ⟨[272, 0, 0, 0, -3, -3, -3, -3, 100], 134472⟩, ⟨[3, 0, 0, 0, 0, 0, 0, 0, 1], 1494⟩], ⟨⟨[3, 0, 0, 0, 0, 0, 0, 0, 1], 1494⟩, 0⟩, [⟨⟨[16, 1, 1, 1, 1, 1, 1, 1, 1], 8814⟩, 1⟩, ⟨⟨[3, 1, 1, 1, 1, 1, 1, 1, 1], 4134⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row054_trace : verified row054 2 2 := by
+  refine ⟨[⟨[38, -40, 4, 4, 3, 4, 3, 3], 2802⟩, ⟨[106, 0, 28, 28, -19, 28, -19, -19], 13214⟩, ⟨[113, 0, 13, 13, 0, 13, 0, 0], 14947⟩], ⟨⟨[113, 0, 13, 13, 0, 13, 0, 0], 14947⟩, 0⟩, [⟨⟨[213, 13, 13, 13, 13, 13, 13, 13], 29491⟩, 13⟩, ⟨⟨[3, 1, 1, 1, 1, 1, 1, 1], 997⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row055_trace : verified row055 1 3 := by
+  refine ⟨[⟨[130, -135, -3, -3, 19, 19, 19, 19], 33138⟩, ⟨[478, 0, 0, 0, 43, 43, 43, 43], 218646⟩], ⟨⟨[478, 0, 0, 0, 43, 43, 43, 43], 218646⟩, 0⟩, [⟨⟨[1152, 43, 43, 43, 86, 86, 86, 86], 540552⟩, 43⟩, ⟨⟨[900, 43, 43, 43, 43, 86, 43, 86], 427004⟩, 43⟩, ⟨⟨[3, 1, 1, 1, 1, 2, 1, 2], 4103⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row056_trace : verified row056 1 3 := by
+  refine ⟨[⟨[672, -704, -12, 95, 95, 95, 95], 293528⟩, ⟨[104, 0, 0, 9, 9, 9, 9], 80992⟩], ⟨⟨[104, 0, 0, 9, 9, 9, 9], 80992⟩, 0⟩, [⟨⟨[239, 9, 9, 18, 18, 18, 18], 189046⟩, 9⟩, ⟨⟨[184, 9, 9, 9, 18, 9, 18], 146870⟩, 9⟩, ⟨⟨[3, 1, 1, 1, 2, 1, 2], 6550⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row057_trace : verified row057 1 3 := by
+  refine ⟨[⟨[22, -23, 3, 3, 3, 3], 942⟩, ⟨[82, 0, 7, 7, 7, 7], 6246⟩], ⟨⟨[82, 0, 7, 7, 7, 7], 6246⟩, 0⟩, [⟨⟨[24, 1, 2, 2, 2, 2], 1860⟩, 1⟩, ⟨⟨[143, 7, 7, 14, 14, 14], 11211⟩, 7⟩, ⟨⟨[3, 1, 1, 2, 2, 2], 643⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row058_trace : verified row058 2 1 := by
+  refine ⟨[⟨[-7, 1, 1, 1, 1, 4, 4], 154⟩, ⟨[0, -3, -3, -3, -3, 16, 16], 518⟩, ⟨[0, 0, 0, 0, 0, 1, 1], 50⟩], ⟨⟨[0, 0, 0, 0, 0, 1, 1], 50⟩, 0⟩, [⟨⟨[1, 1, 2, 1, 2, 3, 3], 311⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row059_trace : verified row059 2 2 := by
+  refine ⟨[⟨[9, 9, -61, 36, 26, 26], 4106⟩, ⟨[-31, -31, 0, 120, 46, 46], 11206⟩, ⟨[0, 0, 0, 53, 26, 26], 7652⟩], ⟨⟨[0, 0, 0, 53, 26, 26], 7652⟩, 0⟩, [⟨⟨[1, 2, 1, 5, 3, 3], 1065⟩, 1⟩, ⟨⟨[1, 2, 1, 3, 3, 3], 945⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row060_trace : verified row060 2 3 := by
+  refine ⟨[⟨[8, 8, 1, 1, -21, 3, 3, 12], 1370⟩, ⟨[32, 32, -17, -17, 0, -9, -9, 48], 4598⟩, ⟨[26, 26, 0, 0, 0, 0, 0, 53], 7652⟩], ⟨⟨[26, 26, 0, 0, 0, 0, 0, 53], 7652⟩, 0⟩, [⟨⟨[52, 52, 26, 26, 26, 26, 52, 115], 26374⟩, 26⟩, ⟨⟨[13, 26, 13, 13, 13, 13, 26, 43], 11199⟩, 13⟩, ⟨⟨[1, 2, 1, 1, 1, 1, 2, 3], 843⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row061_trace : verified row061 1 1 := by
+  refine ⟨[⟨[3, -2, -2, 3, -2, 3], 110⟩, ⟨[1, 0, 0, 1, 0, 1], 86⟩], ⟨⟨[1, 0, 0, 1, 0, 1], 86⟩, 0⟩, [⟨⟨[3, 1, 1, 3, 1, 3], 332⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row062_trace : verified row062 2 3 := by
+  refine ⟨[⟨[2, 2, 2, -7, 1, 1, 4], 150⟩, ⟨[1, 1, 1, 0, -1, -1, 4], 122⟩, ⟨[4, 4, 4, 0, 0, 0, 13], 596⟩], ⟨⟨[4, 4, 4, 0, 0, 0, 13], 596⟩, 0⟩, [⟨⟨[16, 16, 16, 8, 8, 16, 45], 2908⟩, 8⟩, ⟨⟨[8, 16, 16, 8, 8, 16, 35], 2484⟩, 8⟩, ⟨⟨[1, 2, 2, 1, 1, 2, 3], 283⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row063_trace : verified row063 1 1 := by
+  refine ⟨[⟨[14, -3, -3, -3, -3, 14], 644⟩, ⟨[1, 0, 0, 0, 0, 1], 76⟩], ⟨⟨[1, 0, 0, 0, 0, 1], 76⟩, 0⟩, [⟨⟨[3, 1, 2, 1, 2, 3], 438⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row064_trace : verified row064 1 1 := by
+  refine ⟨[⟨[26, 26, -59, 26, 26], 4054⟩, ⟨[1, 1, 0, 1, 1], 283⟩], ⟨⟨[1, 1, 0, 1, 1], 283⟩, 0⟩, [⟨⟨[3, 3, 1, 3, 3], 905⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row065_trace : verified row065 2 3 := by
+  refine ⟨[⟨[24, 24, 3, 3, -61, 26, 26], 4058⟩, ⟨[80, 80, -51, -51, 0, 46, 46], 11046⟩, ⟨[1, 1, 0, 0, 0, 1, 1], 283⟩], ⟨⟨[1, 1, 0, 0, 0, 1, 1], 283⟩, 0⟩, [⟨⟨[7, 7, 3, 3, 3, 9, 9], 2831⟩, 3⟩, ⟨⟨[2, 2, 1, 1, 1, 3, 3], 904⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 3, 3], 847⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row066_trace : verified row066 2 2 := by
+  refine ⟨[⟨[8, 8, 1, 1, -21, 1, 1, 8, 8], 1354⟩, ⟨[32, 32, -17, -17, 0, -17, -17, 32, 32], 4534⟩, ⟨[1, 1, 0, 0, 0, 0, 0, 1, 1], 283⟩], ⟨⟨[1, 1, 0, 0, 0, 0, 0, 1, 1], 283⟩, 0⟩, [⟨⟨[2, 2, 1, 1, 1, 1, 1, 2, 2], 888⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 1, 1, 1, 2], 749⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+end Kemeny.Trace
+end TracePart3Source
+
+noncomputable section TracePart4Source
+namespace Kemeny.Trace
+open Bounds Four
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row067_trace : verified row067 2 1 := by
+  refine ⟨[⟨[28, -19, -19, -19, -19, 54, 54], 9172⟩, ⟨[-2, 0, 0, 0, 0, 7, 7], 1690⟩, ⟨[0, 0, 0, 0, 0, 1, 1], 280⟩], ⟨⟨[0, 0, 0, 0, 0, 1, 1], 280⟩, 0⟩, [⟨⟨[1, 1, 1, 1, 1, 3, 3], 1487⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row068_trace : verified row068 1 3 := by
+  refine ⟨[⟨[4, 4, -5, -5, 6, -4, 6], 216⟩, ⟨[1, 1, 0, 0, 4, 0, 4], 278⟩], ⟨⟨[1, 1, 0, 0, 4, 0, 4], 278⟩, 0⟩, [⟨⟨[2, 2, 1, 1, 10, 1, 10], 740⟩, 1⟩, ⟨⟨[3, 6, 3, 3, 23, 3, 23], 1748⟩, 3⟩, ⟨⟨[1, 2, 1, 1, 3, 1, 3], 326⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row069_trace : verified row069 1 3 := by
+  refine ⟨[⟨[18, 18, 18, -61, 26, 26], 3998⟩, ⟨[41, 41, 41, 0, 66, 66], 17694⟩], ⟨⟨[41, 41, 41, 0, 66, 66], 17694⟩, 0⟩, [⟨⟨[82, 82, 82, 41, 134, 134], 37922⟩, 41⟩, ⟨⟨[41, 52, 52, 26, 78, 78], 22338⟩, 26⟩, ⟨⟨[1, 2, 2, 1, 3, 3], 828⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row070_trace : verified row070 2 3 := by
+  refine ⟨[⟨[8, 8, 1, 1, -21, 6, 6, 6], 1334⟩, ⟨[8, 8, -5, -5, 0, 3, 3, 3], 1082⟩, ⟨[66, 66, 0, 0, 0, 41, 41, 41], 17694⟩], ⟨⟨[66, 66, 0, 0, 0, 41, 41, 41], 17694⟩, 0⟩, [⟨⟨[108, 108, 41, 41, 41, 82, 82, 82], 39666⟩, 41⟩, ⟨⟨[2, 2, 1, 1, 1, 1, 2, 2], 812⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 1, 2, 2], 755⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row071_trace : verified row071 1 3 := by
+  refine ⟨[⟨[28, 28, -16, -16, -9, -9, 42], 5698⟩, ⟨[29, 29, 0, 0, 0, 0, 62], 13202⟩], ⟨⟨[29, 29, 0, 0, 0, 0, 62], 13202⟩, 0⟩, [⟨⟨[58, 58, 29, 29, 29, 58, 147], 43663⟩, 29⟩, ⟨⟨[29, 58, 29, 29, 29, 58, 112], 36678⟩, 29⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 3], 1182⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row072_trace : verified row072 1 2 := by
+  refine ⟨[⟨[2, 2, 2, 2, 2, 2, -7], 146⟩, ⟨[1, 1, 1, 1, 1, 1, 0], 136⟩], ⟨⟨[1, 1, 1, 1, 1, 1, 0], 136⟩, 0⟩, [⟨⟨[2, 2, 2, 2, 2, 2, 1], 290⟩, 1⟩, ⟨⟨[1, 2, 2, 1, 2, 2, 1], 246⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row073_trace : verified row073 2 3 := by
+  refine ⟨[⟨[36, 36, -28, -28, 28, -19, -19, 54], 9010⟩, ⟨[95, 95, 0, 0, -53, 0, 0, 193], 44695⟩, ⟨[31, 31, 0, 0, 0, 0, 0, 68], 17522⟩], ⟨⟨[31, 31, 0, 0, 0, 0, 0, 68], 17522⟩, 0⟩, [⟨⟨[62, 62, 31, 31, 31, 31, 31, 181], 60501⟩, 31⟩, ⟨⟨[31, 62, 31, 31, 31, 31, 31, 142], 51140⟩, 31⟩, ⟨⟨[1, 2, 1, 1, 1, 1, 1, 3], 1460⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row074_trace : verified row074 1 3 := by
+  refine ⟨[⟨[4, 4, -6, -5, 4, 4, -5, 6], 212⟩, ⟨[5, 5, 0, 0, 5, 5, 0, 16], 964⟩], ⟨⟨[5, 5, 0, 0, 5, 5, 0, 16], 964⟩, 0⟩, [⟨⟨[10, 10, 5, 5, 10, 10, 5, 38], 2442⟩, 5⟩, ⟨⟨[5, 10, 5, 5, 5, 10, 5, 29], 1936⟩, 5⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 1, 3], 320⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row075_trace : verified row075 1 2 := by
+  refine ⟨[⟨[156, -65, -65, 71, 71], 66602⟩, ⟨[26, 0, 0, 11, 11], 17822⟩], ⟨⟨[26, 0, 0, 11, 11], 17822⟩, 0⟩, [⟨⟨[81, 11, 22, 33, 33], 65760⟩, 11⟩, ⟨⟨[3, 1, 2, 3, 3], 4512⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row076_trace : verified row076 2 2 := by
+  refine ⟨[⟨[-981, 428, 428, 1890, -901, 1152], 3215910⟩, ⟨[0, -461, -461, 17094, 0, 13060], 43404758⟩, ⟨[0, 0, 0, 63, 0, 47], 163303⟩], ⟨⟨[0, 0, 0, 63, 0, 47], 163303⟩, 0⟩, [⟨⟨[47, 47, 94, 254, 47, 141], 922578⟩, 47⟩, ⟨⟨[1, 1, 2, 3, 1, 3], 16398⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row077_trace : verified row077 1 2 := by
+  refine ⟨[⟨[7, 7, -4, -4, 7, 7, -4, -4], 700⟩, ⟨[1, 1, 0, 0, 1, 1, 0, 0], 212⟩], ⟨⟨[1, 1, 0, 0, 1, 1, 0, 0], 212⟩, 0⟩, [⟨⟨[2, 2, 1, 1, 2, 2, 1, 1], 620⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 1, 1], 516⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row078_trace : verified row078 1 3 := by
+  refine ⟨[⟨[59, 59, 59, 210, -78, -78], 81738⟩, ⟨[1, 1, 1, 4, 0, 0], 2354⟩], ⟨⟨[1, 1, 1, 4, 0, 0], 2354⟩, 0⟩, [⟨⟨[4, 4, 4, 17, 2, 4], 11614⟩, 2⟩, ⟨⟨[6, 12, 12, 41, 6, 12], 29518⟩, 6⟩, ⟨⟨[1, 2, 2, 3, 1, 2], 3739⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row079_trace : verified row079 2 3 := by
+  refine ⟨[⟨[-6, 186, 186, 142, -235, -233, 490], 650246⟩, ⟨[0, 2217, 2217, -271, 0, 0, 5907], 11555822⟩, ⟨[0, 104, 104, 0, 0, 0, 287], 567964⟩], ⟨⟨[0, 104, 104, 0, 0, 0, 287], 567964⟩, 0⟩, [⟨⟨[208, 416, 416, 208, 208, 208, 1621], 3724836⟩, 208⟩, ⟨⟨[208, 208, 416, 208, 208, 208, 1281], 3100692⟩, 208⟩, ⟨⟨[1, 1, 2, 1, 1, 1, 3], 11559⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row080_trace : verified row080 2 2 := by
+  refine ⟨[⟨[9, 9, -7, -7, 7, -7, -7, 9, 9], 1106⟩, ⟨[13, 13, 0, 0, -7, 0, 0, 13, 13], 2926⟩, ⟨[1, 1, 0, 0, 0, 0, 0, 1, 1], 259⟩], ⟨⟨[1, 1, 0, 0, 0, 0, 0, 1, 1], 259⟩, 0⟩, [⟨⟨[2, 2, 1, 1, 1, 1, 1, 2, 2], 819⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 1, 1, 1, 2], 692⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row081_trace : verified row081 1 3 := by
+  refine ⟨[⟨[52, -25, -25, 18, 18, 18], 3626⟩, ⟨[4, 0, 0, 1, 1, 1], 422⟩], ⟨⟨[4, 0, 0, 1, 1, 1], 422⟩, 0⟩, [⟨⟨[44, 5, 5, 10, 10, 10], 5014⟩, 5⟩, ⟨⟨[7, 1, 1, 1, 2, 2], 836⟩, 1⟩, ⟨⟨[3, 1, 1, 1, 2, 2], 612⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row082_trace : verified row082 1 3 := by
+  refine ⟨[⟨[52, 31, 31, 31, 31, -82, -82, 156], 129880⟩, ⟨[156, 11, 11, 11, 11, 0, 0, 304], 362744⟩], ⟨⟨[156, 11, 11, 11, 11, 0, 0, 304], 362744⟩, 0⟩, [⟨⟨[208, 11, 11, 11, 11, 11, 11, 398], 482456⟩, 11⟩, ⟨⟨[3, 3, 3, 3, 3, 3, 3, 19], 28530⟩, 3⟩, ⟨⟨[1, 1, 1, 1, 1, 1, 1, 3], 7270⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row083_trace : verified row083 1 3 := by
+  refine ⟨[⟨[12, 12, -23, 12, 12, -23, 38], 3778⟩, ⟨[13, 13, 0, 13, 13, 0, 68], 10276⟩], ⟨⟨[13, 13, 0, 13, 13, 0, 68], 10276⟩, 0⟩, [⟨⟨[26, 26, 13, 26, 26, 13, 150], 23778⟩, 13⟩, ⟨⟨[13, 26, 13, 13, 26, 13, 112], 18320⟩, 13⟩, ⟨⟨[1, 2, 1, 1, 2, 1, 3], 960⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row084_trace : verified row084 1 2 := by
+  refine ⟨[⟨[2, 2, -3, -3, 2, 2, 2, 2, -3], 104⟩, ⟨[1, 1, 0, 0, 1, 1, 1, 1, 0], 154⟩], ⟨⟨[1, 1, 0, 0, 1, 1, 1, 1, 0], 154⟩, 0⟩, [⟨⟨[2, 2, 1, 1, 2, 2, 2, 2, 1], 376⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 1, 2, 1], 300⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row085_trace : verified row085 1 3 := by
+  refine ⟨[⟨[104, 104, -91, -91, 71, 71], 65250⟩, ⟨[65, 65, 0, 0, 61, 61], 89594⟩], ⟨⟨[65, 65, 0, 0, 61, 61], 89594⟩, 0⟩, [⟨⟨[176, 176, 61, 61, 183, 183], 294946⟩, 61⟩, ⟨⟨[2, 2, 1, 1, 3, 3], 4258⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 3, 3], 3946⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row086_trace : verified row086 2 3 := by
+  refine ⟨[⟨[315, 315, -324, -304, 107, 107, 288], 393720⟩, ⟨[357, 357, 0, 0, -11, -11, 568], 894352⟩, ⟨[12, 12, 0, 0, 0, 0, 19], 30520⟩], ⟨⟨[12, 12, 0, 0, 0, 0, 19], 30520⟩, 0⟩, [⟨⟨[16, 16, 8, 8, 8, 16, 27], 69288⟩, 8⟩, ⟨⟨[37, 46, 23, 23, 23, 46, 69], 186834⟩, 23⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 3], 7744⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row087_trace : verified row087 1 4 := by
+  refine ⟨[⟨[140, 140, -113, -113, 59, 59, 59], 240314⟩, ⟨[582, 582, 0, 0, 305, 305, 305], 2009598⟩], ⟨⟨[582, 582, 0, 0, 305, 305, 305], 2009598⟩, 0⟩, [⟨⟨[218, 218, 61, 61, 122, 122, 122], 883964⟩, 61⟩, ⟨⟨[166, 166, 61, 61, 61, 122, 122], 726244⟩, 61⟩, ⟨⟨[2, 2, 1, 1, 1, 2, 2], 10608⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 2], 9747⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row088_trace : verified row088 1 1 := by
+  refine ⟨[⟨[78, -7, -7, -7, 78], 25386⟩, ⟨[1, 0, 0, 0, 1], 375⟩], ⟨⟨[1, 0, 0, 0, 1], 375⟩, 0⟩, [⟨⟨[3, 1, 2, 2, 3], 2045⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+end Kemeny.Trace
+end TracePart4Source
+
+noncomputable section TracePart5Source
+namespace Kemeny.Trace
+open Bounds Four
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+theorem row089_trace : verified row089 2 4 := by
+  refine ⟨[⟨[490, 490, -475, -472, -9, 213, 279, 279], 2866082⟩, ⟨[23927, 23927, 0, 0, 0, -1655, 18638, 18638], 274812334⟩, ⟨[1232, 1232, 0, 0, 0, 0, 943, 943], 14319874⟩], ⟨⟨[1232, 1232, 0, 0, 0, 0, 943, 943], 14319874⟩, 0⟩, [⟨⟨[2903, 2903, 943, 943, 943, 943, 1886, 1886], 43369108⟩, 943⟩, ⟨⟨[2128, 2128, 943, 943, 943, 943, 943, 1886], 35227346⟩, 943⟩, ⟨⟨[2, 2, 1, 1, 1, 1, 1, 2], 35772⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 1, 1, 2], 32817⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row090_trace : verified row090 1 4 := by
+  refine ⟨[⟨[104, 104, -101, -101, 54, 54, 54], 31958⟩, ⟨[81, 81, 0, 0, 44, 44, 44], 50826⟩], ⟨⟨[81, 81, 0, 0, 44, 44, 44], 50826⟩, 0⟩, [⟨⟨[40, 40, 11, 11, 22, 22, 22], 28726⟩, 11⟩, ⟨⟨[119, 119, 44, 44, 44, 88, 88], 93398⟩, 44⟩, ⟨⟨[2, 2, 1, 1, 1, 2, 2], 1893⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 2], 1737⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row091_trace : verified row091 1 4 := by
+  refine ⟨[⟨[104, 104, -108, -108, 31, 31, 31, 31, 52], 127176⟩, ⟨[25, 25, 0, 0, 2, 2, 2, 2, 26], 57756⟩], ⟨⟨[25, 25, 0, 0, 2, 2, 2, 2, 26], 57756⟩, 0⟩, [⟨⟨[121, 121, 8, 8, 8, 8, 8, 8, 130], 287916⟩, 8⟩, ⟨⟨[217, 217, 94, 94, 94, 94, 94, 94, 94], 742628⟩, 94⟩, ⟨⟨[2, 2, 1, 1, 1, 1, 1, 1, 1], 7498⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 1, 1, 1, 1], 6874⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row092_trace : verified row092 1 4 := by
+  refine ⟨[⟨[19, 19, -22, -22, 9, 9, 9, 9], 4160⟩, ⟨[16, 16, 0, 0, 7, 7, 7, 7], 7352⟩], ⟨⟨[16, 16, 0, 0, 7, 7, 7, 7], 7352⟩, 0⟩, [⟨⟨[65, 65, 14, 14, 28, 28, 28, 28], 32776⟩, 14⟩, ⟨⟨[23, 23, 7, 7, 7, 14, 7, 14], 12364⟩, 7⟩, ⟨⟨[2, 2, 1, 1, 1, 2, 1, 2], 1468⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 1, 2], 1357⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row093_trace : verified row093 1 3 := by
+  refine ⟨[⟨[3186, 3186, -2221, -58, -58, 5370], 120350214⟩, ⟨[217, 217, 0, 0, 0, 436], 11036608⟩], ⟨⟨[217, 217, 0, 0, 0, 436], 11036608⟩, 0⟩, [⟨⟨[434, 434, 217, 217, 434, 1129], 36181231⟩, 217⟩, ⟨⟨[31, 62, 31, 31, 62, 122], 4286816⟩, 31⟩, ⟨⟨[1, 2, 1, 1, 2, 3], 127531⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row094_trace : verified row094 1 2 := by
+  refine ⟨[⟨[27, 27, -10, 27, -10, -10, 66], 36654⟩, ⟨[1, 1, 0, 1, 0, 0, 3], 1872⟩], ⟨⟨[1, 1, 0, 1, 0, 0, 3], 1872⟩, 0⟩, [⟨⟨[2, 2, 2, 2, 2, 2, 9], 6522⟩, 2⟩, ⟨⟨[1, 1, 1, 1, 1, 1, 3], 2832⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row095_trace : verified row095 2 2 := by
+  refine ⟨[⟨[22, 22, -13, -13, 22, 22, 3], 16866⟩, ⟨[23, 23, 0, 0, 23, 23, -1], 23342⟩, ⟨[1, 1, 0, 0, 1, 1, 0], 1026⟩], ⟨⟨[1, 1, 0, 0, 1, 1, 0], 1026⟩, 0⟩, [⟨⟨[2, 2, 1, 1, 2, 2, 1], 2806⟩, 1⟩, ⟨⟨[1, 2, 1, 1, 1, 2, 1], 2306⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row096_trace : verified row096 1 4 := by
+  refine ⟨[⟨[-16, 13, 13, 13, 13, 2, 2], 3188⟩, ⟨[0, 9, 9, 9, 9, 2, 2], 3124⟩], ⟨⟨[0, 9, 9, 9, 9, 2, 2], 3124⟩, 0⟩, [⟨⟨[4, 35, 35, 35, 35, 8, 8], 12480⟩, 4⟩, ⟨⟨[4, 21, 21, 21, 21, 4, 8], 7796⟩, 4⟩, ⟨⟨[1, 2, 2, 2, 2, 1, 2], 935⟩, 1⟩, ⟨⟨[1, 1, 2, 1, 2, 1, 2], 783⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row097_trace : verified row097 0 1 := by
+  refine ⟨[⟨[1, 1, 1, 1], 187⟩], ⟨⟨[1, 1, 1, 1], 187⟩, 0⟩, [⟨⟨[3, 3, 3, 3], 561⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row098_trace : verified row098 1 4 := by
+  refine ⟨[⟨[225, 225, -279, 260, -37, -37, 344, 344], 4289022⟩, ⟨[1715, 1715, 0, 2824, 0, 0, 3143, 3143], 50979314⟩], ⟨⟨[1715, 1715, 0, 2824, 0, 0, 3143, 3143], 50979314⟩, 0⟩, [⟨⟨[1715, 1715, 1715, 3328, 1715, 1715, 3976, 3976], 80393398⟩, 1715⟩, ⟨⟨[749, 749, 749, 1144, 749, 749, 1498, 1498], 31942114⟩, 749⟩, ⟨⟨[139, 139, 139, 139, 139, 139, 199, 278], 5324183⟩, 139⟩, ⟨⟨[1, 1, 1, 1, 1, 1, 1, 2], 36737⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row099_trace : verified row099 0 3 := by
+  refine ⟨[⟨[251, 251, 251, 586, 586], 2879014⟩], ⟨⟨[251, 251, 251, 586, 586], 2879014⟩, 0⟩, [⟨⟨[502, 502, 502, 1172, 1172], 5758028⟩, 251⟩, ⟨⟨[251, 502, 502, 860, 860], 4460840⟩, 251⟩, ⟨⟨[1, 2, 2, 3, 3], 16539⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row100_trace : verified row100 1 3 := by
+  refine ⟨[⟨[-8, 57, 57, 57, 57, 140], 125508⟩, ⟨[0, 11, 11, 11, 11, 28], 25100⟩], ⟨⟨[0, 11, 11, 11, 11, 28], 25100⟩, 0⟩, [⟨⟨[11, 22, 22, 22, 22, 63], 56464⟩, 11⟩, ⟨⟨[11, 11, 22, 11, 22, 45], 42654⟩, 11⟩, ⟨⟨[1, 1, 2, 1, 2, 3], 3534⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row101_trace : verified row101 0 3 := by
+  refine ⟨[⟨[17, 17, 17, 17, 44], 12132⟩], ⟨⟨[17, 17, 17, 17, 44], 12132⟩, 0⟩, [⟨⟨[34, 34, 34, 34, 88], 24264⟩, 17⟩, ⟨⟨[17, 34, 34, 34, 65], 20055⟩, 17⟩, ⟨⟨[1, 2, 2, 2, 3], 1099⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row102_trace : verified row102 0 2 := by
+  refine ⟨[⟨[1, 1, 1, 1, 1, 1], 624⟩], ⟨⟨[1, 1, 1, 1, 1, 1], 624⟩, 0⟩, [⟨⟨[2, 2, 2, 2, 2, 2], 1248⟩, 1⟩, ⟨⟨[1, 2, 2, 1, 2, 2], 1048⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row103_trace : verified row103 1 1 := by
+  refine ⟨[⟨[2, 2, -1, 2, -1, -1, 2, 2, 2], 1566⟩, ⟨[1, 1, 0, 1, 0, 0, 1, 1, 1], 1039⟩], ⟨⟨[1, 1, 0, 1, 0, 0, 1, 1, 1], 1039⟩, 0⟩, [⟨⟨[1, 1, 1, 1, 1, 1, 1, 1, 1], 1551⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row104_trace : verified row104 1 3 := by
+  refine ⟨[⟨[-9, -9, 71, 76, 76, 76, 76], 488886⟩, ⟨[0, 0, 65, 73, 73, 73, 73], 488778⟩], ⟨⟨[0, 0, 65, 73, 73, 73, 73], 488778⟩, 0⟩, [⟨⟨[73, 73, 103, 146, 146, 146, 146], 1139606⟩, 73⟩, ⟨⟨[29, 29, 29, 43, 58, 43, 58], 396268⟩, 29⟩, ⟨⟨[1, 1, 1, 1, 2, 1, 2], 12388⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row105_trace : verified row105 1 4 := by
+  refine ⟨[⟨[-39, 249, 249, 232, 232, 232], 1702434⟩, ⟨[0, 333, 333, 317, 317, 317], 2383002⟩], ⟨⟨[0, 333, 333, 317, 317, 317], 2383002⟩, 0⟩, [⟨⟨[333, 666, 666, 677, 677, 677], 5444388⟩, 333⟩, ⟨⟨[241, 471, 482, 482, 482, 482], 3889199⟩, 241⟩, ⟨⟨[251, 251, 502, 272, 502, 502], 3385679⟩, 251⟩, ⟨⟨[1, 1, 2, 1, 2, 2], 13381⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row106_trace : verified row106 0 2 := by
+  refine ⟨[⟨[1, 1, 1, 1, 1], 286⟩], ⟨⟨[1, 1, 1, 1, 1], 286⟩, 0⟩, [⟨⟨[2, 2, 2, 2, 2], 572⟩, 1⟩, ⟨⟨[1, 2, 2, 2, 2], 522⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row107_trace : verified row107 0 2 := by
+  refine ⟨[⟨[1, 1, 1, 1, 1, 1], 274⟩], ⟨⟨[1, 1, 1, 1, 1, 1], 274⟩, 0⟩, [⟨⟨[2, 2, 2, 2, 2, 2], 548⟩, 1⟩, ⟨⟨[1, 2, 1, 2, 1, 2], 414⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row108_trace : verified row108 0 4 := by
+  refine ⟨[⟨[64, 53, 53, 53, 53, 102, 102], 437668⟩], ⟨⟨[64, 53, 53, 53, 53, 102, 102], 437668⟩, 0⟩, [⟨⟨[64, 53, 53, 53, 53, 102, 102], 437668⟩, 51⟩, ⟨⟨[128, 105, 105, 105, 105, 202, 210], 875540⟩, 105⟩, ⟨⟨[29, 29, 29, 29, 29, 49, 58], 230249⟩, 29⟩, ⟨⟨[1, 1, 1, 1, 1, 1, 2], 7381⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row109_trace : verified row109 0 2 := by
+  refine ⟨[⟨[13, 13, 29, 13, 29, 13, 29, 29], 107020⟩], ⟨⟨[13, 13, 29, 13, 29, 13, 29, 29], 107020⟩, 0⟩, [⟨⟨[13, 13, 29, 13, 29, 13, 29, 29], 107020⟩, 13⟩, ⟨⟨[1, 1, 1, 1, 1, 1, 1, 1], 5116⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+theorem row110_trace : verified row110 0 1 := by
+  refine ⟨[⟨[1, 1, 1, 1, 1, 1, 1, 1, 1], 306⟩], ⟨⟨[1, 1, 1, 1, 1, 1, 1, 1, 1], 306⟩, 0⟩, [⟨⟨[1, 1, 1, 1, 1, 1, 1, 1, 1], 306⟩, 1⟩],rfl,rfl,rfl,?_,?_⟩ <;> decide +kernel
+
+end Kemeny.Trace
+end TracePart5Source
+
+noncomputable section TraceRowsSource
+namespace Kemeny.Trace
+open Bounds Four
+set_option maxRecDepth 4096
+set_option maxHeartbeats 4000000
+
+abbrev Entry := (ℕ × List ℕ) × ℕ × ℕ
+def records : List Entry := [
+  ((1000112132234354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 5]), 1, 1),
+  ((10001121422333444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 3, 3, 4, 4, 4]), 2, 2),
+  ((1000112122334354455, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 4, 5, 5]), 2, 2),
+  ((100021113222333, [0, 0, 0, 2, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]), 2, 1),
+  ((10004111422243334, [0, 0, 0, 4, 1, 1, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]), 1, 1),
+  ((10001121224333444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 3, 3, 4, 4, 4]), 3, 1),
+  ((1000112122334344555, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 5, 5, 5]), 2, 1),
+  ((100031113222333, [0, 0, 0, 3, 1, 1, 1, 3, 2, 2, 2, 3, 3, 3]), 2, 1),
+  ((10001141422243334, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 4, 3, 3, 3, 4]), 2, 2),
+  ((1000112132324354455, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 4, 5, 5]), 2, 1),
+  ((10001141422233434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 2, 2, 3, 3, 4, 3, 4]), 2, 1),
+  ((100011313222333, [0, 0, 0, 1, 1, 3, 1, 3, 2, 2, 2, 3, 3, 3]), 3, 2),
+  ((1000211122222, [0, 0, 0, 2, 1, 1, 1, 2, 2, 2, 2, 2]), 2, 1),
+  ((100021113232323, [0, 0, 0, 2, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]), 2, 1),
+  ((1000112132324344555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 5, 5, 5]), 3, 1),
+  ((10001121424243334, [0, 0, 0, 1, 1, 2, 1, 4, 2, 4, 2, 4, 3, 3, 3, 4]), 3, 2),
+  ((100031113232323, [0, 0, 0, 3, 1, 1, 1, 3, 2, 3, 2, 3, 2, 3]), 2, 1),
+  ((10001121423243344, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 3, 4, 4]), 2, 2),
+  ((1000112132424343555, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 5, 5, 5]), 3, 1),
+  ((10001121322343444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 4, 4, 4]), 2, 2),
+  ((100021112232333, [0, 0, 0, 2, 1, 1, 1, 2, 2, 3, 2, 3, 3, 3]), 2, 2),
+  ((10004111423232434, [0, 0, 0, 4, 1, 1, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]), 2, 1),
+  ((100011213223333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 3, 3, 3]), 1, 2),
+  ((1000112132234354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 5, 4, 5]), 2, 3),
+  ((10001121422343434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 2, 3, 4, 3, 4, 3, 4]), 1, 3),
+  ((100021213132233, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 2, 3, 3]), 3, 2),
+  ((10001121223343444, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]), 2, 2),
+  ((1000111122222, [0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2]), 2, 2),
+  ((10004121213233444, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 3, 3, 4, 4, 4]), 3, 3),
+  ((100011212233333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 3, 3, 3]), 2, 2),
+  ((1000112122334354545, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]), 2, 3),
+  ((100021313132223, [0, 0, 0, 2, 1, 3, 1, 3, 1, 3, 2, 2, 2, 3]), 1, 4),
+  ((10001121224343434, [0, 0, 0, 1, 1, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]), 2, 3),
+  ((100011212232333, [0, 0, 0, 1, 1, 2, 1, 2, 2, 3, 2, 3, 3, 3]), 2, 2),
+  ((1000211121222, [0, 0, 0, 2, 1, 1, 1, 2, 1, 2, 2, 2]), 2, 2),
+  ((100011213222333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 2, 2, 3, 3, 3]), 1, 2),
+  ((10001121323243444, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]), 3, 2),
+  ((100021212132333, [0, 0, 0, 2, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]), 2, 2),
+  ((10001141423232434, [0, 0, 0, 1, 1, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]), 2, 3),
+  ((10001121423233444, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]), 1, 4),
+  ((100031212132333, [0, 0, 0, 3, 1, 2, 1, 2, 1, 3, 2, 3, 3, 3]), 1, 4),
+  ((1000112132324354545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]), 3, 3),
+  ((10004121213243434, [0, 0, 0, 4, 1, 2, 1, 2, 1, 3, 2, 4, 3, 4, 3, 4]), 2, 3),
+  ((1000112121222, [0, 0, 0, 1, 1, 2, 1, 2, 1, 2, 2, 2]), 2, 2),
+  ((100011213232333, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3, 3]), 3, 2),
+  ((1000112122222, [0, 0, 0, 1, 1, 2, 1, 2, 2, 2, 2, 2]), 2, 2),
+  ((1000112132424353545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]), 1, 3),
+  ((100011313232323, [0, 0, 0, 1, 1, 3, 1, 3, 2, 3, 2, 3, 2, 3]), 2, 3),
+  ((10001111111, [0, 0, 0, 1, 1, 1, 1, 1, 1, 1]), 1, 2),
+  ((10001121423243434, [0, 0, 0, 1, 1, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]), 3, 3),
+  ((100021213132323, [0, 0, 0, 2, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]), 2, 3),
+  ((1000212121222, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 2, 2]), 1, 4),
+  ((100011213232323, [0, 0, 0, 1, 1, 2, 1, 3, 2, 3, 2, 3, 2, 3]), 2, 3),
+  ((1000112132425343545, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]), 3, 2),
+  ((10004121314232434, [0, 0, 0, 4, 1, 2, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]), 2, 2),
+  ((10001121324243434, [0, 0, 0, 1, 1, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]), 1, 3),
+  ((100031213132323, [0, 0, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3, 2, 3]), 1, 3),
+  ((1000212121212, [0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2]), 1, 3),
+  ((101020213132233, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 2, 3, 3]), 2, 1),
+  ((1010102112222, [0, 1, 0, 1, 0, 2, 1, 1, 2, 2, 2, 2]), 2, 2),
+  ((10101021223343444, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 4, 4, 4]), 2, 3),
+  ((1000102111222, [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2]), 1, 1),
+  ((102020212131333, [0, 2, 0, 2, 0, 2, 1, 2, 1, 3, 1, 3, 3, 3]), 2, 3),
+  ((1000101121222, [0, 0, 0, 1, 0, 1, 1, 2, 1, 2, 2, 2]), 1, 1),
+  ((10000011111, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1]), 1, 1),
+  ((101010212233333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 3, 3, 3]), 2, 3),
+  ((1010102122334354545, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 3, 4, 3, 5, 4, 5, 4, 5]), 2, 2),
+  ((101020312132233, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 2, 3, 3]), 2, 1),
+  ((101010213222333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 2, 2, 3, 3, 3]), 1, 3),
+  ((1010101122222, [0, 1, 0, 1, 0, 1, 1, 2, 2, 2, 2, 2]), 1, 3),
+  ((10101021224343434, [0, 1, 0, 1, 0, 2, 1, 2, 2, 4, 3, 4, 3, 4, 3, 4]), 2, 3),
+  ((101010212232333, [0, 1, 0, 1, 0, 2, 1, 2, 2, 3, 2, 3, 3, 3]), 1, 3),
+  ((102020213131323, [0, 2, 0, 2, 0, 2, 1, 3, 1, 3, 1, 3, 2, 3]), 1, 2),
+  ((10101021323243444, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 4, 4, 4]), 2, 3),
+  ((10101021423233444, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 3, 3, 4, 4, 4]), 1, 3),
+  ((10001011111, [0, 0, 0, 1, 0, 1, 1, 1, 1, 1]), 1, 2),
+  ((1010202111222, [0, 1, 0, 2, 0, 2, 1, 1, 1, 2, 2, 2]), 2, 2),
+  ((10101041423232434, [0, 1, 0, 1, 0, 4, 1, 4, 2, 3, 2, 3, 2, 4, 3, 4]), 1, 2),
+  ((1020202111212, [0, 2, 0, 2, 0, 2, 1, 1, 1, 2, 1, 2]), 1, 3),
+  ((101020212132333, [0, 1, 0, 2, 0, 2, 1, 2, 1, 3, 2, 3, 3, 3]), 2, 3),
+  ((1010102132324354545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 4, 3, 5, 4, 5, 4, 5]), 2, 2),
+  ((1000102121212, [0, 0, 0, 1, 0, 2, 1, 2, 1, 2, 1, 2]), 1, 3),
+  ((10102031213243444, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 4, 3, 4, 4, 4]), 1, 3),
+  ((102020312121333, [0, 2, 0, 2, 0, 3, 1, 2, 1, 2, 1, 3, 3, 3]), 1, 3),
+  ((1010102132424353545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 5, 3, 5, 4, 5]), 1, 2),
+  ((1010102122222, [0, 1, 0, 1, 0, 2, 1, 2, 2, 2, 2, 2]), 1, 3),
+  ((101010213232333, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 3, 3]), 2, 3),
+  ((101010313232323, [0, 1, 0, 1, 0, 3, 1, 3, 2, 3, 2, 3, 2, 3]), 1, 4),
+  ((10001010111, [0, 0, 0, 1, 0, 1, 0, 1, 1, 1]), 1, 1),
+  ((10101021423243434, [0, 1, 0, 1, 0, 2, 1, 4, 2, 3, 2, 4, 3, 4, 3, 4]), 2, 4),
+  ((101010213232323, [0, 1, 0, 1, 0, 2, 1, 3, 2, 3, 2, 3, 2, 3]), 1, 4),
+  ((1010102132425343545, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 5, 3, 4, 3, 5, 4, 5]), 1, 4),
+  ((10101021324243434, [0, 1, 0, 1, 0, 2, 1, 3, 2, 4, 2, 4, 3, 4, 3, 4]), 1, 4),
+  ((1010102121222, [0, 1, 0, 1, 0, 2, 1, 2, 1, 2, 2, 2]), 1, 3),
+  ((101020312132333, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 3, 3]), 1, 2),
+  ((102020312131323, [0, 2, 0, 2, 0, 3, 1, 2, 1, 3, 1, 3, 2, 3]), 2, 2),
+  ((101020213132323, [0, 1, 0, 2, 0, 2, 1, 3, 1, 3, 2, 3, 2, 3]), 1, 4),
+  ((100000000, [0, 0, 0, 0, 0, 0, 0, 0]), 0, 1),
+  ((10102031214243434, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 4, 3, 4, 3, 4]), 1, 4),
+  ((10101011111, [0, 1, 0, 1, 0, 1, 1, 1, 1, 1]), 0, 3),
+  ((1010202121222, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 2, 2]), 1, 3),
+  ((10101010111, [0, 1, 0, 1, 0, 1, 0, 1, 1, 1]), 0, 3),
+  ((1020202121212, [0, 2, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]), 0, 2),
+  ((1010203121425343545, [0, 1, 0, 2, 0, 3, 1, 2, 1, 4, 2, 5, 3, 4, 3, 5, 4, 5]), 1, 1),
+  ((101020313132323, [0, 1, 0, 2, 0, 3, 1, 3, 1, 3, 2, 3, 2, 3]), 1, 3),
+  ((1010202121212, [0, 1, 0, 2, 0, 2, 1, 2, 1, 2, 1, 2]), 1, 4),
+  ((10101010101, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]), 0, 2),
+  ((1010102021212, [0, 1, 0, 1, 0, 2, 0, 2, 1, 2, 1, 2]), 0, 2),
+  ((101020312132323, [0, 1, 0, 2, 0, 3, 1, 2, 1, 3, 2, 3, 2, 3]), 0, 4),
+  ((10102041314232434, [0, 1, 0, 2, 0, 4, 1, 3, 1, 4, 2, 3, 2, 4, 3, 4]), 0, 2),
+  ((1010203141524253435, [0, 1, 0, 2, 0, 3, 1, 4, 1, 5, 2, 4, 2, 5, 3, 4, 3, 5]), 0, 1)
+]
+
+def Valid (d : Entry) :=
+  ∃ (r : Row) (w : Witness), r.tag = d.1.1 ∧ w.tails = d.1.2 ∧ check r = true ∧
+    checkMatrix r w = true ∧ (shortMax r && shortMin r) = true ∧ verified r d.2.1 d.2.2
+
+theorem alignment : records.map Prod.fst = ids := by rfl
+
+theorem histogram : (List.range 4).map (fun k => (records.map (fun d => d.2.1)).count k) =
+    [9,43,47,12] ∧ (∀ d ∈ records, d.2.1 ≤ 3 ∧ 1 ≤ d.2.2 ∧ d.2.2 ≤ 4) := by decide +kernel
+
+private theorem prepend {a : Entry} {s : List Entry} (h : Valid a)
+    (t : ∀ k ∈ s, Valid k) : ∀ k ∈ a :: s, Valid k := by
+  intro k hk
+  rcases List.mem_cons.mp hk with rfl|e
+  · exact h
+  exact t k e
+
+theorem checkedTraces : ∀ d ∈ records, Valid d := by
+  unfold records
+  refine prepend ⟨row000,row000_w,rfl,rfl,row000_ok,row000_inv,row000_small,row000_trace⟩ ?_
+  refine prepend ⟨row001,row001_w,rfl,rfl,row001_ok,row001_inv,row001_small,row001_trace⟩ ?_
+  refine prepend ⟨row002,row002_w,rfl,rfl,row002_ok,row002_inv,row002_small,row002_trace⟩ ?_
+  refine prepend ⟨row003,row003_w,rfl,rfl,row003_ok,row003_inv,row003_small,row003_trace⟩ ?_
+  refine prepend ⟨row004,row004_w,rfl,rfl,row004_ok,row004_inv,row004_small,row004_trace⟩ ?_
+  refine prepend ⟨row005,row005_w,rfl,rfl,row005_ok,row005_inv,row005_small,row005_trace⟩ ?_
+  refine prepend ⟨row006,row006_w,rfl,rfl,row006_ok,row006_inv,row006_small,row006_trace⟩ ?_
+  refine prepend ⟨row007,row007_w,rfl,rfl,row007_ok,row007_inv,row007_small,row007_trace⟩ ?_
+  refine prepend ⟨row008,row008_w,rfl,rfl,row008_ok,row008_inv,row008_small,row008_trace⟩ ?_
+  refine prepend ⟨row009,row009_w,rfl,rfl,row009_ok,row009_inv,row009_small,row009_trace⟩ ?_
+  refine prepend ⟨row010,row010_w,rfl,rfl,row010_ok,row010_inv,row010_small,row010_trace⟩ ?_
+  refine prepend ⟨row011,row011_w,rfl,rfl,row011_ok,row011_inv,row011_small,row011_trace⟩ ?_
+  refine prepend ⟨row012,row012_w,rfl,rfl,row012_ok,row012_inv,row012_small,row012_trace⟩ ?_
+  refine prepend ⟨row013,row013_w,rfl,rfl,row013_ok,row013_inv,row013_small,row013_trace⟩ ?_
+  refine prepend ⟨row014,row014_w,rfl,rfl,row014_ok,row014_inv,row014_small,row014_trace⟩ ?_
+  refine prepend ⟨row015,row015_w,rfl,rfl,row015_ok,row015_inv,row015_small,row015_trace⟩ ?_
+  refine prepend ⟨row016,row016_w,rfl,rfl,row016_ok,row016_inv,row016_small,row016_trace⟩ ?_
+  refine prepend ⟨row017,row017_w,rfl,rfl,row017_ok,row017_inv,row017_small,row017_trace⟩ ?_
+  refine prepend ⟨row018,row018_w,rfl,rfl,row018_ok,row018_inv,row018_small,row018_trace⟩ ?_
+  refine prepend ⟨row019,row019_w,rfl,rfl,row019_ok,row019_inv,row019_small,row019_trace⟩ ?_
+  refine prepend ⟨row020,row020_w,rfl,rfl,row020_ok,row020_inv,row020_small,row020_trace⟩ ?_
+  refine prepend ⟨row021,row021_w,rfl,rfl,row021_ok,row021_inv,row021_small,row021_trace⟩ ?_
+  refine prepend ⟨row022,row022_w,rfl,rfl,row022_ok,row022_inv,row022_small,row022_trace⟩ ?_
+  refine prepend ⟨row023,row023_w,rfl,rfl,row023_ok,row023_inv,row023_small,row023_trace⟩ ?_
+  refine prepend ⟨row024,row024_w,rfl,rfl,row024_ok,row024_inv,row024_small,row024_trace⟩ ?_
+  refine prepend ⟨row025,row025_w,rfl,rfl,row025_ok,row025_inv,row025_small,row025_trace⟩ ?_
+  refine prepend ⟨row026,row026_w,rfl,rfl,row026_ok,row026_inv,row026_small,row026_trace⟩ ?_
+  refine prepend ⟨row027,row027_w,rfl,rfl,row027_ok,row027_inv,row027_small,row027_trace⟩ ?_
+  refine prepend ⟨row028,row028_w,rfl,rfl,row028_ok,row028_inv,row028_small,row028_trace⟩ ?_
+  refine prepend ⟨row029,row029_w,rfl,rfl,row029_ok,row029_inv,row029_small,row029_trace⟩ ?_
+  refine prepend ⟨row030,row030_w,rfl,rfl,row030_ok,row030_inv,row030_small,row030_trace⟩ ?_
+  refine prepend ⟨row031,row031_w,rfl,rfl,row031_ok,row031_inv,row031_small,row031_trace⟩ ?_
+  refine prepend ⟨row032,row032_w,rfl,rfl,row032_ok,row032_inv,row032_small,row032_trace⟩ ?_
+  refine prepend ⟨row033,row033_w,rfl,rfl,row033_ok,row033_inv,row033_small,row033_trace⟩ ?_
+  refine prepend ⟨row034,row034_w,rfl,rfl,row034_ok,row034_inv,row034_small,row034_trace⟩ ?_
+  refine prepend ⟨row035,row035_w,rfl,rfl,row035_ok,row035_inv,row035_small,row035_trace⟩ ?_
+  refine prepend ⟨row036,row036_w,rfl,rfl,row036_ok,row036_inv,row036_small,row036_trace⟩ ?_
+  refine prepend ⟨row037,row037_w,rfl,rfl,row037_ok,row037_inv,row037_small,row037_trace⟩ ?_
+  refine prepend ⟨row038,row038_w,rfl,rfl,row038_ok,row038_inv,row038_small,row038_trace⟩ ?_
+  refine prepend ⟨row039,row039_w,rfl,rfl,row039_ok,row039_inv,row039_small,row039_trace⟩ ?_
+  refine prepend ⟨row040,row040_w,rfl,rfl,row040_ok,row040_inv,row040_small,row040_trace⟩ ?_
+  refine prepend ⟨row041,row041_w,rfl,rfl,row041_ok,row041_inv,row041_small,row041_trace⟩ ?_
+  refine prepend ⟨row042,row042_w,rfl,rfl,row042_ok,row042_inv,row042_small,row042_trace⟩ ?_
+  refine prepend ⟨row043,row043_w,rfl,rfl,row043_ok,row043_inv,row043_small,row043_trace⟩ ?_
+  refine prepend ⟨row044,row044_w,rfl,rfl,row044_ok,row044_inv,row044_small,row044_trace⟩ ?_
+  refine prepend ⟨row045,row045_w,rfl,rfl,row045_ok,row045_inv,row045_small,row045_trace⟩ ?_
+  refine prepend ⟨row046,row046_w,rfl,rfl,row046_ok,row046_inv,row046_small,row046_trace⟩ ?_
+  refine prepend ⟨row047,row047_w,rfl,rfl,row047_ok,row047_inv,row047_small,row047_trace⟩ ?_
+  refine prepend ⟨row048,row048_w,rfl,rfl,row048_ok,row048_inv,row048_small,row048_trace⟩ ?_
+  refine prepend ⟨row049,row049_w,rfl,rfl,row049_ok,row049_inv,row049_small,row049_trace⟩ ?_
+  refine prepend ⟨row050,row050_w,rfl,rfl,row050_ok,row050_inv,row050_small,row050_trace⟩ ?_
+  refine prepend ⟨row051,row051_w,rfl,rfl,row051_ok,row051_inv,row051_small,row051_trace⟩ ?_
+  refine prepend ⟨row052,row052_w,rfl,rfl,row052_ok,row052_inv,row052_small,row052_trace⟩ ?_
+  refine prepend ⟨row053,row053_w,rfl,rfl,row053_ok,row053_inv,row053_small,row053_trace⟩ ?_
+  refine prepend ⟨row054,row054_w,rfl,rfl,row054_ok,row054_inv,row054_small,row054_trace⟩ ?_
+  refine prepend ⟨row055,row055_w,rfl,rfl,row055_ok,row055_inv,row055_small,row055_trace⟩ ?_
+  refine prepend ⟨row056,row056_w,rfl,rfl,row056_ok,row056_inv,row056_small,row056_trace⟩ ?_
+  refine prepend ⟨row057,row057_w,rfl,rfl,row057_ok,row057_inv,row057_small,row057_trace⟩ ?_
+  refine prepend ⟨row058,row058_w,rfl,rfl,row058_ok,row058_inv,row058_small,row058_trace⟩ ?_
+  refine prepend ⟨row059,row059_w,rfl,rfl,row059_ok,row059_inv,row059_small,row059_trace⟩ ?_
+  refine prepend ⟨row060,row060_w,rfl,rfl,row060_ok,row060_inv,row060_small,row060_trace⟩ ?_
+  refine prepend ⟨row061,row061_w,rfl,rfl,row061_ok,row061_inv,row061_small,row061_trace⟩ ?_
+  refine prepend ⟨row062,row062_w,rfl,rfl,row062_ok,row062_inv,row062_small,row062_trace⟩ ?_
+  refine prepend ⟨row063,row063_w,rfl,rfl,row063_ok,row063_inv,row063_small,row063_trace⟩ ?_
+  refine prepend ⟨row064,row064_w,rfl,rfl,row064_ok,row064_inv,row064_small,row064_trace⟩ ?_
+  refine prepend ⟨row065,row065_w,rfl,rfl,row065_ok,row065_inv,row065_small,row065_trace⟩ ?_
+  refine prepend ⟨row066,row066_w,rfl,rfl,row066_ok,row066_inv,row066_small,row066_trace⟩ ?_
+  refine prepend ⟨row067,row067_w,rfl,rfl,row067_ok,row067_inv,row067_small,row067_trace⟩ ?_
+  refine prepend ⟨row068,row068_w,rfl,rfl,row068_ok,row068_inv,row068_small,row068_trace⟩ ?_
+  refine prepend ⟨row069,row069_w,rfl,rfl,row069_ok,row069_inv,row069_small,row069_trace⟩ ?_
+  refine prepend ⟨row070,row070_w,rfl,rfl,row070_ok,row070_inv,row070_small,row070_trace⟩ ?_
+  refine prepend ⟨row071,row071_w,rfl,rfl,row071_ok,row071_inv,row071_small,row071_trace⟩ ?_
+  refine prepend ⟨row072,row072_w,rfl,rfl,row072_ok,row072_inv,row072_small,row072_trace⟩ ?_
+  refine prepend ⟨row073,row073_w,rfl,rfl,row073_ok,row073_inv,row073_small,row073_trace⟩ ?_
+  refine prepend ⟨row074,row074_w,rfl,rfl,row074_ok,row074_inv,row074_small,row074_trace⟩ ?_
+  refine prepend ⟨row075,row075_w,rfl,rfl,row075_ok,row075_inv,row075_small,row075_trace⟩ ?_
+  refine prepend ⟨row076,row076_w,rfl,rfl,row076_ok,row076_inv,row076_small,row076_trace⟩ ?_
+  refine prepend ⟨row077,row077_w,rfl,rfl,row077_ok,row077_inv,row077_small,row077_trace⟩ ?_
+  refine prepend ⟨row078,row078_w,rfl,rfl,row078_ok,row078_inv,row078_small,row078_trace⟩ ?_
+  refine prepend ⟨row079,row079_w,rfl,rfl,row079_ok,row079_inv,row079_small,row079_trace⟩ ?_
+  refine prepend ⟨row080,row080_w,rfl,rfl,row080_ok,row080_inv,row080_small,row080_trace⟩ ?_
+  refine prepend ⟨row081,row081_w,rfl,rfl,row081_ok,row081_inv,row081_small,row081_trace⟩ ?_
+  refine prepend ⟨row082,row082_w,rfl,rfl,row082_ok,row082_inv,row082_small,row082_trace⟩ ?_
+  refine prepend ⟨row083,row083_w,rfl,rfl,row083_ok,row083_inv,row083_small,row083_trace⟩ ?_
+  refine prepend ⟨row084,row084_w,rfl,rfl,row084_ok,row084_inv,row084_small,row084_trace⟩ ?_
+  refine prepend ⟨row085,row085_w,rfl,rfl,row085_ok,row085_inv,row085_small,row085_trace⟩ ?_
+  refine prepend ⟨row086,row086_w,rfl,rfl,row086_ok,row086_inv,row086_small,row086_trace⟩ ?_
+  refine prepend ⟨row087,row087_w,rfl,rfl,row087_ok,row087_inv,row087_small,row087_trace⟩ ?_
+  refine prepend ⟨row088,row088_w,rfl,rfl,row088_ok,row088_inv,row088_small,row088_trace⟩ ?_
+  refine prepend ⟨row089,row089_w,rfl,rfl,row089_ok,row089_inv,row089_small,row089_trace⟩ ?_
+  refine prepend ⟨row090,row090_w,rfl,rfl,row090_ok,row090_inv,row090_small,row090_trace⟩ ?_
+  refine prepend ⟨row091,row091_w,rfl,rfl,row091_ok,row091_inv,row091_small,row091_trace⟩ ?_
+  refine prepend ⟨row092,row092_w,rfl,rfl,row092_ok,row092_inv,row092_small,row092_trace⟩ ?_
+  refine prepend ⟨row093,row093_w,rfl,rfl,row093_ok,row093_inv,row093_small,row093_trace⟩ ?_
+  refine prepend ⟨row094,row094_w,rfl,rfl,row094_ok,row094_inv,row094_small,row094_trace⟩ ?_
+  refine prepend ⟨row095,row095_w,rfl,rfl,row095_ok,row095_inv,row095_small,row095_trace⟩ ?_
+  refine prepend ⟨row096,row096_w,rfl,rfl,row096_ok,row096_inv,row096_small,row096_trace⟩ ?_
+  refine prepend ⟨row097,row097_w,rfl,rfl,row097_ok,row097_inv,row097_small,row097_trace⟩ ?_
+  refine prepend ⟨row098,row098_w,rfl,rfl,row098_ok,row098_inv,row098_small,row098_trace⟩ ?_
+  refine prepend ⟨row099,row099_w,rfl,rfl,row099_ok,row099_inv,row099_small,row099_trace⟩ ?_
+  refine prepend ⟨row100,row100_w,rfl,rfl,row100_ok,row100_inv,row100_small,row100_trace⟩ ?_
+  refine prepend ⟨row101,row101_w,rfl,rfl,row101_ok,row101_inv,row101_small,row101_trace⟩ ?_
+  refine prepend ⟨row102,row102_w,rfl,rfl,row102_ok,row102_inv,row102_small,row102_trace⟩ ?_
+  refine prepend ⟨row103,row103_w,rfl,rfl,row103_ok,row103_inv,row103_small,row103_trace⟩ ?_
+  refine prepend ⟨row104,row104_w,rfl,rfl,row104_ok,row104_inv,row104_small,row104_trace⟩ ?_
+  refine prepend ⟨row105,row105_w,rfl,rfl,row105_ok,row105_inv,row105_small,row105_trace⟩ ?_
+  refine prepend ⟨row106,row106_w,rfl,rfl,row106_ok,row106_inv,row106_small,row106_trace⟩ ?_
+  refine prepend ⟨row107,row107_w,rfl,rfl,row107_ok,row107_inv,row107_small,row107_trace⟩ ?_
+  refine prepend ⟨row108,row108_w,rfl,rfl,row108_ok,row108_inv,row108_small,row108_trace⟩ ?_
+  refine prepend ⟨row109,row109_w,rfl,rfl,row109_ok,row109_inv,row109_small,row109_trace⟩ ?_
+  refine prepend ⟨row110,row110_w,rfl,rfl,row110_ok,row110_inv,row110_small,row110_trace⟩ ?_
+  simp
+
+end Kemeny.Trace
+end TraceRowsSource
+
+noncomputable section TraceStatSource
+namespace Kemeny.Trace
+open Bounds Four
+
+theorem statistics (d : Entry) (hd : d ∈ records) :
+    ∃ (r : Row) (w : Witness) (hw : checkMatrix r w = true) (hc : (model r w).Connected),
+      r.tag = d.1.1 ∧ w.tails = d.1.2 ∧ check r = true ∧ Nonempty (E r) ∧
+      (∀ e : E r, let D := network hw hc e
+                  D.Solves (D.run d.2.1).u ∧ ∀ j < d.2.1, ¬ D.Solves (D.run j).u) ∧
+      ∃ (a : Knot) (xs : List Knot), time a = 0 ∧ xs.length = d.2.2 ∧ xs.length ≤ 4 ∧
+        segments r w a xs := by
+  obtain ⟨r,w,hr,ht,h,hw,_,hv⟩ := checkedTraces d hd
+  have hc := Four.connected hw
+  have hn : 0 < r.b.length := by
+    obtain ⟨_,hs,hp⟩ := sizes hw
+    omega
+  obtain ⟨a,xs,ha,hx,hp⟩ := piece_count h hw hc hv
+  refine ⟨r,w,hw,hc,hr,ht,h,⟨⟨0,hn⟩⟩,fun e => strict_steps h hw hc e hv,a,xs,ha,hx,?_,hp⟩
+  rw [hx]
+  exact (histogram.2 d hd).2.2
+
+end Kemeny.Trace
+end TraceStatSource

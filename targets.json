@@ -19,224 +19,132 @@
     "K02",
     "Kernel"
   ],
-  "Kemeny.Four.flat_inj": [
-    "K06",
-    "IndexRow"
-  ],
-  "Kemeny.Four.flip": [
-    "K06",
-    "IndexRow"
-  ],
-  "Kemeny.Four.flat_lt": [
-    "K06",
-    "IndexRow"
-  ],
-  "Kemeny.Four.flat_onto": [
-    "K06",
-    "IndexRow"
-  ],
-  "Kemeny.Four.after_mem": [
-    "K06",
-    "IndexRow"
-  ],
-  "Kemeny.Four.length_after": [
-    "K06",
-    "IndexRow"
-  ],
-  "Kemeny.Four.sum_after": [
-    "K06",
-    "IndexRow"
-  ],
-  "Kemeny.Four.sum_flat": [
-    "K06",
-    "IndexRow"
-  ],
-  "Kemeny.Four.sizes": [
-    "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.numeric": [
-    "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.column": [
-    "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.dimension": [
-    "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.out_card": [
-    "K06",
-    "MatrixProof"
-  ],
   "Kemeny.Four.min_three": [
     "K06",
     "MatrixProof"
   ],
-  "Kemeny.Four.sum_over": [
+  "Kemeny.Trace.scale_sum": [
+    "K22",
+    "TraceAux"
+  ],
+  "Kemeny.Trace.dot_eq": [
+    "K22",
+    "TraceAux"
+  ],
+  "Kemeny.Trace.ok": [
+    "K22",
+    "TraceAux"
+  ],
+  "Kemeny.Trace.normalized": [
+    "K22",
+    "TraceAux"
+  ],
+  "Kemeny.Trace.positive": [
+    "K22",
+    "TraceAux"
+  ],
+  "Kemeny.Trace.gradient": [
+    "K22",
+    "TraceAux"
+  ],
+  "Kemeny.Trace.equal": [
+    "K22",
+    "TraceAux"
+  ],
+  "Kemeny.Trace.linear_grad": [
+    "K22",
+    "TracePath"
+  ],
+  "Kemeny.Trace.slack": [
+    "K22",
+    "TracePath"
+  ],
+  "Kemeny.Trace.init_knot": [
+    "K22",
+    "TracePath"
+  ],
+  "Kemeny.Trace.limits": [
+    "K22",
+    "TracePath"
+  ],
+  "Kemeny.Trace.interpolate": [
+    "K22",
+    "TracePath"
+  ],
+  "Kemeny.Trace.covers": [
+    "K22",
+    "TracePath"
+  ],
+  "Kemeny.Trace.piece_count": [
+    "K22",
+    "TracePath"
+  ],
+  "Kemeny.Resistance.sum_laplacian": [
+    "K15",
+    "Resistance"
+  ],
+  "Kemeny.Obstacle.Data.dirichlet": [
+    "K19",
+    "Obstacle"
+  ],
+  "Kemeny.Obstacle.Data.State.proper": [
+    "K19",
+    "Obstacle"
+  ],
+  "Kemeny.LineNetwork.symm": [
+    "K20",
+    "LineNetwork"
+  ],
+  "Kemeny.LineNetwork.nonneg": [
+    "K20",
+    "LineNetwork"
+  ],
+  "Kemeny.LineNetwork.connected": [
+    "K20",
+    "LineNetwork"
+  ],
+  "Kemeny.Trace.iterate": [
+    "K22",
+    "TraceRun"
+  ],
+  "Kemeny.Trace.additions": [
+    "K22",
+    "TraceRun"
+  ],
+  "Kemeny.Trace.count": [
+    "K22",
+    "TraceRun"
+  ],
+  "Kemeny.Trace.strict_steps": [
+    "K22",
+    "TraceRun"
+  ],
+  "Kemeny.Four.invariant": [
     "K06",
-    "MatrixProof"
+    "RowConnected"
   ],
-  "Kemeny.Four.unit_col": [
+  "Kemeny.Four.connected": [
     "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.kernel_row_sum": [
-    "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.inverse_column": [
-    "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.fundamental": [
-    "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.coefficient": [
-    "K06",
-    "MatrixProof"
-  ],
-  "Kemeny.Four.read_eq": [
-    "K06",
-    "RowSums"
-  ],
-  "Kemeny.Four.list_sum": [
-    "K06",
-    "RowSums"
-  ],
-  "Kemeny.Four.dot_nat": [
-    "K06",
-    "RowSums"
-  ],
-  "Kemeny.Four.dot_real": [
-    "K06",
-    "RowSums"
-  ],
-  "Kemeny.Four.shape": [
-    "K06",
-    "RowSums"
-  ],
-  "Kemeny.Four.mul_len": [
-    "K06",
-    "RowSums"
-  ],
-  "Kemeny.Four.action_eq": [
-    "K06",
-    "RowSums"
-  ],
-  "Kemeny.Four.quad_eq": [
-    "K06",
-    "RowSums"
-  ],
-  "Kemeny.Four.mass": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.den_pos": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.simplex": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.arithmetic": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.scaled_entry": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.row_curvature": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.eval_row": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.eval_quad": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.action_vec": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.leading_eq": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.support_ineq": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.linear_eq": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.optimizer": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.bounded": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.discrete_bound": [
-    "K06",
-    "RowSupport"
-  ],
-  "Kemeny.Four.covers_cons": [
-    "K06",
-    "SmallProof"
-  ],
-  "Kemeny.Four.alloc_mem": [
-    "K06",
-    "SmallProof"
-  ],
-  "Kemeny.Four.above": [
-    "K06",
-    "SmallProof"
-  ],
-  "Kemeny.Four.cost_comm": [
-    "K06",
-    "SmallProof"
-  ],
-  "Kemeny.Four.quad_def": [
-    "K06",
-    "SmallProof"
-  ],
-  "Kemeny.Four.short_max": [
-    "K06",
-    "SmallProof"
-  ],
-  "Kemeny.Four.ray_value": [
-    "K10",
-    "MinRow"
-  ],
-  "Kemeny.Four.short_min": [
-    "K10",
-    "MinRow"
-  ],
-  "Kemeny.Four.shift18": [
-    "K10",
-    "MinRow"
-  ],
-  "Kemeny.Four.tail_min": [
-    "K10",
-    "MinRow"
+    "RowConnected"
   ],
   "Kemeny.Four.recordCount": [
     "K06",
     "CheckedRows"
   ],
-  "Kemeny.Four.checked": [
-    "K06",
-    "CheckedRows"
+  "Kemeny.Trace.alignment": [
+    "K22",
+    "TraceRows"
+  ],
+  "Kemeny.Trace.histogram": [
+    "K22",
+    "TraceRows"
+  ],
+  "Kemeny.Trace.checkedTraces": [
+    "K22",
+    "TraceRows"
+  ],
+  "Kemeny.Trace.statistics": [
+    "K22",
+    "TraceStat"
   ]
 }
